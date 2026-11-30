@@ -216,11 +216,11 @@ test('gateway enforces declared and chunked body limits and reports real upstrea
   const upstreamOrigin = await listen(upstream);
   const gateway = createWorkbenchGateway({ upstreamOrigin });
   const base = await listen(gateway); t.after(() => close(gateway));
-  assert.equal((await request(base, '/api/chat', { method: 'POST', headers: { 'Content-Length': '600001' } })).status, 413);
+  assert.equal((await request(base, '/api/chat', { method: 'POST', headers: { 'Content-Length': '2000001' } })).status, 413);
   assert.equal(receivedBytes, 0);
   assert.equal((await request(base, '/api/workspace', { method: 'PUT', headers: { 'Content-Length': String(16 * 1024 * 1024 + 1) } })).status, 413);
-  assert.equal((await request(base, '/api/chat', { method: 'POST', chunks: Array.from({ length: 11 }, () => Buffer.alloc(60000)) })).status, 413);
-  assert.ok(receivedBytes <= 600000);
+  assert.equal((await request(base, '/api/chat', { method: 'POST', chunks: Array.from({ length: 21 }, () => Buffer.alloc(100_000)) })).status, 413);
+  assert.ok(receivedBytes <= 2_000_000);
   await close(upstream);
   const unavailable = await request(base, '/api/status');
   assert.equal(unavailable.status, 502); assert.equal(unavailable.data.error, 'workbench_unavailable');

@@ -28,6 +28,13 @@ export const BUILTIN_TOOLS = [
   { id: "data-export", title: "数据导出", description: "将当前账号的工作空间保存为 JSON 备份。", icon: "download", tone: "green" },
 ];
 export const MAX_FILE_SIZE = 1024 * 1024;
+export const MAX_CHAT_ATTACHMENTS = 4;
+export const MAX_CHAT_IMAGE_DATA = 240_000;
+export const MAX_CHAT_FILE_TEXT = 20_000;
+export const MAX_CHAT_ATTACHMENT_DATA = 4_000_000;
+export const MAX_CHAT_REQUEST_BYTES = 2_000_000;
+const maxChatFileTextPerMessage = 28_000;
+const chatImagePrefixes = { "image/png": "iVBORw0KGgo", "image/jpeg": "/9j/", "image/webp": "UklGR" };
 export const MAX_DOCUMENT_CHARS = 1_500_000;
 export const STARTERS = [
   {
@@ -182,6 +189,25 @@ function validChatPlan(plan) {
       work.length >= 2 && work.every(step => isChatRole(step.role)) &&
       plan.steps.at(-1).role === "summary" && work.some(step => step.modelKey === plan.steps.at(-1).modelKey));
 }
+export function validateChatImages(images) {
+  return Array.isArray(images) && images.length > 0 && images.length <= MAX_CHAT_ATTACHMENTS &&
+    images.every(image => image && Object.hasOwn(chatImagePrefixes, image.mime) && isText(image.data, MAX_CHAT_IMAGE_DATA) &&
+      image.data.startsWith(chatImagePrefixes[image.mime]) && image.data.length % 4 === 0 &&
+      /^[A-Za-z0-9+/]+={0,2}$/.test(image.data));
+}
+export function validateChatAttachments(files) {
+  if (!Array.isArray(files) || !files.length || files.length > MAX_CHAT_ATTACHMENTS) return false;
+  let fileText = 0;
+  for (const file of files) {
+    if (!file || !isText(file.name, 160) || !file.name.trim() || /[\x00-\x1f\x7f]/.test(file.name)) return false;
+    if (file.mime === "text/plain") {
+      if (!isText(file.data, MAX_CHAT_FILE_TEXT) || !file.data.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(file.data)) return false;
+      fileText += file.data.length;
+    } else if (!validateChatImages([file])) return false;
+  }
+  return fileText <= maxChatFileTextPerMessage;
+}
+export const chatFileSize = files => files?.reduce((size, file) => size + file.data.length, 0) || 0;
 export function validateState(value) {
   if (!value || value.version !== 1 || !value.settings) return false;
   if (
@@ -226,6 +252,7 @@ export function validateState(value) {
     )
   )
     return false;
+  let attachmentSize = 0;
   if (
     !value.sessions.every(
       (s) =>
@@ -244,6 +271,8 @@ export function validateState(value) {
             isId(m.id) &&
             ["user", "assistant"].includes(m.role) &&
             isText(m.content) &&
+            (m.attachments === undefined || (m.role === "user" && validateChatAttachments(m.attachments) &&
+              (attachmentSize += chatFileSize(m.attachments)) <= MAX_CHAT_ATTACHMENT_DATA)) &&
             isTime(m.createdAt) &&
             (m.author === undefined || (m.role === "assistant" && m.demo === false && isChatAuthor(m.author))) &&
             (m.mention === undefined || (m.role === "user" && isText(m.mention, 200))) &&
@@ -282,6 +311,7 @@ export function validateState(value) {
         isTime(t.createdAt) &&
         isId(t.sessionId) &&
         (t.modelKey === undefined || isModelKey(t.modelKey)) &&
+      (t.imageInput === undefined || typeof t.imageInput === "boolean") &&
         (t.chatPlan === undefined || (isId(t.userMessageId) && validChatPlan(t.chatPlan))) &&
         (t.pluginIds === undefined || Array.isArray(t.pluginIds) && t.pluginIds.length <= 4 &&
           new Set(t.pluginIds).size === t.pluginIds.length && t.pluginIds.every(id => typeof id === "string" && /^plugin_[a-f0-9]{32}$/.test(id))) &&
@@ -486,8 +516,22 @@ function boundedChatHistory(prior, latest) {
   while (history[start]?.role === "assistant") start++;
   return history.slice(start);
 }
-export function chatMessages(session, userMessageId) {
+function withAttachmentText(message) {
+  if (!message.attachments?.length) return message;
+  const parts = message.attachments.map(file => file.mime === "text/plain" ?
+    `文件：${file.name}\n${file.data}` : `图片：${file.name}`);
+  return { ...message, content: [message.content, ...parts].join("\n\n").slice(0, 50_000) };
+}
+export function chatMessages(session, userMessageId, includeImages = false) {
   const source = historyThrough(session, userMessageId);
+  if (source.some(message => message.attachments?.length)) {
+    const expanded = source.map(withAttachmentText);
+    const history = boundedChatHistory(expanded.slice(0, -1), expanded.at(-1).content);
+    const images = includeImages && source.findLast(message =>
+      message.attachments?.some(file => file.mime !== "text/plain"))?.attachments.filter(file => file.mime !== "text/plain");
+    if (images?.length) history.at(-1).images = images.map(({ mime, data }) => ({ mime, data }));
+    return history;
+  }
   if (source.some(message => message.author || message.mention)) return boundedChatHistory(source.slice(0, -1), source.at(-1).content);
   const history = source.map(({ role, content }) => ({ role, content }));
   if (history.length > 80 || history.reduce((size, message) => size + message.content.length, 0) > 120_000) throw new Error('此会话过长，请新建对话后继续。');
@@ -503,7 +547,7 @@ const roleInstructions = {
 };
 export function chatPlanMessages(session, task, index) {
   const step = task.chatPlan.steps[index];
-  const history = historyThrough(session, task.userMessageId);
+  const history = historyThrough(session, task.userMessageId).map(withAttachmentText);
   let prompt = history.at(-1).content;
   if (step.role === "summary") {
     const contributions = task.chatPlan.steps.slice(0, -1).map(member => {

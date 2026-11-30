@@ -23,6 +23,7 @@ export class ProviderError extends HttpError {
 // after validation, with the same address restrictions as the settings probe.
 export async function completeChat(config, apiKey, messages, { resolver = lookup, maxTokens = 4096, tools = [] } = {}) {
   const { url, input } = chatRequest(config, messages, maxTokens, tools);
+  const includesImages = messages.some(message => message.images?.length);
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   const payload = JSON.stringify(input);
   let request, expired = false, timer;
@@ -43,7 +44,11 @@ export async function completeChat(config, apiKey, messages, { resolver = lookup
         if (response.statusCode !== 200) {
           response.destroy();
           const status = response.statusCode;
-          reject(new ProviderError(errors[status] || (status >= 300 && status < 400 ? '模型接口返回重定向，密钥未转发，请在服务端填写最终接口地址。' : `模型服务返回 HTTP ${status}，请稍后重试。`), `provider_http_${status}`));
+          if (includesImages && [400, 415, 422].includes(status)) {
+          reject(new ProviderError('模型接口拒绝了图片，请确认当前模型支持识图，或换用其他模型。', `provider_http_${status}`));
+          return;
+        }
+        reject(new ProviderError(errors[status] || (status >= 300 && status < 400 ? '模型接口返回重定向，密钥未转发，请在服务端填写最终接口地址。' : `模型服务返回 HTTP ${status}，请稍后重试。`), `provider_http_${status}`));
           return;
         }
         let size = 0; const chunks = [];

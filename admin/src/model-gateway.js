@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from './store.js';
 import { completeChat, ProviderError } from './provider-chat.js';
+import { acceptsImageInput, validImageParts } from './model-protocols.js';
 
 export async function bridgeToken(root) {
   const directory = path.join(root, 'data');
@@ -39,11 +40,15 @@ export function validateChat(input) {
   if (!Object.hasOwn(assistants, input.assistant) || !Array.isArray(input.messages) || !input.messages.length ||
     input.messages.length > (tools ? 120 : 80)) throw new HttpError(400, '对话格式或消息数量无效（普通对话最多 80 条）。');
   const pending = new Map();
-  let length = 0;
+  let length = 0, hasImages = false;
   const messages = input.messages.map(message => {
     if (!message || !['user', 'assistant', ...(tools ? ['tool'] : [])].includes(message.role) ||
       typeof message.content !== 'string' || message.content.length > 50_000) throw new HttpError(400, '对话内容无效。');
     length += message.content.length;
+    if (message.images !== undefined) {
+      if (hasImages || message.role !== 'user' || !validImageParts(message.images)) throw new HttpError(400, '图片附件格式或数量无效。');
+      hasImages = true;
+    }
     if (message.role === 'tool') {
       const name = pending.get(message.tool_call_id);
       if (!name || message.name !== name) throw new HttpError(400, '工具结果与已请求的操作不匹配。');
@@ -70,7 +75,8 @@ export function validateChat(input) {
       return { role: 'assistant', content: message.content, tool_calls: calls };
     }
     if (!message.content.trim()) throw new HttpError(400, '对话内容不能为空。');
-    return { role: message.role, content: message.content };
+    return { role: message.role, content: message.content,
+      ...(message.images ? { images: message.images.map(({ mime, data }) => ({ mime, data })) } : {}) };
   });
   if (pending.size || length > (tools ? 240_000 : 120_000) || !['user', ...(tools ? ['tool'] : [])].includes(messages.at(-1).role))
     throw new HttpError(400, '对话过长或末条消息无效，请新建对话。');
@@ -105,7 +111,7 @@ export class ModelGateway {
     if (typeof this.settings.publicConfig === 'function') return { ...this.settings.publicConfig(), toolCalling: true };
     const config = this.settings.read();
     const ready = config.configured && Boolean(config.model) && (config.authMode === 'none' || config.hasApiKey);
-    return { ready, toolCalling: true, provider: config.name, model: config.model, revision: config.revision, timeoutSeconds: config.timeoutSeconds,
+    return { ready, toolCalling: true, imageInput: ready && acceptsImageInput(config), provider: config.name, model: config.model, revision: config.revision, timeoutSeconds: config.timeoutSeconds,
       message: ready ? '真实模型已配置，工作台自动使用服务端设置。' : '请在服务端保存接口地址、密钥和默认模型。' };
   }
   async chat(raw, source = 'workbench') {
@@ -124,6 +130,8 @@ export class ModelGateway {
     const row = typeof this.settings.resolve === 'function' ? this.settings.resolve(input.modelKey) : this.settings.row();
     if (!row || typeof this.settings.resolve !== 'function' && !this.config().ready) throw new HttpError(503, '模型接口尚未配置完整，请在服务端设置。');
     const config = JSON.parse(row.config);
+    if (input.messages.some(message => message.images) && !acceptsImageInput(config))
+      throw new HttpError(400, '当前模型不支持图片，请切换支持识图的模型。');
     if (config.monthlyTokenLimit) {
       const month = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 7);
       const since = new Date(`${month}-01T00:00:00+08:00`).toISOString();

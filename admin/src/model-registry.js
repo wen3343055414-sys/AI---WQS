@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { ModelSettings, probeModels, ProbeError, validateSettings } from './model-settings.js';
-import { PROTOCOLS } from './model-protocols.js';
+import { PROTOCOLS, acceptsImageInput } from './model-protocols.js';
 import { PRESETS, inferPreset } from './provider-presets.js';
 import { HttpError } from './store.js';
 
@@ -75,11 +75,12 @@ export class ModelRegistry {
     const models = data.models.flatMap(model => {
       const p = data.providers.find(p => p.id === model.providerId);
       return p?.enabled && model.enabled && (p.authMode === 'none' || p.hasApiKey)
-        ? [{ key: model.id, id: model.modelId, name: model.name, providerId: p.id, provider: p.name }] : [];
+        ? [{ key: model.id, id: model.modelId, name: model.name, providerId: p.id, provider: p.name,
+          imageInput: acceptsImageInput({ ...p, model: model.modelId }) }] : [];
     });
     const chosen = models.find(m => m.key === data.defaultModelKey), provider = data.providers.find(p => p.id === chosen?.providerId);
     return { ready: Boolean(chosen), provider: chosen?.provider || '', model: chosen?.id || '', revision: data.revision, defaultModelKey: data.defaultModelKey,
-      timeoutSeconds: provider?.timeoutSeconds || 30, models, message: chosen ? '真实模型已配置，工作台自动同步可用模型。' : '请在服务端启用模型并设置默认模型；也可选择其他已启用模型。' };
+      timeoutSeconds: provider?.timeoutSeconds || 30, models, imageInput: Boolean(chosen?.imageInput), message: chosen ? '真实模型已配置，工作台自动同步可用模型。' : '请在服务端启用模型并设置默认模型；也可选择其他已启用模型。' };
   }
   row() {
     const selected = this.selected();

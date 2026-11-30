@@ -12,7 +12,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFil
 const directory = await mkdtemp(path.join(os.tmpdir(), 'wqs-plugin-ui-'));
 const output = path.resolve('artifacts/auth');
 await mkdir(output, { recursive: true });
-const mcp = await mcpFixture({ sse: true, delayMs: 200 }), bridge = await bridgeFixture();
+const mcp = await mcpFixture({ sse: true, delayMs: 200 }), bridge = await bridgeFixture({ images: true });
 const tokenFile = path.join(directory, 'bridge-token'); await writeFile(tokenFile, bridge.token);
 const child = spawn(process.execPath, ['src/server.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: directory,
   APP_VERSION: 'plugin-preview', MODEL_GATEWAY_URL: bridge.origin + '/internal/model',
@@ -213,7 +213,79 @@ try {
     }), 'Conversation reply and composer must fit mobile width ' + width);
     await page.screenshot({ path: path.join(output, 'new-conversation-reply-mobile-' + width + '.png') });
   }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('#sidebar .sidebar-new-chat').click();
+  await page.locator('.new-chat-start').waitFor();
+  const upload = composer.getByRole('button', { name: '上传图片或文件', exact: true });
+  const pick = async files => {
+    const chooser = page.waitForEvent('filechooser');
+    await upload.click();
+    const dialog = await chooser;
+    assert.equal(dialog.isMultiple(), true);
+    await dialog.setFiles(files);
+  };
+  const imageBytes = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160; canvas.height = 120;
+    const paint = canvas.getContext('2d');
+    paint.fillStyle = '#175ac9'; paint.fillRect(0, 0, 160, 120);
+    paint.fillStyle = '#ffffff'; paint.fillRect(38, 32, 82, 55);
+    return canvas.toDataURL().split(',')[1];
+  }), 'base64');
+  const beforeUpload = bridge.state.calls.length;
+  await pick([
+    { name: '界面.png', mimeType: 'image/png', buffer: imageBytes },
+    { name: '需求.md', mimeType: 'text/markdown', buffer: Buffer.from('附件联调正文：交付时间是周五。') },
+    { name: '待移除.txt', mimeType: 'text/plain', buffer: Buffer.from('这段正文不能出现在模型请求里。') },
+  ]);
+  const files = composer.getByRole('group', { name: '待发送附件' });
+  const remove = files.getByRole('button', { name: '移除 待移除.txt', exact: true });
+  await remove.waitFor();
+  await page.waitForFunction(() => document.querySelector('#chat-draft-files img')?.naturalWidth > 0);
+  await remove.click();
+  assert.equal(await files.getByText('待移除.txt', { exact: true }).count(), 0);
+  assert.equal(bridge.state.calls.length, beforeUpload, 'Selecting files alone must not contact a provider');
+  const select = composer.getByRole('combobox', { name: '选择 AI 模型' });
+  await select.selectOption('model_fixture_text');
+  await composer.getByText('发送图片需要支持识图的模型。', { exact: true }).waitFor();
+  assert.ok(await send.isDisabled());
+  await select.selectOption('model_fixture');
+  assert.equal(await files.locator('.chat-file').count(), 2);
+  assert.equal(await input.inputValue(), '');
+  assert.equal(await send.isEnabled(), true, 'An attachment can be sent without an extra text prompt');
+  await page.screenshot({ path: path.join(output, 'new-conversation-attachments.png') });
+  await send.click();
+  await page.waitForURL(url => url.hash.startsWith('#new-chat/'));
+  await page.locator('#messages .message.assistant').first().waitFor();
+  assert.equal(bridge.state.calls.length, beforeUpload + 1);
+  const turn = bridge.state.calls.at(-1).messages.at(-1);
+  assert.match(turn.content, /文件：需求\.md\n附件联调正文/);
+  assert.doesNotMatch(turn.content, /待移除/);
+  assert.equal(turn.images.length, 1);
+  assert.match(turn.images[0].mime, /^image\/(webp|png)$/);
+  assert.ok(turn.images[0].data.length > 20);
+  const attachedId = new URL(page.url()).hash.split('/')[1];
+  await page.waitForFunction(async id => {
+    const response = await fetch('/api/workspace', { cache: 'no-store' });
+    if (!response.ok) return false;
+    const { state } = await response.json();
+    return state.sessions.some(session => session.id === id && session.messages[0].attachments?.length === 2 && session.messages.length === 2);
+  }, attachedId, { polling: 100 });
+  await page.reload({ waitUntil: 'networkidle' });
+  const sentFiles = page.getByRole('group', { name: '消息附件' });
+  await sentFiles.getByText('需求.md', { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector('.chat-files-sent img')?.naturalWidth > 0);
+  await page.setViewportSize({ width: 320, height: 844 });
+  assert.ok(await page.locator('.main-new-chat').evaluate(element => element.scrollWidth <= element.clientWidth));
+  await page.screenshot({ path: path.join(output, 'new-conversation-attachments-mobile.png') });
+  const rejected = await context.request.post(base + '/api/chat', { data: {
+    requestId: 'fixture-images-invalid', assistant: 'general',
+    messages: [{ role: 'user', content: 'fixture', images: [{ mime: 'image/svg+xml', data: 'PHN2Zz4=' }] }],
+  } });
+  assert.equal(rejected.status(), 400);
+  assert.equal(bridge.state.calls.length, beforeUpload + 1);
   assert.deepEqual(errors, []);
+  console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
   console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, and mobile layout.');
   console.log('MCP browser flow passed: real HTTP discovery and execution, auth failure, secret isolation, native tool catalog, manual calls, consent/cancel, model continuation, account isolation, persistence, disconnect, and desktop/320/390px layouts.');
 } catch (error) {

@@ -1,5 +1,6 @@
 import { createServer, request as httpRequest } from 'node:http';
 import { Transform } from 'node:stream';
+import { MAX_MODEL_CHAT_BYTES } from './model-protocols.js';
 
 const LOOPBACKS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const ASSETS = ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/favicon.svg'];
@@ -74,7 +75,7 @@ export function createWorkbenchGateway({ upstreamOrigin = 'http://127.0.0.1:3000
       for (const name of REQUEST_HEADERS) if (typeof request.headers[name] === 'string') headers[name] = request.headers[name];
       const session = request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1];
       if (session) headers.cookie = `wqs_session=${session}`;
-      const limit = rawPath === '/api/chat' ? 600_000 : rawPath.startsWith('/api/plugins/') || rawPath.startsWith('/api/plugin-runs/') ? 128_000 : 16 * 1024 * 1024;
+      const limit = rawPath === '/api/chat' ? MAX_MODEL_CHAT_BYTES : rawPath.startsWith('/api/plugins/') || rawPath.startsWith('/api/plugin-runs/') ? 128_000 : 16 * 1024 * 1024;
       const length = Number(headers['content-length'] || 0);
       if (!Number.isSafeInteger(length) || length < 0) return fail(400, 'invalid_length', '请求长度无效。');
       if (length > limit) {

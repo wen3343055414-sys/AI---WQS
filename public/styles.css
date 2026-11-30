@@ -3157,3 +3157,44 @@ button.chat-member-row:hover { background: var(--surface); }
   .new-chat-starter { min-height: 37px; padding-inline: 5px 8px; }
   .new-chat-thread-header { min-height: 49px; }
 }
+
+.new-chat-input .new-chat-upload {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--text);
+}
+.new-chat-input .new-chat-upload:hover:not(:disabled) { background: var(--tint); color: var(--primary); }
+.new-chat-upload .icon { width: 19px; height: 19px; }
+.chat-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.chat-files[hidden] { display: none; }
+.chat-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: min(100%, 244px);
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--text);
+}
+.chat-file > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.chat-file > img { flex: none; width: 36px; height: 36px; border-radius: 7px; object-fit: cover; }
+.chat-file > .icon { width: 20px; height: 20px; color: var(--primary); }
+.chat-file .icon-button { flex: none; width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
+.chat-file .icon-button .icon { width: 14px; height: 14px; }
+.chat-file-progress { color: var(--muted); font-size: 12px; }
+.chat-files-sent { justify-content: flex-end; margin: 0 0 6px; }
+.chat-files-sent .chat-file { max-width: 100%; }
+.chat-files-sent .chat-file img { width: 76px; height: 60px; object-fit: contain; }
