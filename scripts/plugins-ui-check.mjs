@@ -99,21 +99,24 @@ try {
   await page.getByRole('button', { name: '保存对话工具', exact: true }).click();
   await page.locator('#plugin-tools-form').waitFor({ state: 'hidden' });
   await card.getByRole('button', { name: '在对话中使用', exact: true }).click();
+  await page.locator('.new-chat-start').waitFor();
   await page.locator('#message-input').fill('读取 GitHub 仓库信息');
   await page.locator('#message-form button[type="submit"]').click();
   await page.locator('.plugin-approval').waitFor();
+  assert.ok(new URL(page.url()).hash.startsWith('#new-chat/'));
+  assert.equal(await page.locator('.chat-layout').count(), 0);
   assert.equal(mcp.state.calls.length, 1, 'planning must not execute tools');
   assert.match(await page.locator('.plugin-approval').innerText(), /get_repository/);
   assert.match(await page.locator('.plugin-approval pre').innerText(), /fixture-owner/);
   await page.screenshot({ path: path.join(output, 'plugins-approval-desktop.png'), fullPage: true });
   await page.getByRole('button', { name: '取消操作', exact: true }).click();
   await page.locator('.plugin-approval').waitFor({ state: 'hidden' });
-  await page.locator('#message-form button[type="submit"]:enabled').waitFor();
+  await page.locator('#message-form').getByRole('button', { name: '发送', exact: true }).waitFor();
   assert.match(await page.locator('.model-request-status').innerText(), /已取消/);
   assert.equal(mcp.state.calls.length, 1);
   assert.equal(bridge.state.calls.length, 1, 'cancel must not create another model request');
   await page.locator('#sidebar .sidebar-new-chat').click();
-  await page.waitForFunction(() => location.hash === '#chat' && document.querySelector('#message-input')?.form.dataset.draft === 'new' && document.activeElement?.id === 'message-input');
+  await page.waitForFunction(() => location.hash === '#new-chat' && document.querySelector('#message-input')?.form.dataset.draft === 'new' && document.activeElement?.id === 'message-input');
   await page.locator('#message-input').fill('创建 GitHub issue');
   await page.locator('#message-form button[type="submit"]').click();
   await page.locator('.plugin-approval').waitFor();
@@ -155,7 +158,61 @@ try {
   await page.locator('#dialog').getByRole('button', { name: '断开连接', exact: true }).click();
   await card.waitFor({ state: 'hidden' });
   assert.equal((await (await context.request.get(base + '/api/plugins')).json()).connections.length, 0);
+  await page.locator('#sidebar .sidebar-new-chat').click();
+  const composer = page.locator('.new-chat-input');
+  const input = composer.locator('textarea');
+  const send = composer.locator('.chat-send');
+  await page.locator('.new-chat-start').waitFor();
+  await composer.getByRole('combobox', { name: '选择 AI 模型' }).selectOption('model_fixture');
+  await input.fill('   ');
+  assert.ok(await send.isDisabled(), 'Blank messages must not be sent');
+  const first = '独立会话首条消息';
+  await input.fill(first);
+  assert.equal(await send.isEnabled(), true);
+  await input.press('End');
+  await input.press('Shift+Enter');
+  assert.equal(await input.inputValue(), first + '\n');
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+  assert.equal(new URL(page.url()).hash, '#new-chat');
+  const beforeSimple = bridge.state.calls.length;
+  await input.press('Enter');
+  await page.waitForURL(url => url.hash.startsWith('#new-chat/'));
+  const threadHash = new URL(page.url()).hash;
+  await page.locator('.new-chat-thread #messages .message.assistant').first().waitFor();
+  assert.equal(await page.locator('.chat-layout, #chat-session-panel, #chat-members-panel, .chat-mode-switch').count(), 0);
+  assert.equal(await page.locator('#messages .message.user .message-content').innerText(), first);
+  assert.equal(bridge.state.calls.length, beforeSimple + 1);
+  assert.equal(bridge.state.calls.at(-1).modelKey, 'model_fixture');
+  await input.fill('继续追问本轮对话');
+  await send.click();
+  await page.locator('#messages .message.assistant').nth(1).waitFor();
+  assert.equal(new URL(page.url()).hash, threadHash);
+  assert.equal(bridge.state.calls.length, beforeSimple + 2);
+  assert.ok(bridge.state.calls.at(-1).messages.some(message => message.content === first));
+  await page.waitForFunction(async sessionId => {
+    const response = await fetch('/api/workspace', { cache: 'no-store' });
+    if (!response.ok) return false;
+    const { state } = await response.json();
+    return state.sessions.some(session => session.id === sessionId && session.simple === true && session.messages.length === 4);
+  }, threadHash.split('/')[1], { polling: 100 });
+  await page.goto(base + '/#tasks');
+  const threadLink = page.getByRole('link', { name: '继续对话：' + first, exact: true });
+  assert.equal(await threadLink.getAttribute('href'), threadHash);
+  await threadLink.click();
+  await page.locator('.new-chat-thread #messages .message.assistant').nth(1).waitFor();
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.new-chat-thread #messages .message.assistant').nth(1).waitFor();
+  await page.screenshot({ path: path.join(output, 'new-conversation-reply-desktop.png') });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.ok(await page.locator('.new-chat-thread').evaluate(element => {
+      const messages = element.querySelector('#messages').getBoundingClientRect();
+      const send = element.querySelector('.chat-send').getBoundingClientRect();
+      return element.scrollWidth === element.clientWidth && messages.height > 0 && send.bottom <= innerHeight + 1;
+    }), 'Conversation reply and composer must fit mobile width ' + width);
+  }
   assert.deepEqual(errors, []);
+  console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, and mobile layout.');
   console.log('MCP browser flow passed: real HTTP discovery and execution, auth failure, secret isolation, native tool catalog, manual calls, consent/cancel, model continuation, account isolation, persistence, disconnect, and desktop/320/390px layouts.');
 } catch (error) {
   if (pageForFailure && contextForFailure && baseForFailure) {

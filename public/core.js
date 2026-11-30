@@ -234,6 +234,7 @@ export function validateState(value) {
         isTime(s.createdAt) &&
         isTime(s.updatedAt) &&
         (s.pinned === undefined || typeof s.pinned === "boolean") &&
+        (s.simple === undefined || typeof s.simple === "boolean") &&
         (s.chatSetup === undefined || validateChatSetup(s.chatSetup)) &&
         Array.isArray(s.messages) &&
         s.messages.length <= 2000 &&

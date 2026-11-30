@@ -310,12 +310,41 @@ try {
   await pinnedConversation.waitFor();
   await page.locator("#message-input").fill("保留历史会话未发送草稿");
   await page.locator("#sidebar .sidebar-new-chat").click();
-  await page.waitForFunction(() => location.hash === "#chat" && document.querySelector("#message-input")?.form.dataset.draft === "new" && document.activeElement?.id === "message-input");
+  await page.waitForFunction(() => location.hash === "#new-chat" && document.querySelector("#message-input")?.form.dataset.draft === "new" && document.activeElement?.id === "message-input");
   assert.equal(await page.locator("#message-input").inputValue(), "");
+  const noChatRails = async () => {
+    assert.equal(await page.locator("#chat-session-panel, #chat-members-panel, [data-action='chat-mode'], [data-action='chat-team'], [data-action='chat-open-panel']").count(), 0);
+    assert.equal(await page.locator('#sidebar a[href="#chat"]').getAttribute("aria-current"), null);
+  };
+  await noChatRails();
+  await page.getByRole("heading", { name: "今天想聊点什么？", exact: true }).waitFor();
+  assert.equal(await page.locator(".new-chat-starter").count(), 5);
+  assert.ok(await page.locator(".new-chat-start").evaluate(element => {
+    const page = element.getBoundingClientRect(), composer = element.querySelector("#message-form").getBoundingClientRect();
+    const heading = element.querySelector("h1").getBoundingClientRect(), starters = element.querySelector(".new-chat-starters").getBoundingClientRect();
+    return Math.abs(composer.left + composer.width / 2 - (page.left + page.width / 2)) < 2 &&
+      heading.bottom < composer.top && composer.bottom < starters.top && composer.width <= 780 &&
+      composer.bottom < page.bottom - 48;
+  }), "New conversation must place the composer between the centered greeting and shortcuts");
+  await page.screenshot({ path: path.join(output, "new-conversation-light.png") });
+  await page.getByRole("button", { name: "总结文档", exact: true }).click();
+  assert.match(await page.locator("#message-input").inputValue(), /提炼核心观点/);
+  await page.waitForFunction(() => document.activeElement?.id === "message-input");
   await page.locator("#message-input").fill("新对话的临时输入");
+  await page.locator('#sidebar a[href="#chat"]').click();
+  await page.locator(".chat-layout").waitFor();
+  assert.equal(await page.locator("#message-input").inputValue(), "");
+  await page.locator("#message-input").fill("AI 对话的临时输入");
+  await page.goto(base + "/#new-chat");
+  await page.locator(".new-chat-start").waitFor();
+  assert.equal(await page.locator("#message-input").inputValue(), "新对话的临时输入");
   await page.locator("#sidebar .sidebar-new-chat").click();
   await page.waitForFunction(() => document.activeElement?.id === "message-input");
   assert.equal(await page.locator("#message-input").inputValue(), "");
+  await page.locator('#sidebar a[href="#chat"]').click();
+  await page.locator(".chat-mode-switch").waitFor();
+  assert.equal(await page.locator("#message-input").inputValue(), "AI 对话的临时输入");
+  await page.locator("#message-input").fill("");
   await pinnedConversation.click();
   await page.waitForFunction(id => document.querySelector("#message-input")?.form.dataset.draft === id, olderSessionId);
   assert.equal(await page.locator("#message-input").inputValue(), "保留历史会话未发送草稿");
@@ -526,7 +555,7 @@ try {
   await page.locator("#document-search").fill("找不到的资料名称");
   await page.getByRole("button", { name: "清除筛选", exact: true }).click();
   assert.ok(await page.locator("#document-search").evaluate(element => element === document.activeElement));
-  await page.goto(base + "/#chat");
+  await page.goto(base + "/#new-chat");
   await page.locator("#message-input").fill("这段新对话草稿要保留");
   await page.goto(base + "/#knowledge");
   await renamed.getByRole("button", { name: "查看", exact: true }).click();
@@ -735,9 +764,13 @@ try {
     await page.waitForFunction(() => document.querySelector("#sidebar").getBoundingClientRect().left >= -0.5);
     await assertNavigation();
     await page.locator("#sidebar .sidebar-new-chat").click();
-    await page.waitForFunction(() => location.hash === "#chat" && document.querySelector("#message-input")?.form.dataset.draft === "new" && document.activeElement?.id === "message-input");
+    await page.waitForFunction(() => location.hash === "#new-chat" && document.querySelector("#message-input")?.form.dataset.draft === "new" && document.activeElement?.id === "message-input");
     assert.equal(await page.locator("#message-input").inputValue(), "");
     assert.equal(await page.locator("body").evaluate(element => element.classList.contains("sidebar-open")), false);
+    await noChatRails();
+    assert.ok(await page.locator(".new-chat-start").evaluate(element => element.scrollWidth === element.clientWidth && document.documentElement.scrollWidth <= innerWidth), "New conversation must fit mobile width");
+    await page.screenshot({ path: path.join(output, "new-conversation-mobile-" + width + ".png") });
+    await page.goto(base + "/#chat");
     await page.getByRole("button", { name: "成员", exact: true }).click();
     await page.locator("#chat-members-panel").waitFor();
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
@@ -782,6 +815,10 @@ try {
   };
   await selectTheme("深色");
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
+  await page.locator("#sidebar .sidebar-new-chat").click();
+  await page.locator(".new-chat-start").waitFor();
+  await noChatRails();
+  await page.screenshot({ path: path.join(output, "new-conversation-dark.png") });
   await sidebarToggle.click();
   await waitDesktopSidebar(false);
   await page.screenshot({ path: path.join(output, "sidebar-collapsed-dark.png"), style: "#toast { visibility: hidden }" });
@@ -819,6 +856,7 @@ try {
     await page.getByRole("button", { name: "去登录", exact: true }).click();
   }
   assert.deepEqual(errors, []);
+  console.log("Standalone new conversation passed: centered composer, prompt shortcuts, separate draft from AI chat, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar verification passed: slim topbar, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
