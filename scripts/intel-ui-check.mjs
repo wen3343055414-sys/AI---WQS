@@ -90,7 +90,7 @@ try {
   assert.ok(await intelSearch.evaluate(element => element === document.activeElement));
   assert.equal(await list.locator('.intel-story').count(), 6);
   await page.locator('#sidebar a[href="#todo"]').click();
-  await page.getByRole('button', { name: '搜索工作空间', exact: true }).click();
+  await page.keyboard.press('Control+k');
   await page.locator('#global-search').fill('本地推理');
   await page.getByRole('option', { name: /在信息流中搜索/ }).click();
   await page.waitForURL('**/#home');

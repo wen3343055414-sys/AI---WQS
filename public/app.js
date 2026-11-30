@@ -74,7 +74,6 @@ const paths = {
   list: '<path d="M9 5h12M9 12h12M9 19h12M3 5h.01M3 12h.01M3 19h.01"/>',
   star: '<path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.5l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9L12 3Z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
-  moon: '<path d="M20.5 15.2A8.8 8.8 0 0 1 8.8 3.5 9 9 0 1 0 20.5 15.2Z"/>',
   clip: '<path d="m8 13 7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7L13 2"/>',
   send: '<path d="m3 3 19 9-19 9 3-9-3-9Zm3 9h16"/>',
   upload: '<path d="M12 16V3m-5 5 5-5 5 5M3 16v5h18v-5"/>',
@@ -178,7 +177,6 @@ const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => a
   icon, toast, openDialog, closeDialog, copy, download });
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
-const macShortcuts = /Mac|iPhone|iPad|iPod/.test(navigator.userAgentData?.platform || navigator.platform);
 const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
 let sidebarCollapsed = false;
 try { sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true"; } catch { /* Layout remains usable when storage is unavailable. */ }
@@ -1430,17 +1428,20 @@ function serverSettings() {
 }
 function workspaceSidebar(page) {
   return `<aside class="sidebar" id="sidebar" aria-label="主导航">
-    <a class="brand" href="#home" aria-label="智作台首页">
+    <a class="brand" href="#home" aria-label="智作台首页" title="智作台首页">
       <span class="brand-mark">${icon("spark")}</span><span class="brand-name">智作台</span>
     </a>
     <nav aria-label="工作空间导航">
-      ${button("new-chat", "新对话", "plus", "btn btn-primary sidebar-new-chat")}
+      ${button("new-chat", '<span class="sidebar-nav-label">新对话</span>', "plus", "btn btn-primary sidebar-new-chat",
+        'aria-label="新对话" title="新对话"')}
       ${nav.filter(([id]) => id !== "settings").map(([id, label, name]) =>
-        `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" ${page === id ? 'aria-current="page"' : ""}>${icon(name)}${label}</a>`,
+        `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" aria-label="${e(label)}" title="${e(label)}"
+          ${page === id ? 'aria-current="page"' : ""}>${icon(name)}<span class="sidebar-nav-label">${e(label)}</span></a>`,
       ).join("")}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
-      <a href="#settings" class="nav-link sidebar-settings${page === "settings" ? " active" : ""}" ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span>设置</span>${icon("chevron")}</a>
+      <a href="#settings" class="nav-link sidebar-settings${page === "settings" ? " active" : ""}" aria-label="设置" title="设置"
+        ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">设置</span>${icon("chevron")}</a>
     </div></div>
   </aside>`;
 }
@@ -1466,13 +1467,6 @@ function render() {
       <header class="topbar">
         ${button("toggle-sidebar", '<span data-sidebar-toggle-label>收起侧边栏</span>', "sidebar-close", "sidebar-toggle",
           'aria-label="收起侧边栏" title="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
-        <div class="breadcrumb">工作空间</div>
-        <div class="topbar-tools">
-          ${button("search", `<span>搜索</span><kbd>${macShortcuts ? "⌘ K" : "Ctrl K"}</kbd>`, "search", "search-trigger", 'aria-label="搜索工作空间"')}
-          ${button("theme", `<span class="theme-moon">${icon("moon")}</span><span class="theme-sun">${icon("sun")}</span>`,
-            "", "icon-button", 'aria-label="切换主题" title="切换主题" data-theme-shortcut')}
-          <a class="sync-indicator" href="#settings" data-sync-indicator aria-label="${e(sync?.label || "正在连接")}"><i aria-hidden="true"></i><span class="visually-hidden" data-server-label>${e(sync?.label || "正在连接")}</span></a>
-        </div>
       </header>
       <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, prompts: promptsPage, knowledge: knowledgePage, tasks: historyPage, chat: chatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
@@ -1514,7 +1508,7 @@ function closeDialog() {
     render();
     document.querySelector("#page-title")?.focus();
   } else if (dialogOrigin?.isConnected) dialogOrigin.focus();
-  else if (wasSearch) app.querySelector(".search-trigger")?.focus();
+  else if (wasSearch) app.querySelector("[data-menu-button]")?.focus();
 }
 function confirmDialog(title, description, label, fn) {
   confirmAction = fn;
@@ -1746,16 +1740,17 @@ async function addFiles(files, cycle) {
   else if (count) toast(`已添加 ${count} 份资料`);
 }
 function syncSidebar() {
-  const expanded = mobile.matches ? document.body.classList.contains("sidebar-open") : !sidebarCollapsed;
-  document.body.classList.toggle("sidebar-collapsed", !mobile.matches && sidebarCollapsed);
+  const drawerOpen = mobile.matches && document.body.classList.contains("sidebar-open");
+  const compact = !mobile.matches && sidebarCollapsed;
+  const hidden = mobile.matches && !drawerOpen;
+  const expanded = !compact && !hidden;
+  document.body.classList.toggle("sidebar-collapsed", compact);
   const sidebar = document.querySelector("#sidebar");
   const toggle = document.querySelector("[data-menu-button]");
-  if (!expanded && sidebar.contains(document.activeElement)) toggle.focus();
-  sidebar.inert = !expanded;
-  sidebar.setAttribute("aria-hidden", String(!expanded));
-  document.querySelector(".workspace").inert = false;
-  document.querySelector(".main").inert = mobile.matches && expanded;
-  document.querySelector(".topbar-tools").inert = mobile.matches && expanded;
+  if (hidden && sidebar.contains(document.activeElement)) toggle.focus();
+  sidebar.inert = hidden;
+  sidebar.setAttribute("aria-hidden", String(hidden));
+  document.querySelector(".main").inert = drawerOpen;
   const label = expanded ? "收起侧边栏" : "展开侧边栏";
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.setAttribute("aria-label", label);
@@ -1817,9 +1812,6 @@ async function handleAction(target) {
       }
       break;
     }
-    case "search":
-      showSearch();
-      break;
     case "search-scope": {
       if (!searchScopes.some(([scope]) => scope === id)) break;
       searchScope = id;
@@ -2270,18 +2262,14 @@ async function handleAction(target) {
       }
       break;
     }
-    case "theme": {
-      const shortcut = target.hasAttribute("data-theme-shortcut");
-      const theme = shortcut ? (document.body.dataset.theme === "dark" ? "light" : "dark") : id;
-      if (["light", "dark", "system"].includes(theme)) {
+    case "theme":
+      if (["light", "dark", "system"].includes(id)) {
         mutate((next) => {
-          next.settings.theme = theme;
+          next.settings.theme = id;
         });
         render();
-        if (shortcut) document.querySelector("[data-theme-shortcut]")?.focus();
       }
       break;
-    }
     case "export-all":
       exportJSON("智作台-工作空间备份.json", state);
       break;
