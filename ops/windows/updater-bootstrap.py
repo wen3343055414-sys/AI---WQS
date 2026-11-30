@@ -12,13 +12,16 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent
 implementation = None
+ANONYMOUS_BRANCH_INTERVAL = 300
+PENDING_CI_INTERVAL = 60
 
 
 class UpdateDeferred(Exception):
     """A scheduled check must wait without treating a healthy release as failed."""
-    def __init__(self, message, retry_at=None):
+    def __init__(self, message, retry_at, *, branch_poll=False):
         super().__init__(message)
         self.retry_at = retry_at
+        self.branch_poll = branch_poll
 
 
 def network_environment():
@@ -99,9 +102,10 @@ def install_transport(module):
                 state = {name: self.config[name] for name in ('repository', 'branch')}
             return {**state, 'authentication': authentication}
 
-        def defer_until(self, timestamp):
+        def defer_until(self, timestamp, *, branch_poll=False):
             deadline = time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime(timestamp))
-            raise UpdateDeferred('GitHub check deferred until ' + deadline, timestamp)
+            reason = 'Anonymous GitHub branch check' if branch_poll else 'GitHub check'
+            raise UpdateDeferred(reason + ' deferred until ' + deadline, timestamp, branch_poll=branch_poll)
 
         def download(self, url, destination):
             api = url.startswith('https://api.github.com/')
@@ -172,8 +176,8 @@ def install_transport(module):
                 state = self.api_state()
                 if state.get('retryAt', 0) > time.time():
                     self.defer_until(state['retryAt'])
-            branch = 'git/ref/heads/'
-            if self.config.get('git') and suffix.startswith(branch):
+            branch_request = suffix.startswith('git/ref/heads/')
+            if self.config.get('git') and branch_request:
                 reference = 'refs/heads/' + self.config['branch']
                 try:
                     result = subprocess.run([self.config['git'], '-c', 'http.sslVersion=tlsv1.2',
@@ -195,21 +199,31 @@ def install_transport(module):
             state = self.api_state()
             if state.get('retryAt', 0) > time.time():
                 self.defer_until(state['retryAt'])
-            if not getattr(self, '_api_poll_started', False):
-                if state.get('nextPollAt', 0) > time.time():
-                    self.defer_until(state['nextPollAt'])
-                state['nextPollAt'] = time.time() + 300
+            # Throttle only anonymous REST branch discovery. Git discovery
+            # lets a CI check proceed regardless of the fallback interval.
+            if branch_request and state['authentication'] == 'anonymous':
+                now = time.time()
+                next_poll = state.get('nextPollAt', 0)
+                if next_poll > now:
+                    self.defer_until(next_poll, branch_poll=True)
+                state['nextPollAt'] = now + ANONYMOUS_BRANCH_INTERVAL
                 self.save_network(state)
-                self._api_poll_started = True
+                self._anonymous_branch_checked_at = now
             return super().github(suffix)
 
         def update(self):
-            self._api_poll_started = False
+            self._anonymous_branch_checked_at = None
             try:
-                return super().update()
+                outcome = super().update()
             except UpdateDeferred as error:
                 print(error, flush=True)
-                return {'status': 'deferred', 'retryAt': error.retry_at}
+                status = 'branch-poll-deferred' if error.branch_poll else 'deferred'
+                return {'status': status, 'retryAt': error.retry_at}
+            if isinstance(outcome, dict) and outcome.get('status') == 'waiting-ci' and self._anonymous_branch_checked_at is not None:
+                state = self.network_state()
+                state['nextPollAt'] = self._anonymous_branch_checked_at + PENDING_CI_INTERVAL
+                self.save_network(state)
+            return outcome
 
     module.Deployment = NetworkDeployment
     return module

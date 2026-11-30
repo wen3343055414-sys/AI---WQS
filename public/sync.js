@@ -246,12 +246,12 @@ export class WorkspaceSync {
   canChangeAccount(action) {
     if (this.switchingAccount || this.accountActionBusy) return false;
     if (this.mode !== "server" || !this.authenticated) { this.callbacks.onNotice?.("请先连接并登录工作台。", true); return false; }
-    if (this.pending || this.conflict) { this.callbacks.onNotice?.("还有未同步修改，请等待保存完成或先处理冲突。", true); return false; }
-    if (this.busy || this.connecting) { this.callbacks.onNotice?.("正在同步账号数据，请稍后重试。", true); return false; }
     if (this.callbacks.canChangeAccount?.(action) === false) {
       this.callbacks.onNotice?.(action === "add-account" ? "还有未发送内容或正在进行的对话，请先完成后再添加账号。" : "还有未发送内容，请先保存或清空后再退出账号。", true);
       return false;
     }
+    if (this.pending || this.conflict) { this.callbacks.onNotice?.("还有未同步修改，请等待保存完成或先处理冲突。", true); return false; }
+    if (this.busy || this.connecting) { this.callbacks.onNotice?.("正在同步账号数据，请稍后重试。", true); return false; }
     return true;
   }
   async addAccount() {

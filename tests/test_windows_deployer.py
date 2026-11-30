@@ -16,7 +16,7 @@ A, B = "a" * 40, "b" * 40
 
 
 def successful(sha):
-    return {"workflow_runs": [{"head_sha": sha, "event": "push", "path": ".github/workflows/ci.yml",
+    return {"workflow_runs": [{"head_sha": sha, "head_branch": "development", "event": "push", "path": ".github/workflows/ci.yml",
                                "status": "completed", "conclusion": "success"}]}
 
 
@@ -43,23 +43,24 @@ class WindowsDeploymentTests(unittest.TestCase):
         return value
 
     def test_only_exact_successful_push_ci_is_accepted(self):
-        self.assertTrue(module.checks_passed(successful(A), A))
-        for change in ({"head_sha": B}, {"event": "pull_request"}, {"conclusion": "failure"},
+        self.assertEqual(module.push_ci_status(successful(A), A, "development"), "passed")
+        for change in ({"head_sha": B}, {"head_branch": "feature"}, {"event": "pull_request"},
                        {"status": "in_progress"}, {"path": ".github/workflows/deploy-pages.yml"}):
             run = successful(A)["workflow_runs"][0] | change
-            self.assertFalse(module.checks_passed({"workflow_runs": [run]}, A))
+            self.assertEqual(module.push_ci_status({"workflow_runs": [run]}, A, "development"), "waiting-ci")
 
     def test_ci_failure_never_builds_or_replaces_current(self):
         original = self.current()
-        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, {"status": "ahead"}, {"workflow_runs": []}])
-        self.assertEqual(self.deployment.update(), {'status': 'waiting-ci', 'candidateSha': B, 'currentSha': A})
+        failed = successful(B)["workflow_runs"][0] | {"conclusion": "failure"}
+        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, {"workflow_runs": [failed]}])
+        self.assertEqual(self.deployment.update(), {'status': 'ci-failed', 'candidateSha': B, 'currentSha': A})
         self.deployment.compose.assert_not_called()
         self.deployment.start.assert_not_called()
         self.assertEqual(module.read_json(self.deployment.current_path), original)
 
     def test_branch_rewind_never_replaces_running_release(self):
         self.current()
-        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, {"status": "diverged"}])
+        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, successful(B), {"status": "diverged"}])
         with self.assertRaisesRegex(RuntimeError, "rewound or diverged"):
             self.deployment.update()
         self.deployment.compose.assert_not_called()
@@ -67,7 +68,7 @@ class WindowsDeploymentTests(unittest.TestCase):
 
     def test_failed_start_restores_previous_release_and_blocks_retry(self):
         original = self.current()
-        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, {"status": "ahead"}, successful(B)])
+        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, successful(B), {"status": "ahead"}])
         self.deployment.start.side_effect = [RuntimeError("unhealthy"), None]
         with self.assertRaisesRegex(RuntimeError, "unhealthy"):
             self.deployment.update()
@@ -82,7 +83,7 @@ class WindowsDeploymentTests(unittest.TestCase):
 
     def test_success_records_version_only_after_health_checked_start(self):
         self.current()
-        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, {"status": "ahead"}, successful(B)])
+        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, successful(B), {"status": "ahead"}])
         self.deployment.start.side_effect = lambda sha: self.assertEqual(module.read_json(self.deployment.current_path)["sha"], A)
         self.assertEqual(self.deployment.update(), {'status': 'updated', 'currentSha': B})
         state = module.read_json(self.deployment.current_path)
