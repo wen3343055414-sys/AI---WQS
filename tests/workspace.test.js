@@ -13,6 +13,9 @@ import {
   removeSession,
   searchWorkspace,
   markdown,
+  savePromptProject,
+  removePromptProject,
+  setPromptProjectPrompts,
 } from "../public/core.js";
 
 const memory = () => {
@@ -31,6 +34,44 @@ test("初始状态不冒充真实任务，各工作空间互不共享引用", ()
   assert.equal(one.sessions.length, 0);
   one.prompts[0].favorite = false;
   assert.equal(two.prompts[0].favorite, true);
+});
+
+test("旧工作空间可创建项目，删除项目时保留共享提示词和其他归属", () => {
+  const state = createInitialState();
+  delete state.promptProjects;
+  assert.ok(validateState(state));
+  const prompt = state.prompts[0];
+  const first = savePromptProject(state, "", { name: " 产品上线 ", description: " 公告与资料 " });
+  const second = savePromptProject(state, "", { name: "客户支持" });
+  setPromptProjectPrompts(state, first, [prompt.id]);
+  setPromptProjectPrompts(state, second, [prompt.id]);
+  assert.deepEqual(prompt.projectIds, [first, second]);
+  assert.equal(savePromptProject(state, first, { name: "产品发布", description: "已更新" }), first);
+  const storage = memory();
+  saveState(storage, state);
+  const restored = readState(storage).state;
+  assert.deepEqual(restored, state);
+  removePromptProject(restored, first);
+  assert.deepEqual(restored.prompts[0], { ...prompt, projectIds: [second] });
+  setPromptProjectPrompts(restored, second, []);
+  assert.equal(restored.prompts[0].title, prompt.title);
+  assert.equal(restored.prompts[0].projectIds, undefined);
+  assert.ok(validateState(restored));
+});
+
+test("项目拒绝同名记录和失效的提示词引用", () => {
+  const state = createInitialState();
+  const projectId = savePromptProject(state, "", { name: "Launch" });
+  assert.throws(() => savePromptProject(state, "", { name: " launch " }), /同名/);
+  const before = structuredClone(state);
+  assert.throws(() => setPromptProjectPrompts(state, projectId, [state.prompts[0].id, "missing"]), /不存在/);
+  assert.deepEqual(state, before);
+  state.prompts[0].projectIds = ["project-missing"];
+  assert.equal(validateState(state), false);
+  state.prompts[0].projectIds = [projectId];
+  assert.ok(validateState(state));
+  state.promptProjects.push({ ...state.promptProjects[0], id: "project-copy" });
+  assert.equal(validateState(state), false);
 });
 
 test("多轮会话关联演示任务，删除会话时同步清理记录", () => {

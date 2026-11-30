@@ -10,6 +10,8 @@ import {
   MAX_CHAT_IMAGE_DATA,
   MAX_CHAT_FILE_TEXT,
   MAX_CHAT_ATTACHMENT_DATA,
+  MAX_PROMPT_PROJECT_NAME,
+  MAX_PROMPT_PROJECT_DESCRIPTION,
   validateChatAttachments,
   chatFileSize,
   createInitialState,
@@ -35,6 +37,9 @@ import {
   saveTodo,
   setTodoDone,
   removeTodo,
+  savePromptProject,
+  removePromptProject,
+  setPromptProjectPrompts,
 } from "./core.js";
 import { WorkspaceSync } from "./sync.js";
 import { IntelligenceView } from "./intel.js";
@@ -158,6 +163,8 @@ let modelConfigPending = null, modelConfigChecked = 0, chatPending = null, chatA
 let newServerVersion = "";
 let promptFilter = "全部",
   promptQuery = "",
+  projectQuery = "",
+  projectPromptQuery = "",
   documentFilter = "全部",
   documentQuery = "",
   historyQuery = "",
@@ -712,17 +719,15 @@ function conversationList(sessions, filtered = false) {
       button("export-session", "导出会话", "download", "btn btn-quiet", actions))}</li>`;
   }).join("")}</ul>`;
 }
-function promptResults() {
-  const filtered = promptFilter !== "全部" || Boolean(promptQuery.trim());
+function promptResults(projectId = "") {
+  const filter = projectId ? "全部" : promptFilter;
+  const query = (projectId ? projectPromptQuery : promptQuery).trim().toLocaleLowerCase();
+  const filtered = filter !== "全部" || Boolean(query);
   const list = state.prompts.filter(
     (p) =>
-      (promptFilter === "全部" ||
-        (promptFilter === "已收藏"
-          ? p.favorite
-          : p.category === promptFilter)) &&
-      `${p.title} ${p.description} ${p.content}`
-        .toLocaleLowerCase()
-        .includes(promptQuery.trim().toLocaleLowerCase()),
+      (!projectId || p.projectIds?.includes(projectId)) &&
+      (filter === "全部" || (filter === "已收藏" ? p.favorite : p.category === filter)) &&
+      (!query || `${p.title} ${p.description} ${p.content}`.toLocaleLowerCase().includes(query)),
   );
   return list.length
     ? `<div class="prompt-grid library">${list.map(promptCard).join("")}</div>`
@@ -730,7 +735,7 @@ function promptResults() {
         "search",
         filtered ? "没有匹配的提示词" : "暂无提示词",
         "",
-        filtered ? button("prompt-clear", "清除筛选", "", "btn") : button("new-prompt", "新建提示词", "plus", "btn"),
+        filtered ? button("prompt-clear", "清除筛选", "", "btn", `data-id="${e(projectId)}"`) : "",
       );
 }
 function searchField(id, placeholder, value) {
@@ -739,14 +744,79 @@ function searchField(id, placeholder, value) {
 function tabs(items, current, action) {
   return `<div class="tabs" role="group" aria-label="筛选分类">${items.map((t) => button(action, e(t), "", `tab ${t === current ? "active" : ""}`, `data-id="${e(t)}" aria-pressed="${t === current}"`)).join("")}</div>`;
 }
+function promptProject(id) {
+  return state.promptProjects?.find(project => project.id === id);
+}
+function promptListing(projectId = "") {
+  const tools = projectId
+    ? searchField("project-prompt-search", "搜索项目内提示词…", projectPromptQuery)
+    : `<div id="prompt-tabs">${tabs(["全部", "已收藏", ...CATEGORIES], promptFilter, "prompt-filter")}</div>${searchField("prompt-search", "搜索提示词…", promptQuery)}`;
+  return `<div class="toolbar${projectId ? " project-search-toolbar" : ""}">${tools}</div>
+    <div id="prompt-results" data-project-id="${e(projectId)}" aria-live="polite">${promptResults(projectId)}</div>`;
+}
+function projectResults() {
+  const query = projectQuery.trim().toLocaleLowerCase();
+  const projects = (state.promptProjects || []).filter(project => `${project.name} ${project.description}`.toLocaleLowerCase().includes(query));
+  if (!projects.length) return `<div class="empty prompt-project-empty">
+    <span class="prompt-project-icon">${icon(query ? "search" : "folder")}</span>
+    <h2>${query ? "没有匹配的项目" : "暂无项目"}</h2>
+    ${query ? button("project-clear", "清除搜索", "", "btn") : ""}
+  </div>`;
+  const counts = new Map();
+  for (const prompt of state.prompts) {
+    for (const projectId of prompt.projectIds || []) counts.set(projectId, (counts.get(projectId) || 0) + 1);
+  }
+  return `<ul class="prompt-project-grid" aria-label="项目列表">${projects.map(project => `<li>
+    <a class="prompt-project-card" href="#prompts/${e(project.id)}">
+      <span class="prompt-project-card-top"><span class="prompt-project-icon">${icon("folder")}</span>${icon("chevron")}</span>
+      <h2>${e(project.name)}</h2>
+      ${project.description ? `<p>${e(project.description)}</p>` : ""}
+      <span class="prompt-project-count">${counts.get(project.id) || 0} 条提示词</span>
+    </a>
+  </li>`).join("")}</ul>`;
+}
+function promptProjectPage(project) {
+  const target = `data-id="${e(project.id)}"`;
+  const count = state.prompts.filter(prompt => prompt.projectIds?.includes(project.id)).length;
+  return `<section aria-labelledby="prompt-project-title">
+    <a class="prompt-project-back" href="#prompts/projects">${icon("chevron")}所有项目</a>
+    <div class="prompt-project-header">
+      <span class="prompt-project-icon">${icon("folder")}</span>
+      <div class="prompt-project-summary">
+        <h2 id="prompt-project-title" tabindex="-1">${e(project.name)}</h2>
+        ${project.description ? `<p>${e(project.description)}</p>` : ""}
+        <span class="prompt-project-count">${count} 条提示词</span>
+      </div>
+      <div class="prompt-project-actions">
+        ${button("project-prompts", "管理提示词", "layers", "btn", `${target} ${state.prompts.length ? "" : "disabled"}`)}
+        ${button("new-prompt", "新建提示词", "plus", "btn btn-primary")}
+        ${rowActions("项目操作：" + project.name,
+          button("edit-project", "编辑项目", "pen", "btn btn-quiet", target),
+          button("delete-project", "删除项目", "trash", "btn btn-quiet menu-danger", target))}
+      </div>
+    </div>
+    ${promptListing(project.id)}
+  </section>`;
+}
 function promptsPage() {
-  return (
-    heading(
-      "提示词库",
-      button("new-prompt", "新建提示词", "plus", "btn btn-primary"),
-    ) +
-    `<div class="toolbar"><div id="prompt-tabs">${tabs(["全部", "已收藏", ...CATEGORIES], promptFilter, "prompt-filter")}</div>${searchField("prompt-search", "搜索提示词…", promptQuery)}</div><div id="prompt-results" aria-live="polite">${promptResults()}</div>`
-  );
+  const { id } = route();
+  const project = promptProject(id);
+  const library = !id;
+  const search = id === "projects" && state.promptProjects?.length ? searchField("project-search", "搜索项目…", projectQuery) : "";
+  const action = library
+    ? button("new-prompt", "新建提示词", "plus", "btn btn-primary")
+    : project ? "" : button("new-project", "新建项目", "plus", "btn btn-primary");
+  let content;
+  if (library) content = promptListing();
+  else if (project) content = promptProjectPage(project);
+  else if (id === "projects") content = `<div id="project-results" aria-live="polite">${projectResults()}</div>`;
+  else content = empty("folder", "找不到该项目", "", '<a class="btn" href="#prompts/projects">返回项目列表</a>');
+  return heading("提示词库", action) + `<div class="prompt-library-bar">
+    <nav class="prompt-library-nav" aria-label="提示词库视图">
+      <a href="#prompts" ${library ? 'aria-current="page"' : ""}>${icon("layers")}提示词</a>
+      <a href="#prompts/projects" ${library ? "" : 'aria-current="page"'}>${icon("folder")}项目</a>
+    </nav>${search}
+  </div>${content}`;
 }
 function documentResults() {
   const filtered = documentFilter !== "全部" || Boolean(documentQuery.trim());
@@ -1643,7 +1713,8 @@ function render() {
   const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-intel", todo: " main-todo" }[page] || "";
   applyTheme();
   const title = page === "new-chat" ? "新对话" : nav.find((n) => n[0] === page)[1];
-  document.title = `${title} · 智作台`;
+  const project = page === "prompts" ? promptProject(current.id) : null;
+  document.title = project ? `${project.name} · ${title} · 智作台` : `${title} · 智作台`;
   document.body.classList.remove("sidebar-open");
   app.innerHTML = `<div class="app-shell">
     ${workspaceSidebar(page)}
@@ -1714,8 +1785,10 @@ function promptEditor(id = "", initial) {
   if (id && !saved) throw new Error("提示词已不存在。");
   const draft = saved || initial;
   const actions = `data-id="${e(id)}"`;
+  const current = route();
+  const projectId = !saved && current.page === "prompts" ? promptProject(current.id)?.id || "" : "";
   openDialog(saved ? "编辑提示词" : "新建提示词",
-    `<form id="prompt-form" class="dialog-body" ${actions}>
+    `<form id="prompt-form" class="dialog-body" ${actions} data-project-id="${e(projectId)}">
       <label>名称<input class="input" name="title" maxlength="80" required value="${e(draft?.title || "")}"></label>
       <label>分类<select class="input" name="category">${CATEGORIES.map(category => `<option ${draft?.category === category ? "selected" : ""}>${category}</option>`).join("")}</select></label>
       <label>一句话描述<input class="input" name="description" maxlength="200" value="${e(draft?.description || "")}" placeholder="选填"></label>
@@ -1725,6 +1798,34 @@ function promptEditor(id = "", initial) {
         button("duplicate-prompt", "复制为新提示词", "copy", "btn btn-quiet", actions) : ""}
         ${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存提示词</button></div>
     </form>`);
+}
+function projectEditor(id = "") {
+  const project = promptProject(id);
+  if (id && !project) throw new Error("项目已不存在。");
+  openDialog(project ? "编辑项目" : "新建项目",
+    `<form id="project-form" class="dialog-body" data-id="${e(id)}">
+      <label>项目名称<input class="input" name="name" maxlength="${MAX_PROMPT_PROJECT_NAME}" value="${e(project?.name || "")}" required autofocus></label>
+      <label>描述<textarea class="input project-description-input" name="description" maxlength="${MAX_PROMPT_PROJECT_DESCRIPTION}" rows="3" placeholder="选填">${e(project?.description || "")}</textarea></label>
+      <p class="dialog-error" id="form-error" role="alert"></p>
+      <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存项目</button></div>
+    </form>`);
+  dialog.querySelector('[name="name"]').focus();
+}
+function projectPromptPicker(id) {
+  if (!promptProject(id)) throw new Error("项目已不存在。");
+  openDialog("管理提示词", `<form id="project-prompts-form" class="dialog-body project-prompt-picker" data-id="${e(id)}">
+    ${searchField("project-picker-search", "搜索提示词…", "")}
+    <div class="project-prompt-choices" role="group" aria-label="选择项目内的提示词">
+      ${state.prompts.map(prompt => `<label class="project-prompt-choice">
+        <input type="checkbox" name="prompts" value="${e(prompt.id)}" ${prompt.projectIds?.includes(id) ? "checked" : ""}>
+        <span>${e(prompt.title)}</span>${category(prompt.category)}
+      </label>`).join("")}
+      <p class="project-picker-empty" role="status" hidden>没有匹配的提示词</p>
+    </div>
+    <p class="dialog-error" id="form-error" role="alert"></p>
+    <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存选择</button></div>
+  </form>`);
+  dialog.querySelector("#project-picker-search").focus();
 }
 function showDocument(id) {
   const d = state.documents.find((d) => d.id === id);
@@ -1856,8 +1957,9 @@ function exportJSON(filename, value) {
 function syncPromptResults() {
   const target = document.querySelector("#prompt-results");
   if (target) {
-    target.innerHTML = promptResults();
-    document.querySelector("#prompt-tabs").innerHTML = tabs(
+    target.innerHTML = promptResults(target.dataset.projectId);
+    const filters = document.querySelector("#prompt-tabs");
+    if (filters) filters.innerHTML = tabs(
       ["全部", "已收藏", ...CATEGORIES],
       promptFilter,
       "prompt-filter",
@@ -2219,8 +2321,11 @@ async function handleAction(target) {
       mutate((next) => {
         next.prompts.find((p) => p.id === id).favorite = !p.favorite;
       });
-      if (route().page === "prompts") syncPromptResults();
-      else render();
+      if (route().page === "prompts") {
+        syncPromptResults();
+        (app.querySelector(`[data-action="favorite"][data-id="${CSS.escape(id)}"]`) ||
+          app.querySelector('[data-action="prompt-filter"][aria-pressed="true"]'))?.focus();
+      } else render();
       toast(p.favorite ? "已取消收藏" : "已加入常用提示词");
       break;
     }
@@ -2230,11 +2335,39 @@ async function handleAction(target) {
       app.querySelector(`[data-action="prompt-filter"][data-id="${CSS.escape(id)}"]`)?.focus();
       break;
     case "prompt-clear":
-      promptFilter = "全部";
-      promptQuery = "";
+      if (id) projectPromptQuery = "";
+      else {
+        promptFilter = "全部";
+        promptQuery = "";
+      }
       render();
-      app.querySelector("#prompt-search")?.focus();
+      app.querySelector(id ? "#project-prompt-search" : "#prompt-search")?.focus();
       break;
+    case "project-clear":
+      projectQuery = "";
+      render();
+      app.querySelector("#project-search")?.focus();
+      break;
+    case "new-project":
+      projectEditor();
+      break;
+    case "edit-project":
+      projectEditor(id);
+      break;
+    case "project-prompts":
+      projectPromptPicker(id);
+      break;
+    case "delete-project": {
+      const project = promptProject(id);
+      if (!project) break;
+      confirmDialog("删除项目？", `删除“${project.name}”后，提示词仍保存在提示词库中。`, "删除项目", () => {
+        mutate(next => removePromptProject(next, id));
+        projectQuery = "";
+        go("prompts", "projects");
+        toast("项目已删除");
+      });
+      break;
+    }
     case "document-filter":
       documentFilter = id;
       syncDocumentResults();
@@ -2274,9 +2407,10 @@ async function handleAction(target) {
     case "delete-prompt": {
       const p = state.prompts.find((p) => p.id === id);
       if (!p) break;
+      const scope = p.projectIds?.length ? "提示词库和所属项目" : "提示词库";
       confirmDialog(
         "删除提示词？",
-        `“${p.title}”将从当前浏览器删除。`,
+        `“${p.title}”将从${scope}删除。`,
         "删除提示词",
         () => {
           mutate((next) => {
@@ -2505,7 +2639,7 @@ async function handleAction(target) {
     case "reset":
       confirmDialog(
         "重置整个工作台？",
-        "所有任务、对话和资料将被清除，提示词和设置恢复初始值。建议先导出备份。此操作无法撤销。",
+        "所有任务、对话、资料和提示词项目将被清除，提示词和设置恢复初始值。建议先导出备份。此操作无法撤销。",
         "确认重置",
         () => {
           const next = createInitialState();
@@ -2515,7 +2649,7 @@ async function handleAction(target) {
           chatDraftFiles.clear();
           chatFileLoads.clear();
           promptFilter = documentFilter = "全部";
-          promptQuery = documentQuery = historyQuery = todoQuery = "";
+          promptQuery = projectQuery = projectPromptQuery = documentQuery = historyQuery = todoQuery = "";
           historyPinned = false;
           todoFilter = "全部";
           todoDateFilter = "all";
@@ -2572,7 +2706,7 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("submit", async (event) => {
   const form = event.target;
-  if (!["message-form", "chat-team-form", "session-name-form", "prompt-form", "tag-form", "todo-form", "plugin-connect-form", "plugin-tools-form", "plugin-picker-form", "plugin-call-form"].includes(form.id)) return;
+  if (!["message-form", "chat-team-form", "session-name-form", "prompt-form", "project-form", "project-prompts-form", "tag-form", "todo-form", "plugin-connect-form", "plugin-tools-form", "plugin-picker-form", "plugin-call-form"].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
   try {
@@ -2620,12 +2754,30 @@ document.addEventListener("submit", async (event) => {
         app.querySelector(`[data-action="edit-todo"][data-id="${CSS.escape(id)}"]`)?.focus();
       }
       toast("任务已保存");
+    } else if (form.id === "project-form") {
+      const id = mutate(next => savePromptProject(next, form.dataset.id, {
+        name: String(data.get("name")), description: String(data.get("description")),
+      }));
+      if (!form.dataset.id) projectQuery = "";
+      closeDialog();
+      go("prompts", id);
+      app.querySelector("#prompt-project-title")?.focus({ preventScroll: true });
+      toast("项目已保存");
+    } else if (form.id === "project-prompts-form") {
+      mutate(next => setPromptProjectPrompts(next, form.dataset.id, data.getAll("prompts")));
+      projectPromptQuery = "";
+      closeDialog();
+      render();
+      app.querySelector('[data-action="project-prompts"]')?.focus();
+      toast("项目提示词已更新");
     } else if (form.id === "prompt-form") {
       const title = String(data.get("title")).trim(),
         content = String(data.get("content")).trim();
       if (!title || !content) throw new Error("名称和提示词内容不能为空。");
+      const projectId = form.dataset.projectId;
       mutate((next) => {
         const p = next.prompts.find((p) => p.id === form.dataset.id);
+        if (form.dataset.id && !p) throw new Error("提示词已不存在。");
         const fields = {
           title,
           category: String(data.get("category")),
@@ -2635,13 +2787,16 @@ document.addEventListener("submit", async (event) => {
         if (p) Object.assign(p, fields);
         else {
           if (next.prompts.length >= 1000) throw new Error("提示词已达上限");
+          if (projectId && !next.promptProjects?.some(project => project.id === projectId)) throw new Error("项目已不存在。");
           next.prompts.unshift({
             ...fields,
             id: uid("prompt"),
             favorite: false,
+            ...(projectId ? { projectIds: [projectId] } : {}),
           });
         }
       });
+      if (projectId) projectPromptQuery = "";
       closeDialog();
       render();
       toast("提示词已保存");
@@ -2671,6 +2826,23 @@ document.addEventListener("input", (event) => {
   if (id === "prompt-search") {
     promptQuery = value;
     syncPromptResults();
+  }
+  if (id === "project-search") {
+    projectQuery = value;
+    app.querySelector("#project-results").innerHTML = projectResults();
+  }
+  if (id === "project-prompt-search") {
+    projectPromptQuery = value;
+    syncPromptResults();
+  }
+  if (id === "project-picker-search") {
+    const query = value.trim().toLocaleLowerCase();
+    let hasMatches = false;
+    for (const choice of dialog.querySelectorAll(".project-prompt-choice")) {
+      choice.hidden = !choice.textContent.toLocaleLowerCase().includes(query);
+      if (!choice.hidden) hasMatches = true;
+    }
+    dialog.querySelector(".project-picker-empty").hidden = hasMatches;
   }
   if (id === "document-search") {
     documentQuery = value;
@@ -2761,7 +2933,7 @@ document.addEventListener("change", async (event) => {
         throw new Error("备份格式不符合智作台的数据规范，未修改当前数据。");
       confirmDialog(
         "恢复这份备份？",
-        `将替换当前工作空间。备份包含 ${next.prompts.length} 个提示词、${next.sessions.length} 段会话、${next.documents.length} 份资料和 ${(next.todos || []).length} 项任务。`,
+        `将替换当前工作空间。备份包含 ${next.prompts.length} 条提示词、${(next.promptProjects || []).length} 个提示词项目、${next.sessions.length} 段会话、${next.documents.length} 份资料和 ${(next.todos || []).length} 项任务。`,
         "替换并恢复",
         () => {
           if (cycle !== chatAccountCycle || chatPending) throw new Error("工作空间状态已变化，请结束当前回复并重新选择备份。");
@@ -2771,7 +2943,7 @@ document.addEventListener("change", async (event) => {
           chatDraftFiles.clear();
           chatFileLoads.clear();
           promptFilter = documentFilter = "全部";
-          promptQuery = documentQuery = historyQuery = todoQuery = "";
+          promptQuery = projectQuery = projectPromptQuery = documentQuery = historyQuery = todoQuery = "";
           historyPinned = false;
           todoFilter = "全部";
           todoDateFilter = "all";
@@ -2935,8 +3107,9 @@ window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
   document.body.classList.remove("sidebar-open");
   chatPanel = "";
+  projectPromptQuery = "";
   render();
-  document.querySelector("#page-title")?.focus({ preventScroll: true });
+  (document.querySelector("#prompt-project-title") || document.querySelector("#page-title"))?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
 mobile.addEventListener("change", () => setMenu(false, false));
@@ -2964,7 +3137,7 @@ function clearAccountView() {
   newChatSetup = emptyChatSetup;
   chatQuery = chatPanel = "";
   promptFilter = documentFilter = "全部";
-  promptQuery = documentQuery = historyQuery = todoQuery = "";
+  promptQuery = projectQuery = projectPromptQuery = documentQuery = historyQuery = todoQuery = "";
   historyPinned = false;
   todoFilter = "全部";
   todoDateFilter = "all";
