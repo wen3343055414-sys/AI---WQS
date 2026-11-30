@@ -92,8 +92,9 @@ try {
   await page.getByRole("button", { name: "新建提示词", exact: true }).click();
   await page.locator('#prompt-form input[name="title"]').fill("Bob 的独立提示词");
   await page.locator('#prompt-form textarea[name="content"]').fill("这是新账号的独立工作空间。");
+  const promptSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
   await page.locator('#prompt-form button[type="submit"]').click();
-  await page.waitForFunction(() => document.querySelector("[data-server-label]")?.textContent === "已同步到本机数据库");
+  assert.ok((await promptSaved).ok());
   const logout = async () => {
     await page.goto(base + "/#settings");
     await page.locator('[data-sync="logout"]').click();
@@ -131,12 +132,11 @@ try {
   await page.waitForFunction(() => !document.querySelector(".server-access").open);
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.auth.preferences.v1")), null);
   const assertNavigation = async () => {
-    assert.equal(await page.locator('.topbar [data-action="help"]').count(), 0);
+    assert.deepEqual(await page.locator(".topbar > *").evaluateAll(children => children.map(child => child.dataset.action)),
+      ["toggle-sidebar"]);
     assert.deepEqual(await page.locator("#sidebar nav .nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
       ["#todo", "#home", "#chat", "#prompts", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
-    assert.equal(await page.locator('.topbar [data-action="new"]').count(), 0);
-    assert.equal(await page.locator('.topbar [data-action="new-chat"]').count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "信息收集与分析");
     assert.ok(await page.locator("#sidebar").evaluate(element => {
@@ -149,18 +149,22 @@ try {
     await page.waitForFunction(expanded => {
       const sidebar = document.querySelector("#sidebar"), workspace = document.querySelector(".workspace");
       const bounds = sidebar.getBoundingClientRect(), left = workspace.getBoundingClientRect().left;
-      return expanded ? bounds.left >= -0.5 && left >= bounds.right - 1 && !sidebar.inert :
-        bounds.right <= 0.5 && left <= 0.5 && sidebar.inert;
+      const expectedWidth = expanded ? (innerWidth > 1250 ? 232 : 210) : 68;
+      return Math.abs(bounds.left) < 1 && Math.abs(left - bounds.right) < 1 &&
+        Math.abs(bounds.width - expectedWidth) < 1 && !sidebar.inert;
     }, expanded);
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), String(expanded));
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-label"), expanded ? "收起侧边栏" : "展开侧边栏");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("title"), expanded ? "收起侧边栏" : "展开侧边栏");
   };
-  const launchSearch = page.getByRole("button", { name: "搜索工作空间", exact: true });
+  const sidebarToggle = page.locator("[data-menu-button]");
   const quickInput = page.getByRole("combobox", { name: "搜索任务、提示词、对话与资料" });
   const quickResults = page.getByRole("listbox", { name: "搜索结果" });
-  await launchSearch.click();
-  await quickInput.waitFor();
+  const openQuickSearch = async () => {
+    await sidebarToggle.press("Control+k");
+    await quickInput.waitFor();
+  };
+  await openQuickSearch();
   assert.ok(await quickInput.evaluate(element => element === document.activeElement));
   await page.screenshot({ path: path.join(output, "quick-search-desktop.png") });
   await quickInput.press("ArrowDown");
@@ -170,7 +174,7 @@ try {
   await quickInput.press("Enter");
   await page.locator("#todo-form").waitFor();
   await page.getByRole("button", { name: "取消", exact: true }).click();
-  assert.ok(await launchSearch.evaluate(element => element === document.activeElement));
+  assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
   await page.keyboard.press("Control+k");
   await quickInput.fill("椰风计划");
   await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).waitFor();
@@ -182,10 +186,11 @@ try {
   assert.equal(await quickResults.getByRole("option").count(), 1);
   await quickInput.press("Enter");
   await page.waitForURL("**/#chat/" + olderSessionId);
-  await launchSearch.click();
+  await page.locator("#messages .message").nth(3).waitFor();
+  await openQuickSearch();
   await quickInput.press("Escape");
-  assert.ok(await launchSearch.evaluate(element => element === document.activeElement));
-  await launchSearch.click();
+  assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
+  await openQuickSearch();
   await quickInput.fill("任务");
   await quickResults.getByRole("option", { name: "任务", exact: true, selected: true }).waitFor();
   await quickInput.press("Enter");
@@ -194,11 +199,7 @@ try {
   await page.goto(base + "/#chat/" + olderSessionId);
   await page.locator("#messages .message").nth(3).waitFor();
   await waitDesktopSidebar(true);
-  assert.ok(await page.locator(".topbar").evaluate(element => {
-    const toggle = element.querySelector("[data-menu-button]").getBoundingClientRect();
-    const breadcrumb = element.querySelector(".breadcrumb").getBoundingClientRect();
-    return toggle.width > 0 && toggle.right <= breadcrumb.left;
-  }), "The sidebar toggle must precede the workspace breadcrumb");
+  await assertNavigation();
   const pinnedGroup = page.locator("#chat-session-list .chat-pinned-group");
   const pinnedConversation = pinnedGroup.locator('a[href="#chat/' + olderSessionId + '"]');
   const pinSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
@@ -225,17 +226,24 @@ try {
   await page.screenshot({ path: path.join(output, "sidebar-expanded-desktop.png"), style: "#toast { visibility: hidden }" });
   await page.getByRole("button", { name: "收起侧边栏", exact: true }).click();
   await waitDesktopSidebar(false);
-  assert.ok(await page.locator(".workspace").evaluate(element => element.clientWidth) > expandedWidth + 180, "Collapsing the sidebar must release its width");
+  assert.ok(await page.locator(".workspace").evaluate(element => element.clientWidth) > expandedWidth,
+    "The icon rail must free space for the workspace");
   assert.equal(await page.locator(".chat-sidebar").isVisible(), true);
   assert.equal(await page.locator("#messages").innerText(), messageBefore);
   assert.equal(await page.locator("#messages").evaluate(element => element.scrollTop), scrollBefore);
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
-  assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "true");
-  await page.locator("[data-menu-button]").focus();
-  for (let step = 0; step < 8; step++) {
-    await page.keyboard.press("Tab");
-    assert.equal(await page.locator("#sidebar").evaluate(element => element.contains(document.activeElement)), false, "Collapsed links must leave the keyboard focus order");
-  }
+  assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
+  const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
+  assert.equal(await railControls.count(), 9);
+  assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
+    control.title && control.title === control.getAttribute("aria-label") &&
+    !control.querySelector(".sidebar-nav-label").getClientRects().length &&
+    [...control.querySelectorAll(".icon")].filter(icon => icon.getClientRects().length).length === 1)));
+  await page.locator("#sidebar .brand").focus();
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator("#sidebar .sidebar-new-chat").evaluate(element => element === document.activeElement));
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator('#sidebar a[href="#todo"]').evaluate(element => element === document.activeElement));
   await page.screenshot({ path: path.join(output, "sidebar-collapsed-desktop.png"), style: "#toast { visibility: hidden }" });
   await page.locator("#message-input").focus();
   await page.keyboard.press("Control+Shift+S");
@@ -244,8 +252,9 @@ try {
   await page.keyboard.press("Control+Shift+S");
   await waitDesktopSidebar(false);
   await page.locator("#message-input").fill("");
-  await page.evaluate(() => { location.hash = "#tasks"; });
+  await page.locator("#sidebar").getByRole("link", { name: "历史对话", exact: true }).click();
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
+  assert.equal(await page.locator('#sidebar a[href="#tasks"]').getAttribute("aria-current"), "page");
   await waitDesktopSidebar(false);
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
@@ -487,13 +496,6 @@ try {
   assert.equal(await page.locator(".todo-item").count(), 2);
   assert.equal(await page.locator(".todo-item.is-done").count(), 1);
   assert.equal(await page.getByRole("progressbar", { name: "完成进度" }).getAttribute("value"), "1");
-  const themeShortcut = page.getByRole("button", { name: "切换主题", exact: true });
-  await themeShortcut.press("Enter");
-  assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
-  assert.ok(await themeShortcut.evaluate(element => element === document.activeElement));
-  await themeShortcut.press("Enter");
-  assert.equal(await page.locator("body").getAttribute("data-theme"), "light");
-  assert.equal(await page.locator(".todo-item").count(), 2);
   await page.screenshot({ path: path.join(output, "features-tasks-desktop.png") });
 
   await page.goto(base + "/#knowledge");
@@ -673,7 +675,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(base + "/#home");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "false");
-    await launchSearch.click();
+    await openQuickSearch();
     await quickInput.fill("整理");
     await quickResults.getByRole("option", { name: /整理产品方案/ }).waitFor();
     const palette = await page.locator("#dialog").evaluate(element => {
@@ -690,7 +692,6 @@ try {
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "true");
     assert.equal(await page.locator(".workspace").evaluate(element => element.inert), false);
     assert.equal(await page.locator(".main").evaluate(element => element.inert), true);
-    assert.equal(await page.locator(".topbar-tools").evaluate(element => element.inert), true);
     assert.ok(await page.evaluate(() => {
       const toggle = document.querySelector("[data-menu-button]").getBoundingClientRect();
       const sidebar = document.querySelector("#sidebar").getBoundingClientRect();
@@ -780,11 +781,17 @@ try {
     assert.ok((await saved).ok());
   };
   await selectTheme("深色");
+  assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
+  await sidebarToggle.click();
+  await waitDesktopSidebar(false);
+  await page.screenshot({ path: path.join(output, "sidebar-collapsed-dark.png"), style: "#toast { visibility: hidden }" });
+  await sidebarToggle.click();
+  await waitDesktopSidebar(true);
   await page.goto(base + "/#chat/" + olderSessionId);
   await page.locator("#messages .message").nth(3).waitFor();
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
   await page.screenshot({ path: path.join(output, "sidebar-dark-desktop.png"), style: "#toast { visibility: hidden }" });
-  await launchSearch.click();
+  await openQuickSearch();
   await quickInput.fill("椰风计划");
   await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).waitFor();
   await page.screenshot({ path: path.join(output, "quick-search-dark.png") });
@@ -813,7 +820,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
-  console.log("Sidebar verification passed: restored single-column navigation, complete desktop collapse, shortcuts, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
+  console.log("Sidebar verification passed: slim topbar, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Settings account management passed: bottom settings entry, workspace relocation, failed/cancelled login, account and registration switching, draft protection and mobile layouts. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
