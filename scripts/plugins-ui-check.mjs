@@ -209,6 +209,22 @@ try {
   await page.locator('.new-chat-thread #messages .message.assistant').nth(1).waitFor();
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('.new-chat-thread #messages .message.assistant').nth(1).waitFor();
+  const threadId = threadHash.split('/')[1];
+  const pinSaved = page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().method() === 'PUT');
+  const simpleMenu = page.locator('.new-chat-thread-header .row-actions');
+  await simpleMenu.locator('summary').click();
+  await simpleMenu.getByRole('button', { name: '置顶会话', exact: true }).click();
+  assert.ok((await pinSaved).ok());
+  await page.goto(base + '/#chat');
+  const aiList = page.locator('#chat-session-list');
+  await aiList.waitFor();
+  assert.deepEqual(await aiList.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href'))), ['#chat']);
+  await page.locator('#chat-search').fill(first);
+  await aiList.getByText('没有匹配的会话', { exact: true }).waitFor();
+  await page.goto(base + '/#chat/' + threadId);
+  await page.waitForFunction(hash => location.hash === hash, threadHash);
+  await page.locator('.new-chat-thread #messages .message.assistant').nth(1).waitFor();
+  assert.equal(await aiList.count(), 0);
   await page.screenshot({ path: path.join(output, 'new-conversation-reply-desktop.png') });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -293,7 +309,7 @@ try {
   assert.equal(bridge.state.calls.length, beforeUpload + 1);
   assert.deepEqual(errors, []);
   console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
-  console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, and mobile layout.');
+  console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, isolation from AI chat, and mobile layout.');
   console.log('MCP browser flow passed: real HTTP discovery and execution, auth failure, secret isolation, native tool catalog, manual calls, consent/cancel, model continuation, account isolation, persistence, disconnect, and desktop/320/390px layouts.');
 } catch (error) {
   if (pageForFailure && contextForFailure && baseForFailure) {
