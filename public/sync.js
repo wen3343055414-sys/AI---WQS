@@ -1,10 +1,6 @@
 import { STORAGE_KEY, validateState } from "./core.js";
 import { AuthDialog } from "./auth.js";
 
-const syncTime = new Intl.DateTimeFormat("zh-CN", {
-  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Shanghai",
-});
-
 export class WorkspaceSync {
   constructor(callbacks) {
     Object.assign(this, { callbacks, mode: "connecting", authenticated: false, revision: 0, sequence: 0, version: "", pending: null, conflict: null, busy: false, authCycle: 0, switchingAccount: false, accountActionBusy: false, label: "正在连接" });
@@ -27,23 +23,16 @@ export class WorkspaceSync {
     });
   }
   get canWrite() { return this.mode === "local" || this.authenticated; }
+  get versionText() { return this.version?.slice(0, 12) || (this.mode === "local" ? "静态演示版" : "—"); }
   get pendingKey() { return STORAGE_KEY + ".pending." + (this.identity || this.serverId + "." + (this.user?.id ?? "legacy")); }
   status(label) {
     this.label = label;
-    if (label === "已同步到本机数据库") this.lastSyncedAt = new Date().toISOString();
     this.refreshStatus();
   }
   refreshStatus() {
-    for (const element of document.querySelectorAll("[data-server-label]")) element.textContent = this.label;
-    for (const element of document.querySelectorAll("[data-server-version]")) element.textContent = this.version ? this.version.slice(0, 12) : "静态演示版";
-    for (const element of document.querySelectorAll("[data-server-synced-at]")) {
-      if (this.lastSyncedAt) {
-        element.dateTime = this.lastSyncedAt;
-        element.textContent = syncTime.format(new Date(this.lastSyncedAt));
-      } else {
-        element.removeAttribute("datetime");
-        element.textContent = "—";
-      }
+    for (const element of document.querySelectorAll("[data-server-version]")) {
+      element.textContent = this.versionText;
+      element.title = this.version || "";
     }
     const banner = document.querySelector("#sync-conflict");
     if (banner) banner.hidden = !this.conflict;
@@ -106,7 +95,6 @@ export class WorkspaceSync {
         if (previousIdentity && this.pending) this.accountDrafts.set(previousIdentity, { state: structuredClone(this.pending), baseRevision: this.revision });
         this.pending = null;
         this.conflict = null;
-        this.lastSyncedAt = null;
         this.sequence++;
         clearTimeout(this.flushTimer);
       }
@@ -274,7 +262,6 @@ export class WorkspaceSync {
     try {
       await this.request("/api/logout", { method: "POST" });
       this.authenticated = false;
-      this.lastSyncedAt = null;
       document.body.classList.add("server-locked");
       this.callbacks.onSignedOut?.();
       this.showLogin(false);

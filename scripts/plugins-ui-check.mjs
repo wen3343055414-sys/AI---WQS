@@ -36,6 +36,13 @@ try {
   await page.locator('#auth-account').fill('admin'); await page.locator('#auth-password').fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.locator('.server-access[open]').waitFor({ state: 'hidden' });
+  await page.goto(base + '/#settings');
+  const versions = page.getByRole('region', { name: '版本与更新', exact: true });
+  const update = versions.getByRole('link', { name: '检查更新', exact: true });
+  assert.equal(await update.getAttribute('href'), 'http://127.0.0.1:3100/#deployment');
+  assert.equal(await update.getAttribute('target'), '_blank');
+  assert.equal(await versions.locator('[data-server-version]').getAttribute('title'), 'plugin-preview-models-v1');
+  await page.goto(base + '/#plugins');
   await page.locator('[data-action="plugin-connect-github"]:enabled').waitFor();
   assert.equal(await page.getByText('内置工具', { exact: true }).count(), 0);
   assert.equal(await page.locator('.plugin-connection').count(), 0);
