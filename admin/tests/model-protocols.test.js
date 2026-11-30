@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { probeModels } from '../src/model-settings.js';
 import { completeChat } from '../src/provider-chat.js';
-import { parseReply } from '../src/model-protocols.js';
+import { acceptsImageInput, parseReply } from '../src/model-protocols.js';
 import { AdminStore } from '../src/store.js';
 import { ModelRegistry } from '../src/model-registry.js';
 import { ModelGateway } from '../src/model-gateway.js';
@@ -129,4 +129,28 @@ test('workbench client reaches all three protocols through the authenticated ser
   for (const request of requests) await restarted.chat(request);
   assert.equal(calls, 3); assert.equal(gateway.usage().total.totalTokens, 75); assert.equal(gateway.usage().byProvider.length, 3);
   assert.equal(adminStore.db.prepare('PRAGMA table_info(model_usage)').all().some(c => c.name === 'messages'), false);
+});
+
+
+test('image attachments are sent as native OpenAI, Anthropic and Gemini content', async t => {
+  const image = { mime: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOr8AAAAASUVORK5CYII=' };
+  for (const protocol of ['openai', 'anthropic', 'gemini']) {
+    let observed;
+    const origin = await provider(t, async (req, res) => {
+      let raw = ''; for await (const chunk of req) raw += chunk;
+      observed = JSON.parse(raw);
+      res.end(JSON.stringify(reply(protocol)));
+    });
+    await completeChat(config(protocol, origin + '/v1'), KEY, [
+      { role: 'system', content: 'fixture system' },
+      { role: 'user', content: 'Describe this picture.', images: [image] },
+    ]);
+    if (protocol === 'openai') assert.deepEqual(observed.messages.at(-1).content[1],
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,' + image.data } });
+    if (protocol === 'anthropic') assert.deepEqual(observed.messages[0].content[1],
+      { type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data } });
+    if (protocol === 'gemini') assert.deepEqual(observed.contents[0].parts[1],
+      { inlineData: { mimeType: image.mime, data: image.data } });
+  }
+  assert.equal(acceptsImageInput({ protocol: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash' }), false);
 });

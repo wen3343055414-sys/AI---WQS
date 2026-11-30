@@ -1,4 +1,5 @@
 import { HttpError } from "./store.js";
+import { MAX_CHAT_REQUEST_BYTES, validateChatImages } from "../public/core.js";
 import { PluginService } from "./plugins.js";
 import { PluginAgent } from "./plugin-agent.js";
 import { Intelligence } from "./intelligence.js";
@@ -143,9 +144,13 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       }
       if (pathname === "/api/model-config" && method === "GET") { json(200, await modelClient.config()); return true; }
       if (pathname === "/api/chat" && method === "POST") {
-        if (Number(request.headers['content-length']) > 600_000) throw new HttpError(413, 'chat_too_large', '对话请求过大，请新建对话。');
-        const input = await readJson(request);
-        if (Buffer.byteLength(JSON.stringify(input)) > 600_000) throw new HttpError(413, 'chat_too_large', '对话请求过大，请新建对话。');
+        const input = await readJson(request, MAX_CHAT_REQUEST_BYTES);
+        const imageMessages = Array.isArray(input.messages) ? input.messages.filter(message => message?.images !== undefined) : [];
+        if (imageMessages.length && (imageMessages.length !== 1 || imageMessages[0] !== input.messages.at(-1) ||
+          imageMessages[0].role !== "user" || !validateChatImages(imageMessages[0].images)))
+          throw new HttpError(400, "invalid_images", "图片附件格式或数量无效。");
+        if (!imageMessages.length && Buffer.byteLength(JSON.stringify(input)) > 600_000)
+          throw new HttpError(413, 'chat_too_large', '对话请求过大，请新建对话。');
         if ((input.userId !== undefined && input.userId !== user.id) || (input.userId === undefined && !user.legacy)) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
         if (input.tools !== undefined) throw new HttpError(400, "invalid_chat", "工具定义由服务端提供，请选择已连接插件。");
         if (input.pluginIds !== undefined && (!Array.isArray(input.pluginIds) || input.pluginIds.length > 4 ||

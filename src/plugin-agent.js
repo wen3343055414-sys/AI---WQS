@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { HttpError } from './store.js';
 import { checkedArguments } from './plugins.js';
+import { MAX_CHAT_REQUEST_BYTES, validateChatImages } from '../public/core.js';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const stamp = () => new Date().toISOString();
@@ -23,6 +24,9 @@ export class PluginAgent {
     return row;
   }
   save(row, body, status, error = null) {
+    if (['complete', 'cancelled', 'error', 'interrupted'].includes(status)) {
+      for (const message of body.messages) delete message.images;
+    }
     this.db.prepare('UPDATE plugin_runs SET body=?,status=?,updated_at=?,error_message=? WHERE id=? AND user_id=?')
       .run(JSON.stringify(body), status, stamp(), error, row.id, row.user_id);
     return this.owned(row.user_id, row.id);
@@ -46,6 +50,9 @@ export class PluginAgent {
       !input.messages.every(message => message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' && message.content.trim() && message.content.length <= 50_000) ||
       input.messages.at(-1).role !== 'user' || input.messages.reduce((n, message) => n + message.content.length, 0) > 120_000)
       throw fault('plugin_chat', '插件对话内容或请求编号无效。');
+    if (input.messages.some((message, index) => message.images !== undefined &&
+      (index !== input.messages.length - 1 || !validateChatImages(message.images))))
+      throw fault('plugin_chat', '图片附件格式或数量无效。');
     if (input.modelKey !== undefined && !/^model_[A-Za-z0-9_-]{1,64}$/.test(input.modelKey)) throw fault('plugin_chat', '模型标识无效。');
     const fingerprint = hash(input);
     const prior = this.db.prepare('SELECT * FROM plugin_runs WHERE user_id=? AND request_id=?').get(userId, input.requestId);
@@ -58,7 +65,9 @@ export class PluginAgent {
     if (!config.ready || config.toolCalling !== true) throw fault('plugin_model_unavailable', '请先更新服务端并配置支持工具调用的模型。', 503);
     const body = { input: { requestId: input.requestId, assistant: input.assistant,
       ...(input.modelKey || config.defaultModelKey ? { modelKey: input.modelKey || config.defaultModelKey } : {}) },
-      messages: input.messages.map(message => ({ role: message.role, content: message.content })),
+      messages: input.messages.map(({ role, content, images }) => ({
+        role, content, ...(images ? { images: images.map(({ mime, data }) => ({ mime, data })) } : {}),
+      })),
       bindings, step: 0, toolCount: 0, pending: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, usageKnown: true };
     const id = 'agent_' + randomBytes(16).toString('hex');
     try { this.db.prepare('INSERT INTO plugin_runs VALUES (?,?,?,?,?,?,?,?)').run(id, userId, input.requestId, fingerprint, 'model', JSON.stringify(body), stamp(), null); }
@@ -74,7 +83,8 @@ export class PluginAgent {
     if (body.step >= 8) throw fault('plugin_step_limit', '本次插件协作已达到步骤上限，请核对已完成操作后继续新对话。', 409);
     const requestId = 'request_mcp_' + hash([row.id, body.step]);
     const input = { ...body.input, requestId, messages: body.messages, tools: body.bindings.map(binding => binding.definition) };
-    if (Buffer.byteLength(JSON.stringify(input)) > 550_000) throw fault('plugin_context_large', '插件对话内容过长，请缩小查询范围后继续。', 413);
+    const maxBytes = body.messages.some(message => message.images) ? MAX_CHAT_REQUEST_BYTES : 550_000;
+    if (Buffer.byteLength(JSON.stringify(input)) > maxBytes) throw fault('plugin_context_large', '插件对话内容过长，请缩小查询范围后继续。', 413);
     const result = await this.model.chat(input, row.user_id);
     if (!result || typeof result.model !== 'string' || !result.model || result.model.length > 200)
       throw fault('plugin_model_result', '模型未返回有效的插件协作响应。', 502);

@@ -6,6 +6,12 @@ import {
   MAX_CHAT_MEMBERS,
   MAX_FILE_SIZE,
   MAX_DOCUMENT_CHARS,
+  MAX_CHAT_ATTACHMENTS,
+  MAX_CHAT_IMAGE_DATA,
+  MAX_CHAT_FILE_TEXT,
+  MAX_CHAT_ATTACHMENT_DATA,
+  validateChatAttachments,
+  chatFileSize,
   createInitialState,
   uid,
   readState,
@@ -162,6 +168,12 @@ let promptFilter = "全部",
 let pluginConnections = [], pluginHistory = [], pluginError = "", pluginsLoaded = false, pluginLoading = null, pluginChecked = 0, pluginViewDirty = false;
 const selectedPluginIds = new Set(), pluginDetailsCache = new Map(), pluginApprovals = new Map();
 const drafts = new Map(), draftTypes = new Map();
+const chatDraftFiles = new Map(), chatFileLoads = new Map();
+const noChatFiles = Object.freeze([]);
+const chatFileAccept = ".png,.jpg,.jpeg,.webp,.txt,.md,.markdown,.csv,.tsv,.json,.log";
+const draftFiles = key => chatDraftFiles.get(key) || noChatFiles;
+const hasImage = files => files?.some(file => file.mime !== "text/plain");
+const hasDraftContent = () => chatDraftFiles.size > 0 || chatFileLoads.size > 0 || [...drafts.values()].some(value => value.trim());
 const chatMentions = new Map();
 const emptyChatSetup = { mode: "single", members: [], leadKey: "" };
 let newChatSetup = emptyChatSetup, chatQuery = "", chatPanel = "", mentionIndex = 0;
@@ -234,6 +246,7 @@ function aiModelOptions() {
 }
 function modelPrivacy() {
   const setup = route().page === "chat" ? chatSetup() : emptyChatSetup;
+  if (route().page === "new-chat" && activeModel().ready) return `消息和附件会发送给 ${activeModel().provider}。`;
   if (setup.mode === "single" && activeModel().ready) return `消息和选入的资料会发送给 ${activeModel().provider}。`;
   return '消息和选入的资料会发送给所选模型服务。';
 }
@@ -291,6 +304,8 @@ async function sendChat(content, draftKey) {
   if (draftKey !== chatDraftKey(session, simple)) return;
   if (hasPluginApproval(session?.id)) throw new Error('请先确认或取消当前插件操作。');
   const setup = simple ? emptyChatSetup : chatSetup(session);
+  const files = simple ? draftFiles(draftKey) : noChatFiles;
+  if (simple && chatFileLoads.has(draftKey)) throw new Error("请等附件读取完成。");
   const modelKey = state.settings.modelKey || "";
   const mentionKey = simple ? "" : chatMentions.get(draftKey) || "";
   const type = draftTypes.get(draftKey) || "AI 对话";
@@ -307,16 +322,31 @@ async function sendChat(content, draftKey) {
   }
   if (accountCycle !== chatAccountCycle || route().page !== from.page || route().id !== from.id) return;
   if (chatPending) throw new Error('请等待当前回复完成。');
-  const problem = chatComposerProblem(setup, mentionKey, activeModel(modelKey));
+  const model = activeModel(modelKey);
+  const problem = chatComposerProblem(setup, mentionKey, model, files);
   if (!sync?.authenticated || problem) throw new Error(problem?.text || '请先登录并配置模型。');
+  if (simple && (files !== draftFiles(draftKey) || chatFileLoads.has(draftKey)))
+    throw new Error("附件已变更，请确认后再发送。");
+  if (files.length) {
+    const savedSize = state.sessions.reduce((sum, item) =>
+      item.messages.reduce((size, message) => size + chatFileSize(message.attachments), sum), 0);
+    if (savedSize + chatFileSize(files) > MAX_CHAT_ATTACHMENT_DATA) throw new Error("附件存储已满，请导出并清理部分历史会话。");
+  }
+  const text = content.trim() || (files.length ? "请帮我查看这些附件。" : "");
   const result = mutate(next => {
-    if (setup.mode !== "single") return beginChatPlan(next, session?.id, content, type, setup, modelConfig.models, mentionKey);
-    const started = beginChat(next, session?.id, content, type, modelKey, pluginIds);
+    if (setup.mode !== "single") return beginChatPlan(next, session?.id, text, type, setup, modelConfig.models, mentionKey);
+    const started = beginChat(next, session?.id, text, type, modelKey, pluginIds);
     const saved = next.sessions.find(item => item.id === started.sessionId);
     if (simple && !session) saved.simple = true;
     if (!simple && (session?.chatSetup || setup.members.length)) saved.chatSetup = setup;
+    if (files.length) {
+      saved.messages.at(-1).attachments = files;
+      if (!session && !content.trim()) saved.title = files[0].name.slice(0, 32);
+    }
+    if (model.imageInput) next.tasks.find(task => task.id === started.taskId).imageInput = true;
     return started;
   });
+  if (files.length) chatDraftFiles.delete(draftKey);
   const input = document.querySelector('#message-input');
   if (input?.form.dataset.draft === draftKey && input.value === content) {
     input.value = "";
@@ -354,7 +384,7 @@ async function performChat(taskId) {
   render();
   try {
     const session = state.sessions.find(item => item.id === task.sessionId);
-    const input = { requestId: task.requestId, assistant: task.assistant || state.settings.model, messages: chatMessages(session, task.userMessageId), ...(task.modelKey ? { modelKey: task.modelKey } : {}), ...(task.pluginIds?.length ? { pluginIds: task.pluginIds } : {}) };
+    const input = { requestId: task.requestId, assistant: task.assistant || state.settings.model, messages: chatMessages(session, task.userMessageId, task.imageInput === true), ...(task.modelKey ? { modelKey: task.modelKey } : {}), ...(task.pluginIds?.length ? { pluginIds: task.pluginIds } : {}) };
     if (!await flushBeforeChat(accountCycle)) return;
     let result = await requestChat(input);
     if (accountCycle !== chatAccountCycle || !sync.authenticated) return;
@@ -426,7 +456,9 @@ async function performChatPlan(taskId) {
     if (cycle === chatAccountCycle) { chatPending = null; refreshChatActivity(task.sessionId); }
   }
 }
-window.addEventListener('beforeunload', event => { if (chatPending) { event.preventDefault(); event.returnValue = ''; } });
+window.addEventListener('beforeunload', event => {
+  if (chatPending || chatDraftFiles.size || chatFileLoads.size) { event.preventDefault(); event.returnValue = ''; }
+});
 setInterval(() => { if (!document.hidden) refreshModelConfig(); }, 8000);
 function toast(message, error = false) {
   clearTimeout(toastTimer);
@@ -483,8 +515,13 @@ function composerModelControls() {
     <select class="model-select" aria-label="选择助手" data-setting="model">${modelOptions()}</select>
     <select class="model-select ai-model-select" aria-label="选择 AI 模型" data-setting="modelKey">${aiModelOptions()}</select>`;
 }
-function chatComposerProblem(setup, mentionKey, model = activeModel()) {
-  if (setup.mode === "single") return model.ready ? null : { text: model.message, action: "settings" };
+function chatComposerProblem(setup, mentionKey, model = activeModel(), files = noChatFiles) {
+  if (setup.mode === "single") {
+    if (!model.ready) return { text: model.message, action: "settings" };
+    if (hasImage(files) && model.imageInput !== true) return { text: "发送图片需要支持识图的模型。",
+      action: modelConfig.models?.some(item => item.imageInput) ? "model" : "settings" };
+    return null;
+  }
   const models = modelConfig.models || [];
   if (!models.length) return { text: "请先连接模型", action: "settings" };
   const selected = mentionKey ? setup.members.filter(member => member.modelKey === mentionKey) : setup.members;
@@ -498,7 +535,11 @@ function syncComposerState() {
   if (!form) return;
   const simple = form.classList.contains("new-chat-input");
   const session = chatSession();
-  const problem = chatComposerProblem(simple ? emptyChatSetup : chatSetup(session), chatMentions.get(form.dataset.draft));
+  const key = form.dataset.draft, files = simple ? draftFiles(key) : noChatFiles;
+  const loadingFiles = simple && chatFileLoads.has(key);
+  const problem = chatComposerProblem(simple ? emptyChatSetup : chatSetup(session), chatMentions.get(key), activeModel(), files);
+  const attach = form.querySelector('[data-action="chat-upload"]');
+  if (attach) attach.disabled = loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS;
   const status = form.querySelector("[data-model-problem]");
   status.hidden = !problem;
   status.querySelector("[data-model-summary]").textContent = problem?.text || "";
@@ -509,7 +550,7 @@ function syncComposerState() {
   const sending = Boolean(chatPending);
   const send = form.querySelector("button[type=submit]");
   send.disabled = sending || Boolean(problem) || hasPluginApproval(session?.id) ||
-    (simple && !form.elements.message.value.trim());
+    (simple && (loadingFiles || (!files.length && !form.elements.message.value.trim())));
   const mentionToggle = form.querySelector('[data-action="chat-open-mention"]');
   if (mentionToggle) mentionToggle.disabled = !chatMembers(session).some(member => member.ready);
   send.setAttribute("aria-label", sending ? "等待回复" : "发送");
@@ -518,23 +559,112 @@ function syncComposerState() {
     send.innerHTML = sending ? '<span class="chat-send-spinner"></span>' : icon("arrow-up");
   }
 }
+function chatFilePills(files, editable = false) {
+  return files.map((file, index) => `<div class="chat-file">
+    ${file.mime === "text/plain" ? icon("file") : `<img src="data:${e(file.mime)};base64,${e(file.data)}" alt="">`}
+    <span title="${e(file.name)}">${e(file.name)}</span>
+    ${editable ? iconButton("chat-remove-file", "移除 " + file.name, "close", `data-index="${index}"`) : ""}
+  </div>`).join("");
+}
+function chatFileDraftMarkup(key) {
+  return chatFilePills(draftFiles(key), true) + (chatFileLoads.has(key) ? '<span class="chat-file-progress" role="status">正在读取附件…</span>' : "");
+}
+function updateChatFiles(key) {
+  const list = document.querySelector("#chat-draft-files");
+  if (list?.closest("form").dataset.draft !== key) return;
+  list.innerHTML = chatFileDraftMarkup(key);
+  list.hidden = !list.innerHTML;
+  syncComposerState();
+}
+async function readChatImage(file, name) {
+  if (file.size > 12 * 1024 * 1024) throw new Error("原图超过 12 MB。");
+  const image = await createImageBitmap(file).catch(() => { throw new Error("无法读取这张图片。"); });
+  try {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("当前浏览器无法处理图片。");
+    for (const length of [1600, 1100, 740, 420]) {
+      const scale = Math.min(1, length / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/webp", 0.81));
+      if (!blob || blob.size > Math.floor(MAX_CHAT_IMAGE_DATA * 3 / 4)) continue;
+      const url = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("无法读取这张图片。"));
+        reader.readAsDataURL(blob);
+      });
+      return { name, mime: blob.type, data: url.slice(url.indexOf(",") + 1) };
+    }
+    throw new Error("图片压缩后仍过大，请缩小后重试。");
+  } finally { image.close(); }
+}
+async function readChatFile(file) {
+  const name = file.name.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 160);
+  if (/\.(?:png|jpe?g|webp)$/i.test(name)) return readChatImage(file, name);
+  if (!/\.(?:txt|md|markdown|csv|tsv|json|log)$/i.test(name)) throw new Error("请选择 JPG、PNG、WebP 图片或 UTF-8 文本文件。");
+  if (file.size > MAX_CHAT_FILE_TEXT * 4) throw new Error("文本文件最多 20,000 字。");
+  let data;
+  try { data = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()); }
+  catch { throw new Error("请将文件保存为 UTF-8 文本后重试。"); }
+  const result = { name, mime: "text/plain", data };
+  if (!validateChatAttachments([result])) throw new Error("文件为空、含无效字符或超过 20,000 字。");
+  return result;
+}
+async function addChatFiles(key, files) {
+  if (chatFileLoads.has(key)) return;
+  const cycle = chatAccountCycle, operation = {};
+  const available = MAX_CHAT_ATTACHMENTS - draftFiles(key).length;
+  const issues = files.length > available ? ["每条消息最多添加 4 个附件。"] : [];
+  chatFileLoads.set(key, operation);
+  updateChatFiles(key);
+  const active = () => cycle === chatAccountCycle && chatFileLoads.get(key) === operation;
+  try {
+    for (const file of files.slice(0, available)) {
+      if (!active()) return;
+      try {
+        const attachment = await readChatFile(file);
+        if (!active()) return;
+        const current = [...draftFiles(key), attachment];
+        if (!validateChatAttachments(current)) throw new Error("附件合计超过文本长度或大小限制。");
+        chatDraftFiles.set(key, current);
+        updateChatFiles(key);
+      } catch (error) {
+        issues.push(`${file.name.slice(0, 160)} · ${error.message}`);
+      }
+    }
+  } finally {
+    if (active()) {
+      chatFileLoads.delete(key);
+      updateChatFiles(key);
+      if (issues.length) toast(issues[0], true);
+    }
+  }
+}
 function chatComposer(session, simple = false) {
   const setup = simple ? emptyChatSetup : chatSetup(session);
   const key = chatDraftKey(session, simple);
   const draft = drafts.get(key) || "";
+  const files = simple ? draftFiles(key) : noChatFiles;
   const single = setup.mode === "single";
   const mentionKey = single ? "" : chatMentions.get(key);
   const member = mentionKey && chatMembers(session, setup).find(item => item.modelKey === mentionKey);
-  const problem = chatComposerProblem(setup, mentionKey);
+  const problem = chatComposerProblem(setup, mentionKey, activeModel(), files);
   const placeholder = simple && !session ? "输入你的问题，或描述你想完成的事…" :
     setup.mode === "collaborate" && !member ? "输入协作任务…" : setup.mode === "group" && !member ? "发给群聊成员…" : "输入消息…";
-  const disabled = chatPending || problem || hasPluginApproval(session?.id) || (simple && !draft.trim());
+  const loadingFiles = simple && chatFileLoads.has(key);
+  const disabled = chatPending || problem || hasPluginApproval(session?.id) || (simple && (loadingFiles || (!files.length && !draft.trim())));
   return `<form class="composer chat-input${simple ? " new-chat-input" : ""}" id="message-form" data-draft="${e(key)}">
     <label class="visually-hidden" for="message-input">输入消息</label>
     ${member ? button("chat-clear-mention", `<span>@${e(member.name)}</span>${icon("close")}`, "", "chat-mention-chip", `aria-label="取消指定 ${e(member.name)}"`) : ""}
-    <textarea id="message-input" name="message" ${single ? "" : 'aria-controls="chat-mention-menu"'} maxlength="20000" required placeholder="${placeholder}">${e(draft)}</textarea>
+    ${simple ? `<div class="chat-files" id="chat-draft-files" role="group" aria-label="待发送附件" ${files.length || loadingFiles ? "" : "hidden"}>${chatFileDraftMarkup(key)}</div>
+    <input type="file" id="chat-upload-input" accept="${chatFileAccept}" multiple hidden>` : ""}
+    <textarea id="message-input" name="message" ${single ? "" : 'aria-controls="chat-mention-menu"'} maxlength="20000" ${simple ? "" : "required"} placeholder="${placeholder}">${e(draft)}</textarea>
     <div class="composer-bottom"><div class="composer-controls">
-      ${iconButton("attach", "从知识库添加文本", "clip")}
+      ${simple ? button("chat-upload", "", "plus", "icon-button new-chat-upload", `aria-label="上传图片或文件" title="上传图片或文件" ${loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS ? "disabled" : ""}`) :
+        iconButton("attach", "从知识库添加文本", "clip")}
       ${single ? composerModelControls() :
       iconButton("chat-open-mention", "@ 指定成员", "at", `aria-expanded="false" aria-controls="chat-mention-menu" ${chatMembers(session, setup).some(item => item.ready) ? "" : "disabled"}`)}
     </div><div class="composer-submit">
@@ -1231,6 +1361,7 @@ function chatTranscript(session) {
     return `${divider}<article class="message ${message.role}${author?.role === "summary" ? " message-summary" : ""}">
       ${user ? '<span class="chat-user-avatar" aria-hidden="true">我</span>' : chatModelAvatar(name, author?.provider)}
       <div class="message-body"><div class="message-label"><strong>${e(name)}</strong>${role ? `<span class="message-role">${e(role)}</span>` : ""}<time datetime="${e(message.createdAt)}">${chatClock.format(date)}</time></div>
+      ${message.attachments?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="消息附件">${chatFilePills(message.attachments)}</div>` : ""}
       <div class="message-content">${user ? `${message.mention ? `<strong class="message-mention">@${e(message.mention)}</strong> ` : ""}${e(message.content)}` : markdown(message.content)}</div>
       <div class="message-actions">${iconButton("copy-message", "复制消息", "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", "添加到任务", "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", "重新生成", "refresh", `data-id="${e(message.id)}"`) : ""}</div></div></article>`;
   }).join("");
@@ -1843,6 +1974,8 @@ function startNewConversation(page = "new-chat") {
   chatPanel = "";
   drafts.delete(key);
   draftTypes.delete(key);
+  chatDraftFiles.delete(key);
+  chatFileLoads.delete(key);
   const input = document.querySelector("#message-input");
   if (input?.form.dataset.draft === key) input.value = "";
   focusNewConversation = page;
@@ -2187,6 +2320,8 @@ async function handleAction(target) {
           mutate((next) => removeSession(next, id));
           drafts.delete(id);
           draftTypes.delete(id);
+          chatDraftFiles.delete(id);
+          chatFileLoads.delete(id);
           chatMentions.delete(id);
           const input = document.querySelector("#message-input");
           if (input?.form.dataset.draft === id) input.value = "";
@@ -2213,10 +2348,12 @@ async function handleAction(target) {
       if (index < 0 || session.messages[index].author) break;
       const user = session.messages.slice(0, index).findLast(message => message.role === 'user');
       if (!user) break;
+      const imageInput = activeModel().imageInput === true;
+      if (hasImage(user.attachments) && !imageInput) throw new Error("发送图片需要支持识图的模型。");
       const taskId = mutate(next => {
         if (next.tasks.length >= 1000) throw new Error('对话请求记录已达上限，请先清理历史。');
         const task = { id: uid('task'), requestId: uid('request'), assistant: next.settings.model, ...(next.settings.modelKey ? { modelKey: next.settings.modelKey } : {}), ...(selectedPluginIds.size ? { pluginIds: [...selectedPluginIds] } : {}), userMessageId: user.id, replaceMessageId: id, sessionId: session.id,
-          title: user.content.slice(0, 60), type: '重新生成', status: 'pending', createdAt: new Date().toISOString() };
+          ...(imageInput ? { imageInput } : {}), title: user.content.slice(0, 60), type: '重新生成', status: 'pending', createdAt: new Date().toISOString() };
         next.tasks.unshift(task); return task.id;
       });
       await performChat(taskId); break;
@@ -2227,7 +2364,16 @@ async function handleAction(target) {
       mutate(next => {
         const task = next.tasks.find(item => item.id === id);
         if (!task) throw new Error('请求记录不存在。');
-        if (action === 'retry-chat') { task.requestId = uid('request'); if (next.settings.modelKey) task.modelKey = next.settings.modelKey; else delete task.modelKey; }
+        if (action === 'retry-chat') {
+          const user = session?.messages.find(message => message.id === task.userMessageId);
+          const imageInput = activeModel().imageInput === true;
+          if (hasImage(user?.attachments) && !imageInput) throw new Error("发送图片需要支持识图的模型。");
+          task.requestId = uid('request');
+          if (next.settings.modelKey) task.modelKey = next.settings.modelKey;
+          else delete task.modelKey;
+          if (imageInput) task.imageInput = true;
+          else delete task.imageInput;
+        }
         task.status = 'pending'; delete task.error; delete task.pluginUncertain;
       });
       await performChat(id); break;
@@ -2275,6 +2421,19 @@ async function handleAction(target) {
     case "copy-document": {
       const d = state.documents.find((d) => d.id === id);
       if (d) await copy(d.content);
+      break;
+    }
+    case "chat-upload":
+      document.querySelector("#chat-upload-input")?.click();
+      break;
+    case "chat-remove-file": {
+      const key = target.closest("form").dataset.draft;
+      const files = draftFiles(key).filter((_, index) => index !== Number(target.dataset.index));
+      if (files.length) chatDraftFiles.set(key, files);
+      else chatDraftFiles.delete(key);
+      updateChatFiles(key);
+      (document.querySelector('#chat-draft-files [data-action="chat-remove-file"]') ||
+        document.querySelector('[data-action="chat-upload"]:enabled') || document.querySelector("#message-input"))?.focus();
       break;
     }
     case "attach": {
@@ -2354,6 +2513,8 @@ async function handleAction(target) {
           persist(next);
           drafts.clear();
           draftTypes.clear();
+          chatDraftFiles.clear();
+          chatFileLoads.clear();
           promptFilter = documentFilter = "全部";
           promptQuery = documentQuery = historyQuery = todoQuery = "";
           historyPinned = false;
@@ -2569,6 +2730,11 @@ document.addEventListener("change", async (event) => {
       });
       toast("已切换助手风格，模型继续跟随服务端设置");
     }
+    if (target.id === "chat-upload-input" && target.files.length) {
+      const files = [...target.files], key = target.form.dataset.draft;
+      target.value = "";
+      await addChatFiles(key, files);
+    }
     if (target.id === "file-input" && target.files.length) {
       const files = [...target.files];
       await queueFiles(files);
@@ -2596,6 +2762,8 @@ document.addEventListener("change", async (event) => {
           persist(next);
           drafts.clear();
           draftTypes.clear();
+          chatDraftFiles.clear();
+          chatFileLoads.clear();
           promptFilter = documentFilter = "全部";
           promptQuery = documentQuery = historyQuery = todoQuery = "";
           historyPinned = false;
@@ -2784,6 +2952,8 @@ function clearAccountView() {
   state = createInitialState();
   drafts.clear();
   draftTypes.clear();
+  chatDraftFiles.clear();
+  chatFileLoads.clear();
   chatMentions.clear();
   newChatSetup = emptyChatSetup;
   chatQuery = chatPanel = "";
@@ -2804,10 +2974,10 @@ sync = new WorkspaceSync({
     render();
   },
   onNotice: toast,
-  canChangeAccount: action => !dialog.open && ![...drafts.values()].some(value => value.trim()) && (action !== "add-account" || !chatPending),
+  canChangeAccount: action => !dialog.open && !hasDraftContent() && (action !== "add-account" || !chatPending),
   onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); },
   canApply: () => !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
-  canReload: () => !chatPending && !dialog.open && ![...drafts.values()].some(value => value.trim()) && !document.activeElement?.matches("input, textarea, select"),
+  canReload: () => !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
   onVersion(version) {
     newServerVersion = version;
     const banner = document.querySelector("#sync-version");

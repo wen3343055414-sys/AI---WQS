@@ -1,5 +1,19 @@
 import { randomBytes } from 'node:crypto';
 export const PROTOCOLS = Object.freeze({ openai: 'OpenAI 兼容', anthropic: 'Anthropic Messages', gemini: 'Gemini 原生' });
+export const MAX_MODEL_CHAT_BYTES = 2_000_000;
+const imagePrefixes = { 'image/png': 'iVBORw0KGgo', 'image/jpeg': '/9j/', 'image/webp': 'UklGR' };
+export function validImageParts(images) {
+  return Array.isArray(images) && images.length > 0 && images.length <= 4 &&
+    images.every(image => image && Object.hasOwn(imagePrefixes, image.mime) && typeof image.data === 'string' &&
+      image.data.length <= 240_000 && image.data.length % 4 === 0 && image.data.startsWith(imagePrefixes[image.mime]) &&
+      /^[A-Za-z0-9+/]+={0,2}$/.test(image.data));
+}
+export function acceptsImageInput(config) {
+  if (config.protocol === 'anthropic' || config.protocol === 'gemini') return true;
+  const host = URL.canParse(config.baseUrl) ? new URL(config.baseUrl).hostname : "";
+  return host !== 'api.deepseek.com' && config.preset !== 'deepseek' &&
+    !/(?:^|\/)deepseek-(?:chat|reasoner|flash|v\d)/i.test(config.model || '');
+}
 const valid = n => Number.isSafeInteger(n) && n >= 0 && n <= 1_000_000_000;
 
 export function parseUsage(value) {
@@ -42,6 +56,12 @@ export function chatRequest(config, messages, maxTokens, tools = []) {
   if (config.protocol === 'anthropic') {
     const native = [];
     for (const message of conversation) {
+      if (message.images?.length) {
+        native.push({ role: 'user', content: [{ type: 'text', text: message.content }, ...message.images.map(image => ({
+          type: 'image', source: { type: 'base64', media_type: image.mime, data: image.data },
+        }))] });
+        continue;
+      }
       if (!tools.length) { native.push(message); continue; }
       if (message.role === 'tool') {
         const block = { type: 'tool_result', tool_use_id: message.tool_call_id, content: message.content };
@@ -70,7 +90,10 @@ export function chatRequest(config, messages, maxTokens, tools = []) {
         ...message.tool_calls.map(call => ({ functionCall: { name: call.function.name, args: JSON.parse(call.function.arguments) },
           ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}) })),
       ] });
-      else contents.push({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }] });
+      else contents.push({ role: message.role === 'assistant' ? 'model' : 'user', parts: [
+        { text: message.content },
+        ...(message.images || []).map(image => ({ inlineData: { mimeType: image.mime, data: image.data } })),
+      ] });
     }
     return { url: new URL(config.baseUrl + '/models/' + encodeURIComponent(config.model.replace(/^models\//, '')) + ':generateContent'),
       input: { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { maxOutputTokens: maxTokens },
@@ -79,12 +102,14 @@ export function chatRequest(config, messages, maxTokens, tools = []) {
         })) }] } : {}) } };
   }
   const url = new URL(config.baseUrl + '/chat/completions');
-  const native = tools.length ? messages.map(message => {
+  const native = messages.map(message => {
+    if (message.images?.length) return { role: 'user', content: [{ type: 'text', text: message.content },
+      ...message.images.map(image => ({ type: 'image_url', image_url: { url: `data:${image.mime};base64,${image.data}` } }))] };
     if (message.role === 'tool') return { role: 'tool', content: message.content, tool_call_id: message.tool_call_id };
     if (message.tool_calls?.length) return { role: 'assistant', content: message.content || null,
       tool_calls: message.tool_calls.map(call => ({ id: call.id, type: 'function', function: call.function })) };
     return message;
-  }) : messages;
+  });
   const input = { model: config.model, messages: native, stream: false,
     [['openai', 'minimax'].includes(config.preset) ? 'max_completion_tokens' : 'max_tokens']: maxTokens,
     ...(tools.length ? { tools, tool_choice: 'auto' } : {}) };

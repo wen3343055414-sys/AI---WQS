@@ -10,6 +10,7 @@ import { SystemManager, ACTIONS } from './system.js';
 import { WindowsKeyVault } from './model-settings.js';
 import { ModelRegistry } from './model-registry.js';
 import { ModelGateway, bridgeToken } from './model-gateway.js';
+import { MAX_MODEL_CHAT_BYTES } from './model-protocols.js';
 import { WebsiteStore } from './websites.js';
 import { WebsiteTunnel } from './website-tunnel.js';
 import { generateWebsite } from './website-generator.js';
@@ -73,7 +74,7 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
         if (pathname === '/internal/model/config' && request.method === 'GET') return send(200, modelGateway.config());
         if (draining) throw new HttpError(503, '管理服务正在切换已验收版本，请稍后重新发送。');
         if (pathname === '/internal/model/chat' && request.method === 'POST') {
-          const input = await body(request, 600_000);
+          const input = await body(request, MAX_MODEL_CHAT_BYTES);
           if (draining) throw new HttpError(503, '管理服务正在切换已验收版本，请稍后重新发送。');
           return send(200, await modelGateway.chat(input));
         }

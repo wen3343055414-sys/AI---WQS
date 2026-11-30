@@ -7,6 +7,8 @@ import {
   saveState,
   validateState,
   recordExchange,
+  beginChat,
+  chatMessages,
   saveTodo,
   removeSession,
   searchWorkspace,
@@ -159,4 +161,26 @@ test("Markdown 展示转义 HTML、属性与脚本协议", () => {
   assert.ok(!output.includes("<script>"));
   assert.ok(!output.includes("<a "));
   assert.match(output, /&lt;img/);
+});
+
+
+test("对话附件随工作空间保存，模型获得文本正文和最近一组图片", () => {
+  const state = createInitialState();
+  const first = beginChat(state, "", "请看附件");
+  const session = state.sessions[0], original = session.messages[0];
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOr8AAAAASUVORK5CYII=";
+  original.attachments = [
+    { name: "笔记.txt", mime: "text/plain", data: "第一条附件事实" },
+    { name: "图.png", mime: "image/png", data: png },
+  ];
+  beginChat(state, first.sessionId, "继续解释");
+  const followup = session.messages.at(-1);
+  assert.ok(validateState(JSON.parse(JSON.stringify(state))));
+  const textOnly = chatMessages(session, followup.id);
+  assert.match(textOnly.at(-1).content, /文件：笔记\.txt\n第一条附件事实/);
+  assert.equal(textOnly.at(-1).images, undefined);
+  const vision = chatMessages(session, followup.id, true);
+  assert.deepEqual(vision.at(-1).images, [{ mime: "image/png", data: png }]);
+  original.attachments[1].mime = "image/svg+xml";
+  assert.equal(validateState(state), false);
 });
