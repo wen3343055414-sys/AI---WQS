@@ -600,13 +600,20 @@ try {
   await page.getByRole("heading", { name: "我的工作空间", exact: true }).waitFor();
   assert.equal(await page.locator("[data-current-account]").innerText(), "admin");
   assert.equal(await page.getByRole("heading", { name: "使用帮助", exact: true }).count(), 1);
-  await page.locator(".connection-details summary").click();
-  await page.locator("time[data-server-synced-at][datetime]").waitFor();
+  const versions = page.getByRole("region", { name: "版本与更新", exact: true });
+  await versions.getByText("当前版本", { exact: true }).waitFor();
+  assert.equal(await versions.locator("[data-server-version]").innerText(), "auth-preview");
+  assert.equal(await versions.locator("[data-server-version]").getAttribute("title"), "auth-preview");
+  await versions.getByText("更新版本", { exact: true }).waitFor();
+  await versions.getByRole("button", { name: "检查版本", exact: true }).click();
+  await page.locator("#toast").filter({ hasText: "当前运行 auth-preview。" }).waitFor();
+  assert.equal(await page.locator("#main").getByText(/^(默认助手|版本与连接详情|提问示例|保存状态)$/).count(), 0);
+  assert.equal(await versions.locator("details").count(), 0);
   await page.getByRole("button", { name: "打开使用帮助", exact: true }).click();
   await page.getByRole("heading", { name: "欢迎使用智作台", exact: true }).waitFor();
   assert.match(await page.locator("#dialog").innerText(), /在任务中记录待办/);
   await page.getByRole("button", { name: "关闭弹窗", exact: true }).click();
-  await page.screenshot({ path: path.join(output, "settings-account-desktop.png") });
+  await page.screenshot({ path: path.join(output, "settings-account-desktop.png"), style: "#toast { visibility: hidden }" });
   const status = async () => (await context.request.get(base + "/api/status")).json();
   const addAccount = async () => {
     await page.goto(base + "/#settings");

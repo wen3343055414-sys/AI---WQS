@@ -261,8 +261,6 @@ function refreshModelConfig(force = false) {
       if (accountCycle !== chatAccountCycle || !sync.authenticated) return;
       const changed = JSON.stringify(value) !== JSON.stringify(modelConfig);
       modelConfig = value;
-      const current = activeModel();
-      document.querySelectorAll('[data-model-label]').forEach(element => { element.textContent = current.ready ? current.model : '模型未就绪'; });
       if (changed) {
         const selector = document.querySelector('[data-setting="modelKey"]');
         if (selector && document.activeElement !== selector) selector.innerHTML = aiModelOptions();
@@ -545,8 +543,7 @@ function syncComposerState() {
   status.querySelector("[data-model-summary]").textContent = problem?.text || "";
   const team = status.querySelector("[data-chat-team-problem]");
   if (team) team.hidden = problem?.action !== "team";
-  const settings = status.querySelector('a[href="#settings"]');
-  settings.hidden = problem?.action !== "settings";
+  status.querySelector('[data-action="connection-help"]').hidden = problem?.action !== "settings";
   const sending = Boolean(chatPending);
   const send = form.querySelector("button[type=submit]");
   send.disabled = sending || Boolean(problem) || hasPluginApproval(session?.id) ||
@@ -673,7 +670,7 @@ function chatComposer(session, simple = false) {
     </div></div>
     ${single ? "" : '<div id="chat-mention-menu" class="chat-mention-menu" role="listbox" aria-label="指定回复成员" hidden></div>'}
     <div class="composer-problem chat-composer-problem" data-model-problem ${problem ? "" : "hidden"} role="status"><span data-model-summary>${e(problem?.text || "")}</span>
-      <a href="#settings" ${problem?.action === "settings" ? "" : "hidden"}>配置模型</a>
+      ${button("connection-help", "配置模型", "", "chat-inline-action", problem?.action === "settings" ? "" : "hidden")}
       ${simple ? "" : button("chat-team", "选择成员", "", "chat-inline-action", `data-chat-team-problem ${problem?.action === "team" ? "" : "hidden"}`)}
     </div>
   </form>`;
@@ -1335,7 +1332,7 @@ function chatMemberRows(session) {
       return `<li>${single || !member.ready ? `<div class="chat-member-row">${body}</div>` :
         button("chat-mention", body + icon("at"), "", "chat-member-row", `data-id="${e(member.modelKey)}" aria-label="指定 ${e(member.name)} 回复"`)}</li>`;
     }).join("")}</ul>` : hasModels ? button("chat-team", "添加模型", "plus", "chat-empty-members") :
-    `<a class="chat-empty-members" href="#settings">${icon("plus")}连接模型</a>`}`;
+    button("connection-help", "连接模型", "plus", "chat-empty-members")}`;
 }
 function chatWelcome(mode) {
   const title = { single: "今天想聊点什么？", group: "想和大家聊点什么？", collaborate: "想一起完成什么？" }[mode];
@@ -1462,7 +1459,7 @@ async function showChatTeam() {
         ${chatModelAvatar(name, model.provider)}<span><strong>${e(name)}</strong><small>${e(model.provider)}</small></span></label>
         <select name="role-${e(model.key)}" class="input" aria-label="${e(name)} 的分工" data-role-for="${e(model.key)}" ${mode === "collaborate" ? "" : "hidden"}>${roles.map(([key, label]) =>
           `<option value="${key}" ${key === (selectedRole || roles[index % roles.length][0]) ? "selected" : ""}>${label}</option>`).join("")}</select></div>`;
-    }).join("")}</div>` : '<a class="chat-empty-members" href="#settings">前往设置连接模型</a>'}
+    }).join("")}</div>` : button("connection-help", "配置模型", "plus", "chat-empty-members")}
     ${mode === "collaborate" && choices.length ? `<label class="chat-team-lead">汇总模型<select class="input" name="lead" data-lead="${e(setup.leadKey)}"></select></label>` : ""}
     <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}
       <button type="submit" class="btn btn-primary" ${choices.length ? "" : "disabled"}>保存成员</button></div></form>`, "chat-team-dialog");
@@ -1541,7 +1538,6 @@ function settingsPage() {
       <section class="settings-card">
         <h2>${icon("sun")}外观与偏好</h2>
         <div class="setting-row"><strong>界面主题</strong><div class="segmented" role="group" aria-label="界面主题">${themePicker}</div></div>
-        <div class="setting-row"><strong>默认助手</strong><select class="input" data-setting="model" aria-label="默认助手">${modelOptions()}</select></div>
       </section>
       ${workspaceSettings()}
       <section class="settings-card data-settings">
@@ -1553,12 +1549,11 @@ function settingsPage() {
         </div>
         <input type="file" id="backup-input" accept="application/json,.json" hidden />
       </section>
-      ${serverSettings()}
+      ${versionSettings()}
       <section class="settings-card help-settings">
         <h2>${icon("help")}使用帮助</h2>
         <div class="settings-actions">
           ${button("help", "打开使用帮助", "arrow", "btn")}
-          ${button("prompt-guide", "提问示例", "bulb", "btn btn-quiet")}
         </div>
       </section>
     </div>`;
@@ -1589,22 +1584,26 @@ function workspaceSettings() {
     </div>
   </section>`;
 }
-function serverSettings() {
-  const model = activeModel();
-  return `<section class="settings-card">
-    <h2>${icon("shield")}连接</h2>
-    <div class="setting-row"><strong>模型</strong><span data-model-label>${e(model.ready ? model.model : "模型未就绪")}</span></div>
-    <div class="setting-row"><strong>保存状态</strong><span data-server-label>${e(sync?.label || "正在连接")}</span></div>
-    <details class="inline-details connection-details">
-      <summary>版本与连接详情</summary>
-      <div class="setting-row"><strong>运行版本</strong><code data-server-version>${e(sync?.version?.slice(0, 12) || "静态版")}</code></div>
-      <div class="setting-row"><strong>最近同步</strong><time data-server-synced-at>—</time></div>
-      <div class="settings-actions">
-        <button type="button" class="btn" data-sync="retry">${icon("refresh")}重新连接</button>
-        ${button("connection-help", "模型接入", "arrow", "btn btn-quiet")}
-      </div>
-    </details>
+function localAdminUrl(page) {
+  // Native Windows releases use the management service on the loopback model bridge.
+  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+  return loopback && sync?.version?.endsWith("-models-v1") ? `http://127.0.0.1:3100/#${page}` : "";
+}
+function versionSettings() {
+  const updateUrl = localAdminUrl("deployment");
+  return `<section class="settings-card" aria-labelledby="version-settings-title">
+    <h2 id="version-settings-title">${icon("refresh")}版本与更新</h2>
+    <div class="setting-row"><strong>当前版本</strong><code data-server-version>${e(sync?.versionText ?? "—")}</code></div>
+    <div class="setting-row"><strong>更新版本</strong>
+      ${updateUrl ? `<a class="btn" href="${updateUrl}" target="_blank" rel="noopener noreferrer">${icon("external")}检查更新</a>` :
+        button("check-version", "检查版本", "refresh", "btn")}
+    </div>
   </section>`;
+}
+function showVersionNotice(version) {
+  newServerVersion = version;
+  const banner = document.querySelector("#sync-version");
+  if (banner) banner.hidden = !version;
 }
 function workspaceSidebar(page) {
   return `<aside class="sidebar" id="sidebar" aria-label="主导航">
@@ -2525,24 +2524,31 @@ async function handleAction(target) {
         },
       );
       break;
-    case "prompt-guide":
-      openDialog(
-        "让提问更清楚的三个步骤",
-        `<div class="dialog-body"><p>不必写很长，先把这三件事讲清楚。</p><ol class="help-list"><li><strong>给一个角色</strong>：例如“你是一位面向初学者的编程老师”。</li><li><strong>补一点背景</strong>：我在做什么、遇到什么问题、已经尝试了什么。</li><li><strong>说清结果</strong>：希望得到例子、步骤、表格，还是一份可执行清单。</li></ol><div class="mini-example">请作为一名内容编辑，面向第一次接触 AI 的读者，用一个生活中的例子解释“大模型”，控制在 200 字内。</div><div class="dialog-actions">${button("guide-use", "用这个模板开始", "arrow", "btn btn-primary")}</div></div>`,
-      );
-      break;
-    case "guide-use":
-      closeDialog();
-      draftChat(
-        "请作为一名内容编辑，面向第一次接触 AI 的读者，用一个生活中的例子解释“大模型”，控制在 200 字内。",
-      );
-      break;
     case "data-use":
       openDialog("消息如何处理", `<div class="dialog-body"><p>${e(modelPrivacy())}</p><p>使用插件时，确认的参数会发送到对应服务。</p></div>`);
       break;
-    case "connection-help":
-      openDialog("模型接入", '<div class="dialog-body"><p>在智作台服务端的“API 接口设置”中添加服务商和模型，再设为默认。</p><p>对话框也可以为下一条消息选择模型。</p></div>');
+    case "check-version": {
+      if (sync?.mode === "local") {
+        toast("当前为静态演示版。");
+        break;
+      }
+      target.disabled = true;
+      try {
+        const status = await sync.request("/api/status");
+        if (status.mode !== "server" || typeof status.version !== "string" || !status.version)
+          throw new Error("暂时无法读取运行版本，请稍后重试。");
+        const newer = status.version !== sync.version;
+        showVersionNotice(newer ? status.version : "");
+        toast(newer ? `服务端已部署 ${status.version.slice(0, 12)}，刷新后使用。` : `当前运行 ${status.version.slice(0, 12)}。`);
+      } finally { target.disabled = false; }
       break;
+    }
+    case "connection-help": {
+      const url = localAdminUrl("api-settings");
+      openDialog("模型接入", `<div class="dialog-body"><p>在智作台服务端的「API 接口设置」添加服务商和模型，再设为默认。</p>
+        ${url ? `<div class="dialog-actions"><a class="btn btn-primary" href="${url}" target="_blank" rel="noopener noreferrer">打开 API 接口设置</a></div>` : ""}</div>`);
+      break;
+    }
     case "help":
       openDialog(
         "欢迎使用智作台",
@@ -2978,10 +2984,6 @@ sync = new WorkspaceSync({
   onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); },
   canApply: () => !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
   canReload: () => !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
-  onVersion(version) {
-    newServerVersion = version;
-    const banner = document.querySelector("#sync-version");
-    if (banner) banner.hidden = false;
-  },
+  onVersion: showVersionNotice,
 });
 sync.connect();
