@@ -205,7 +205,7 @@ function go(page, id = "") {
   else location.hash = hash;
 }
 function conversationPage(session) {
-  return session?.simple && (!session.chatSetup || session.chatSetup.mode === "single") ? "new-chat" : "chat";
+  return session?.simple === true ? "new-chat" : "chat";
 }
 function conversationHref(session) {
   return `#${conversationPage(session)}/${e(session.id)}`;
@@ -1261,7 +1261,7 @@ function chatModelAvatar(name = "", provider = "") {
   return `<span class="chat-model-avatar model-${color}" aria-hidden="true">${icon(shape)}</span>`;
 }
 function chatConversationRows(session) {
-  const sessions = sortedConversations(chatQuery);
+  const sessions = sortedConversations(chatQuery).filter(item => conversationPage(item) === "chat");
   const draft = !session && !chatQuery.trim() ? [{ id: "", title: "新对话", chatSetup: newChatSetup }] : [];
   const today = chatDay.format(new Date());
   const row = item => {
@@ -1388,9 +1388,6 @@ function newChatPage() {
     <div class="new-chat-content"><div class="new-chat-heading"><span class="new-chat-mark" aria-hidden="true">${icon("spark")}</span>
       <h1 id="page-title" tabindex="-1">今天想聊点什么？</h1></div>
       ${chatComposer(null, true)}
-      <div class="new-chat-starters" role="group" aria-label="对话快捷方式">${STARTERS.map(starter =>
-        button("starter", `<span class="chat-starter-icon tone-${starter.tone}">${icon(starter.icon)}</span><span>${e(starter.title)}</span>`,
-          "", "new-chat-starter", `data-id="${starter.id}"`)).join("")}</div>
     </div>
   </section>`;
 }
@@ -1634,12 +1631,9 @@ function render() {
   const caret = textarea && textarea === document.activeElement ? [textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection] : null;
   if (textarea) drafts.set(textarea.form.dataset.draft, textarea.value);
   const current = route();
-  let { page } = current;
-  const session = page === "new-chat" ? chatSession() : null;
-  if (session?.chatSetup && session.chatSetup.mode !== "single") {
-    page = "chat";
-    history.replaceState(history.state, "", `#chat/${current.id}`);
-  }
+  const session = current.id && (current.page === "chat" || current.page === "new-chat") ? chatSession() : null;
+  const page = session ? conversationPage(session) : current.page;
+  if (page !== current.page) history.replaceState(history.state, "", conversationHref(session));
   const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-intel", todo: " main-todo" }[page] || "";
   applyTheme();
   const title = page === "new-chat" ? "新对话" : nav.find((n) => n[0] === page)[1];
@@ -1650,8 +1644,8 @@ function render() {
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="关闭侧边栏" tabindex="-1"></button>
     <div class="workspace">
       <header class="topbar">
-        ${button("toggle-sidebar", '<span data-sidebar-toggle-label>收起侧边栏</span>', "sidebar-close", "sidebar-toggle",
-          'aria-label="收起侧边栏" title="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
+        ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
+          'aria-label="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
       </header>
       <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, prompts: promptsPage, knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
@@ -1940,8 +1934,7 @@ function syncSidebar() {
   const label = expanded ? "收起侧边栏" : "展开侧边栏";
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.setAttribute("aria-label", label);
-  toggle.title = label;
-  toggle.innerHTML = icon(expanded ? "sidebar-close" : "sidebar-open") + `<span data-sidebar-toggle-label>${label}</span>`;
+  toggle.innerHTML = icon(expanded ? "sidebar-close" : "sidebar-open") + `<span data-sidebar-toggle-label aria-hidden="true">${label}</span>`;
 }
 function setMenu(open, restoreFocus = true) {
   if (open && mobile.matches) {
@@ -2210,7 +2203,7 @@ async function handleAction(target) {
       break;
     case "starter": {
       const s = STARTERS.find((s) => s.id === id);
-      if (s) draftChat(s.text, s.title, route().page === "chat" ? "chat" : "new-chat");
+      if (s) draftChat(s.text, s.title, "chat");
       break;
     }
     case "favorite": {

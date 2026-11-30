@@ -155,7 +155,7 @@ try {
     }, expanded);
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), String(expanded));
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-label"), expanded ? "收起侧边栏" : "展开侧边栏");
-    assert.equal(await page.locator("[data-menu-button]").getAttribute("title"), expanded ? "收起侧边栏" : "展开侧边栏");
+    assert.equal(await page.locator("[data-menu-button]").getAttribute("title"), null);
   };
   const sidebarToggle = page.locator("[data-menu-button]");
   const quickInput = page.getByRole("combobox", { name: "搜索任务、提示词、对话与资料" });
@@ -200,6 +200,12 @@ try {
   await page.locator("#messages .message").nth(3).waitFor();
   await waitDesktopSidebar(true);
   await assertNavigation();
+  const sidebarHint = sidebarToggle.locator("[data-sidebar-toggle-label]");
+  await page.mouse.move(0, 0);
+  assert.equal(await sidebarHint.isVisible(), false);
+  await sidebarToggle.hover();
+  await sidebarHint.waitFor();
+  assert.equal(await sidebarHint.innerText(), "收起侧边栏");
   const pinnedGroup = page.locator("#chat-session-list .chat-pinned-group");
   const pinnedConversation = pinnedGroup.locator('a[href="#chat/' + olderSessionId + '"]');
   const pinSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
@@ -226,6 +232,11 @@ try {
   await page.screenshot({ path: path.join(output, "sidebar-expanded-desktop.png"), style: "#toast { visibility: hidden }" });
   await page.getByRole("button", { name: "收起侧边栏", exact: true }).click();
   await waitDesktopSidebar(false);
+  await sidebarToggle.hover();
+  await sidebarHint.waitFor();
+  assert.equal(await sidebarHint.innerText(), "展开侧边栏");
+  await page.mouse.move(0, 0);
+  await sidebarHint.waitFor({ state: "hidden" });
   assert.ok(await page.locator(".workspace").evaluate(element => element.clientWidth) > expandedWidth,
     "The icon rail must free space for the workspace");
   assert.equal(await page.locator(".chat-sidebar").isVisible(), true);
@@ -315,24 +326,23 @@ try {
   const noChatRails = async () => {
     assert.equal(await page.locator("#chat-session-panel, #chat-members-panel, [data-action='chat-mode'], [data-action='chat-team'], [data-action='chat-open-panel']").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#chat"]').getAttribute("aria-current"), null);
+    assert.equal(await page.locator(".new-chat-start").getByRole("button", {
+      name: /^(写文案|总结文档|翻译润色|分析数据|头脑风暴)$/,
+    }).count(), 0);
   };
   await noChatRails();
   await page.getByRole("heading", { name: "今天想聊点什么？", exact: true }).waitFor();
-  assert.equal(await page.locator(".new-chat-starter").count(), 5);
   assert.ok(await page.locator(".new-chat-start").evaluate(element => {
     const page = element.getBoundingClientRect(), composer = element.querySelector("#message-form").getBoundingClientRect();
-    const heading = element.querySelector("h1").getBoundingClientRect(), starters = element.querySelector(".new-chat-starters").getBoundingClientRect();
+    const heading = element.querySelector("h1").getBoundingClientRect();
     return Math.abs(composer.left + composer.width / 2 - (page.left + page.width / 2)) < 2 &&
-      heading.bottom < composer.top && composer.bottom < starters.top && composer.width <= 780 &&
-      composer.bottom < page.bottom - 48;
-  }), "New conversation must place the composer between the centered greeting and shortcuts");
+      heading.bottom < composer.top && composer.width <= 780 && composer.bottom < page.bottom - 48;
+  }), "New conversation must keep the composer centered below the greeting");
   await page.screenshot({ path: path.join(output, "new-conversation-light.png") });
-  await page.getByRole("button", { name: "总结文档", exact: true }).click();
-  assert.match(await page.locator("#message-input").inputValue(), /提炼核心观点/);
-  await page.waitForFunction(() => document.activeElement?.id === "message-input");
   await page.locator("#message-input").fill("新对话的临时输入");
   await page.locator('#sidebar a[href="#chat"]').click();
   await page.locator(".chat-layout").waitFor();
+  assert.equal(await page.getByRole("button", { name: "总结文档", exact: true }).count(), 1);
   assert.equal(await page.locator("#message-input").inputValue(), "");
   await page.locator("#message-input").fill("AI 对话的临时输入");
   await page.goto(base + "/#new-chat");
@@ -863,7 +873,7 @@ try {
     await page.getByRole("button", { name: "去登录", exact: true }).click();
   }
   assert.deepEqual(errors, []);
-  console.log("Standalone new conversation passed: centered composer, prompt shortcuts, separate draft from AI chat, both themes, and 320/390px layouts.");
+  console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar verification passed: slim topbar, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
