@@ -1,5 +1,8 @@
 export const STORAGE_KEY = "zhizuotai.workspace.v1";
 export const CATEGORIES = ["写作", "营销", "编程", "办公", "学习"];
+const MAX_PROMPT_PROJECTS = 100;
+export const MAX_PROMPT_PROJECT_NAME = 60;
+export const MAX_PROMPT_PROJECT_DESCRIPTION = 200;
 export const INTEL_TOPICS = {
   technology: "AI 与技术",
   policy: "政策与采购",
@@ -146,6 +149,7 @@ export function createInitialState() {
   return {
     version: 1,
     prompts: structuredClone(prompts),
+    promptProjects: [],
     sessions: [],
     documents: [],
     tasks: [],
@@ -168,6 +172,7 @@ const isChatRole = role => typeof role === "string" && Object.hasOwn(CHAT_ROLES,
 const uniqueIds = (items) =>
   items.every((item) => item && typeof item === "object") &&
   new Set(items.map((item) => item.id)).size === items.length;
+const projectNameKey = name => name.trim().toLowerCase();
 export function validateChatSetup(setup) {
   return Boolean(setup && typeof setup.mode === "string" && Object.hasOwn(CHAT_MODES, setup.mode) && Array.isArray(setup.members) &&
     setup.members.length <= MAX_CHAT_MEMBERS &&
@@ -240,6 +245,13 @@ export function validateState(value) {
     )
   )
     return false;
+  const projects = value.promptProjects === undefined ? [] : value.promptProjects;
+  if (!Array.isArray(projects) || projects.length > MAX_PROMPT_PROJECTS || !uniqueIds(projects) ||
+      !projects.every(project => isId(project.id) && project.id.startsWith("project-") &&
+        isText(project.name, MAX_PROMPT_PROJECT_NAME) && Boolean(project.name.trim()) &&
+        isText(project.description, MAX_PROMPT_PROJECT_DESCRIPTION)) ||
+      new Set(projects.map(project => projectNameKey(project.name))).size !== projects.length) return false;
+  const projectIds = new Set(projects.map(project => project.id));
   if (
     !value.prompts.every(
       (p) =>
@@ -248,7 +260,9 @@ export function validateState(value) {
         isText(p.description, 200) &&
         isText(p.content, 20_000) &&
         CATEGORIES.includes(p.category) &&
-        typeof p.favorite === "boolean",
+        typeof p.favorite === "boolean" &&
+        (p.projectIds === undefined || (Array.isArray(p.projectIds) && p.projectIds.length <= projectIds.size &&
+          new Set(p.projectIds).size === p.projectIds.length && p.projectIds.every(id => projectIds.has(id)))),
     )
   )
     return false;
@@ -320,6 +334,45 @@ export function validateState(value) {
   )
     return false;
   return true;
+}
+export function savePromptProject(state, id, fields) {
+  const name = typeof fields.name === "string" ? fields.name.trim() : "";
+  const description = typeof fields.description === "string" ? fields.description.trim() : "";
+  if (!name || !isText(name, MAX_PROMPT_PROJECT_NAME)) throw new Error(`请输入 1–${MAX_PROMPT_PROJECT_NAME} 字的项目名称。`);
+  if (!isText(description, MAX_PROMPT_PROJECT_DESCRIPTION)) throw new Error(`项目描述最多 ${MAX_PROMPT_PROJECT_DESCRIPTION} 字。`);
+  const projects = state.promptProjects || [];
+  const existing = projects.find(project => project.id === id);
+  if (id && !existing) throw new Error("项目已不存在。");
+  const nameKey = projectNameKey(name);
+  if (projects.some(project => project.id !== id && projectNameKey(project.name) === nameKey)) {
+    throw new Error("已有同名项目。");
+  }
+  if (existing) {
+    Object.assign(existing, { name, description });
+    return id;
+  }
+  if (projects.length >= MAX_PROMPT_PROJECTS) throw new Error(`最多可以创建 ${MAX_PROMPT_PROJECTS} 个项目。`);
+  const project = { id: uid("project"), name, description };
+  state.promptProjects = [project, ...projects];
+  return project.id;
+}
+export function setPromptProjectPrompts(state, id, ids) {
+  if (!state.promptProjects?.some(project => project.id === id)) throw new Error("项目已不存在。");
+  const selected = new Set(ids);
+  const available = new Set(state.prompts.map(prompt => prompt.id));
+  if ([...selected].some(promptId => !available.has(promptId))) throw new Error("有提示词已不存在，请重新选择。");
+  for (const prompt of state.prompts) {
+    const projects = prompt.projectIds || [];
+    const include = selected.has(prompt.id);
+    if (include === projects.includes(id)) continue;
+    const next = include ? [...projects, id] : projects.filter(projectId => projectId !== id);
+    if (next.length) prompt.projectIds = next;
+    else delete prompt.projectIds;
+  }
+}
+export function removePromptProject(state, id) {
+  setPromptProjectPrompts(state, id, []);
+  state.promptProjects = state.promptProjects.filter(project => project.id !== id);
 }
 export function readState(storage) {
   try {

@@ -589,6 +589,69 @@ try {
   await page.getByRole("button", { name: "删除提示词", exact: true }).click();
   await page.getByRole("heading", { name: "原有工作空间记录 副本", exact: true }).waitFor({ state: "hidden" });
 
+  const promptViews = page.getByRole("navigation", { name: "提示词库视图" });
+  const projectsLink = promptViews.getByRole("link", { name: "项目", exact: true });
+  const saveProjectChange = async (label) => {
+    const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
+    await page.getByRole("button", { name: label, exact: true }).click();
+    assert.ok((await saved).ok());
+  };
+  const createProject = async (name, description) => {
+    await projectsLink.click();
+    await page.getByRole("button", { name: "新建项目", exact: true }).click();
+    await page.getByLabel("项目名称").fill(name);
+    await page.locator('#project-form [name="description"]').fill(description);
+    await saveProjectChange("保存项目");
+    await page.locator("#prompt-project-title").filter({ hasText: name }).waitFor();
+    return new URL(page.url()).hash;
+  };
+  const releaseProject = await createProject("产品发布", "整理发布公告与产品介绍");
+  assert.equal(await page.locator("#sidebar a[href='#prompts']").getAttribute("aria-current"), "page");
+  await page.getByRole("button", { name: "管理提示词", exact: true }).click();
+  const picker = page.locator("#project-prompts-form");
+  const originalPrompt = picker.getByRole("checkbox", { name: /原有工作空间记录/ });
+  await originalPrompt.check();
+  await picker.locator("#project-picker-search").fill("产品文案");
+  await originalPrompt.waitFor({ state: "hidden" });
+  await picker.getByRole("checkbox", { name: /让产品文案更有吸引力/ }).check();
+  await saveProjectChange("保存选择");
+  assert.equal(await page.locator("#prompt-results .prompt-card").count(), 2);
+  await page.getByRole("button", { name: "新建提示词", exact: true }).click();
+  await page.locator('#prompt-form [name="title"]').fill("发布公告检查");
+  const announcement = "请检查这份公告是否覆盖上线时间和用户影响。";
+  await page.locator('#prompt-form [name="content"]').fill(announcement);
+  await saveProjectChange("保存提示词");
+  await page.locator("#project-prompt-search").fill("用户影响");
+  assert.equal(await page.locator("#prompt-results .prompt-card").count(), 1);
+  await page.getByRole("button", { name: "使用提示词", exact: true }).click();
+  await page.waitForFunction(() => location.hash === "#new-chat" && document.querySelector("#message-input"));
+  assert.match(await page.locator("#message-input").inputValue(), /覆盖上线时间和用户影响/);
+  await page.locator("#message-input").fill("");
+  await page.goto(base + releaseProject);
+  const supportProject = await createProject("客户支持", "保存客服回复与常见问题");
+  await page.getByRole("button", { name: "管理提示词", exact: true }).click();
+  await originalPrompt.check();
+  await saveProjectChange("保存选择");
+  await page.getByRole("link", { name: "所有项目", exact: true }).click();
+  await page.locator("#project-search").fill("发布公告");
+  assert.equal(await page.locator(".prompt-project-card").count(), 1);
+  await page.locator("#project-search").fill("");
+  assert.equal(await page.locator(".prompt-project-card").count(), 2);
+  await page.screenshot({ path: path.join(output, "prompt-projects-desktop.png"), style: "#toast { visibility: hidden }" });
+  await page.locator(`.prompt-project-card[href="${supportProject}"]`).click();
+  await page.locator('summary[aria-label="项目操作：客户支持"]').click();
+  await page.getByRole("button", { name: "删除项目", exact: true }).click();
+  await saveProjectChange("删除项目");
+  await page.locator(`.prompt-project-card[href="${releaseProject}"]`).click();
+  await page.locator('summary[aria-label="项目操作：产品发布"]').click();
+  await page.getByRole("button", { name: "编辑项目", exact: true }).click();
+  await page.getByLabel("项目名称").fill("产品发布素材");
+  await saveProjectChange("保存项目");
+  await page.reload();
+  await page.locator("#prompt-project-title").filter({ hasText: "产品发布素材" }).waitFor();
+  assert.equal(await page.locator("#prompt-results .prompt-card").count(), 3);
+  assert.ok(await page.getByRole("heading", { name: "原有工作空间记录", exact: true }).isVisible());
+
   await page.locator('#sidebar a[href="#plugins"]').click();
   await page.getByRole("heading", { name: "插件", exact: true }).waitFor();
   assert.equal(await page.locator(".plugin-catalog-card").count(), 2);
@@ -667,6 +730,7 @@ try {
   assert.equal(await page.locator("[data-current-email]").innerText(), "bob@example.test");
   const bobFeatures = await (await context.request.get(base + "/api/workspace")).json();
   assert.equal(bobFeatures.state.todos.length, 0);
+  assert.equal((bobFeatures.state.promptProjects || []).length, 0);
   assert.ok(bobFeatures.state.settings.enabledTools.includes("text-stats"));
   await page.goto(base + "/#prompts");
   await page.getByRole("heading", { name: "Bob 的独立提示词", exact: true }).waitFor();
@@ -821,6 +885,13 @@ try {
       assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), route + " must fit mobile width " + width);
       if (width === 320) await page.screenshot({ path: path.join(output, "workbench-" + route + "-mobile-320.png"), fullPage: true });
     }
+    await page.goto(base + releaseProject);
+    await page.locator("#prompt-project-title").filter({ hasText: "产品发布素材" }).waitFor();
+    assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth && document.documentElement.scrollWidth <= innerWidth), "Prompt project must fit mobile width " + width);
+    await page.getByRole("button", { name: "管理提示词", exact: true }).click();
+    assert.ok(await picker.evaluate(element => element.scrollWidth <= element.clientWidth), "Project prompt picker must fit mobile width " + width);
+    await page.keyboard.press("Escape");
+    if (width === 320) await page.screenshot({ path: path.join(output, "prompt-project-mobile-320.png") });
 
   }
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -832,6 +903,9 @@ try {
   };
   await selectTheme("深色");
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
+  await page.goto(base + releaseProject);
+  await page.locator("#prompt-project-title").filter({ hasText: "产品发布素材" }).waitFor();
+  await page.screenshot({ path: path.join(output, "prompt-project-dark.png") });
   await page.locator("#sidebar .sidebar-new-chat").click();
   await page.locator(".new-chat-start").waitFor();
   await noChatRails();
@@ -873,6 +947,7 @@ try {
     await page.getByRole("button", { name: "去登录", exact: true }).click();
   }
   assert.deepEqual(errors, []);
+  console.log("Prompt projects passed: create, search, reusable prompts, draft to chat, rename, safe deletion, reload, account isolation, and responsive layouts.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar verification passed: slim topbar, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
