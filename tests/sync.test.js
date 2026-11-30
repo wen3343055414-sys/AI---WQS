@@ -74,6 +74,18 @@ test("账号管理不会丢弃未同步修改或提前退出当前会话", async
   assert.ok(notices.every(message => message.includes("未同步")));
 });
 
+test("同步进行时优先提示账号切换前有未发送内容", () => {
+  const sync = client();
+  sync.busy = true;
+  const notices = [];
+  sync.callbacks.onNotice = message => notices.push(message);
+  sync.callbacks.canChangeAccount = () => false;
+  assert.equal(sync.canChangeAccount("add-account"), false);
+  assert.equal(sync.canChangeAccount("logout"), false);
+  assert.ok(notices.every(message => message.includes("未发送")));
+  assert.equal(notices.length, 2);
+});
+
 test("退出请求失败时保留当前账号并恢复同步", async t => {
   const sync = client();
   sync.pending = null;
