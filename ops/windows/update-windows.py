@@ -46,11 +46,16 @@ def run(arguments, capture=False, env=None):
     return result.stdout
 
 
-def checks_passed(data, sha):
-    return any(item.get("head_sha") == sha and item.get("event") == "push"
-               and item.get("path", "").split("@")[0] == ".github/workflows/ci.yml"
-               and item.get("status") == "completed" and item.get("conclusion") == "success"
-               for item in data.get("workflow_runs", []))
+def push_ci_status(data, sha, branch):
+    runs = [item for item in data.get("workflow_runs", [])
+            if item.get("head_sha") == sha and item.get("head_branch") == branch
+            and item.get("event") == "push"
+            and item.get("path", "").split("@")[0] == ".github/workflows/ci.yml"]
+    if any(item.get("status") == "completed" and item.get("conclusion") == "success" for item in runs):
+        return "passed"
+    if runs and all(item.get("status") == "completed" for item in runs):
+        return "ci-failed"
+    return "waiting-ci"
 
 
 @contextlib.contextmanager
@@ -298,14 +303,18 @@ class Deployment:
         if current.get("sha") == sha:
             print("Already current:", sha)
             return {'status': 'current', 'currentSha': sha}
+        # During CI, a check needs only one API call. Confirm ancestry before
+        # building once the configured branch's push CI passes.
+        query = urllib.parse.urlencode({"head_sha": sha, "branch": self.config["branch"],
+                                       "event": "push", "per_page": 30})
+        ci = push_ci_status(self.github(f"actions/runs?{query}"), sha, self.config["branch"])
+        if ci != "passed":
+            print("Push CI did not pass:" if ci == "ci-failed" else "Waiting for successful push CI:", sha)
+            return {'status': ci, 'candidateSha': sha, 'currentSha': current.get('sha')}
         if current.get("sha"):
             comparison = self.github(f"compare/{current['sha']}...{sha}")
             if comparison.get("status") != "ahead":
                 raise RuntimeError("Branch was rewound or diverged; keeping the running version")
-        checks = self.github(f"actions/runs?head_sha={sha}&event=push&per_page=30")
-        if not checks_passed(checks, sha):
-            print("Waiting for successful push CI:", sha)
-            return {'status': 'waiting-ci', 'candidateSha': sha, 'currentSha': current.get('sha')}
         self.prepare_release(sha)
         self.compose(sha, ["config", "--quiet"])
         self.compose(sha, ["build"])

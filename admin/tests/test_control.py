@@ -131,9 +131,14 @@ class ControlTests(unittest.TestCase):
                 self.assertNotIn('已更新', result['message'])
                 self.assertEqual(json.loads(self.service.current_path.read_text()), self.current)
                 self.assertEqual(self.events[-1], ('unlock',))
+        self.service.update = lambda: {'status': 'branch-poll-deferred', 'retryAt': 1795407836}
+        result = self.execute('update')
+        self.assertEqual(result['status'], 'deferred')
+        self.assertIn('匿名分支检查暂缓', result['message'])
 
     def test_waiting_ci_and_blocked_releases_are_deferred_with_the_running_revision(self):
-        for status, description in (('waiting-ci', '等待 GitHub CI'), ('blocked', '等待修复提交')):
+        for status, description in (('waiting-ci', '等待 GitHub CI'), ('ci-failed', 'GitHub CI 未通过'),
+                                    ('blocked', '等待修复提交')):
             with self.subTest(status=status):
                 self.service.update = lambda: {'status': status, 'candidateSha': 'b' * 40}
                 result = self.execute('update')

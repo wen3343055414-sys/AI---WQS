@@ -72,21 +72,25 @@ def main():
                     outcome = {'status': 'deferred', 'retryAt': retry}
             live = deployer.read_json(service.current_path, {})
             current_sha = live.get("sha", sha)
+            status = outcome.get('status')
             if action == "rollback":
                 message = f"已回退至 {current_sha[:12]}。"
-            elif outcome.get('status') == 'deferred':
+            elif status in {'deferred', 'branch-poll-deferred'}:
                 result_status = 'deferred'
                 retry = outcome.get('retryAt')
                 try:
                     deadline = dt.datetime.fromtimestamp(retry).astimezone().strftime('%m/%d %H:%M:%S')
                 except (TypeError, ValueError, OverflowError, OSError):
                     deadline = ''
-                message = 'GitHub 检查已暂缓' + (f'，预计 {deadline} 后重试' if deadline else '，请稍后重试') + f'；本次尚未完成远端检查，当前运行 {current_sha[:12]}。'
-            elif outcome.get('status') == 'waiting-ci':
+                reason = '匿名分支检查暂缓' if status == 'branch-poll-deferred' else 'GitHub 接口限流'
+                timing = f'，预计 {deadline} 后重试' if deadline else '，请稍后重试'
+                message = f'{reason}{timing}。本次尚未完成远端检查，当前运行 {current_sha[:12]}。'
+            elif status in {'waiting-ci', 'ci-failed'}:
                 result_status = 'deferred'
                 candidate = outcome.get('candidateSha', '')
-                message = f"发现新版本 {candidate[:12]}，正在等待 GitHub CI 验收；当前运行 {current_sha[:12]}。"
-            elif outcome.get('status') == 'blocked':
+                ci = 'GitHub CI 未通过' if status == 'ci-failed' else '正在等待 GitHub CI 验收'
+                message = f"新版本 {candidate[:12]} {ci}，当前运行 {current_sha[:12]}。"
+            elif status == 'blocked':
                 result_status = 'deferred'
                 message = f"目标版本曾启动失败或已被回退，需等待修复提交；当前运行 {current_sha[:12]}。"
             elif current_sha == sha:

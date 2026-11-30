@@ -86,7 +86,9 @@ Windows 另外运行 `python -m unittest discover -s tests -p 'test_windows_*.py
 
 REST 查询通过 Git 的 `credential fill` 非交互复用当前用户已有的 GitHub 登录；禁用终端、askpass 和 GCM 登录提示，没有可用登录时继续使用公开接口。凭据仅保留在检查进程内存中，通过标准输入传给 curl，只发往 `api.github.com`，API 不跟随重定向；凭据不进入命令参数、配置、状态文件或日志。不会创建或更改 Git 凭据。已有登录被 GitHub 拒绝时报告 HTTP 401，需要通过原来的 Git 登录方式更新授权。
 
-安装配置可用 `git` 指定已存在的 Git 可执行文件。此时每分钟用 `ls-remote` 读取精确分支，分支未变化不消耗 REST API 额度；只有发现新提交才查询版本比较与 CI。未配置 Git 或 Git 请求失败时使用 REST，每五分钟最多开始一轮查询，健康维护与备份仍按每分钟任务执行。匿名 REST 的共享出口额度可能被其他应用耗尽：遇到 `403` 配额归零或 `429` 时遵守 `X-RateLimit-Reset`/`Retry-After`，把等待时间持久化到安装目录的 `github-network.json`，后续任务到期再试，不立即重复失败请求。普通权限错误仍报告失败。等待期间保留当前健康版本，不能以网络恢复代替 CI 成功。
+安装配置可用 `git` 指定已存在的 Git 可执行文件。此时每分钟用 `ls-remote` 读取配置分支，分支未变化时无需调用 REST。发现新提交后，每轮直接检查该分支和提交的 push CI。验收成功即检查提交是否领先当前版本，再进入构建和切换。管理端的手动检查会分别报告 CI 等待、CI 未通过和接口限流。
+
+未配置 Git 或 Git 请求失败时使用 REST 查询分支。已有 Git 登录时每轮可以查询。匿名查询分支默认每五分钟一次，发现新提交仍在等待 CI 时改为每分钟检查。健康维护与备份仍按每分钟任务执行。遇到 `403` 配额归零或 `429` 时遵守 `X-RateLimit-Reset`/`Retry-After`，在安装目录的 `github-network.json` 保存等待时间，到期后重试。普通权限错误报告失败。等待期间保留当前健康版本。
 
 明确的匿名主配额耗尽（HTTP 403、剩余额度为零、有效重置时间且没有 `Retry-After`）只限制匿名预算，可以使用已有登录的独立预算。HTTP 429、`Retry-After`、无法确定原因的旧冷却记录以及已认证限流均继续等待，不通过切换认证方式提前重试。参见 [GitHub 官方限流说明](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)。
 

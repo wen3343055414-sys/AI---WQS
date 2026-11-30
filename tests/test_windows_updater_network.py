@@ -120,7 +120,7 @@ class UpdaterNetworkTests(unittest.TestCase):
         self.assertEqual(state['authentication'], 'git-credential')
         self.assertNotIn('retryAt', state)
         self.assertNotIn('fixture-token', (self.root / 'github-network.json').read_text())
-        self.assertEqual(state['nextPollAt'], 1300)
+        self.assertNotIn('nextPollAt', state)
         self.credential.assert_called_once_with(self.service.config)
 
     def test_authenticated_rate_limit_survives_restarts_and_is_not_retried_anonymously(self):
@@ -247,9 +247,87 @@ class UpdaterNetworkTests(unittest.TestCase):
             self.service.github('compare/' + A + '...' + B)
             second = self.module.Deployment(self.root)
             second.config.pop('git')
-            with self.assertRaises(bootstrap.UpdateDeferred):
+            with self.assertRaises(bootstrap.UpdateDeferred) as deferred:
                 second.github('git/ref/heads/main')
+            self.assertTrue(deferred.exception.branch_poll)
         self.assertEqual(run.call_count, 2)
+
+    def test_git_discovery_activates_on_first_scheduled_check_after_ci_passes(self):
+        # An installed updater can leave this fallback deadline across restarts.
+        self.service.save_network(self.service.network_state() | {'nextPollAt': 1300})
+        checks = {'head_sha': B, 'head_branch': 'main', 'event': 'push',
+                  'path': '.github/workflows/ci.yml', 'status': 'in_progress'}
+        compare = self.curl_response(payload={'status': 'ahead'})
+        requests = []
+
+        def command(arguments, **kwargs):
+            if 'ls-remote' in arguments:
+                return subprocess.CompletedProcess(arguments, 0, B + '\trefs/heads/main\n', '')
+            endpoint = arguments[-1]
+            requests.append(endpoint)
+            response = self.curl_response(payload={'workflow_runs': [checks]}) if '/actions/runs?' in endpoint else compare
+            return response(arguments, **kwargs)
+
+        def deployment():
+            service = self.module.Deployment(self.root)
+            for method in ('docker', 'maintain', 'prepare_release', 'compose', 'backup', 'backup_admin', 'start', 'verify_admin'):
+                setattr(service, method, Mock())
+            return service
+
+        with patch.object(bootstrap.time, 'time', return_value=1000) as clock, \
+                patch.object(bootstrap.subprocess, 'run', side_effect=command):
+            first = deployment()
+            self.assertEqual(first.update()['status'], 'waiting-ci')
+            self.assertEqual(len(requests), 1)
+            first.compose.assert_not_called()
+            self.assertEqual(self.module.read_json(first.current_path)['sha'], A)
+            checks.update(status='completed', conclusion='success')
+            clock.return_value = 1060
+            second = deployment()
+            self.assertEqual(second.update(), {'status': 'updated', 'currentSha': B})
+            self.assertIn('branch=main', requests[1])
+            self.assertTrue(requests[2].endswith(f'/compare/{A}...{B}'))
+            second.backup.assert_called_once_with(A)
+            second.backup_admin.assert_called_once_with()
+            second.start.assert_called_once_with(B)
+            second.verify_admin.assert_called_once_with(B)
+            self.assertEqual(self.module.read_json(second.current_path)['verification'], 'verified')
+
+    def test_git_failure_with_credential_checks_branch_during_anonymous_poll_window(self):
+        self.credential.return_value = 'fixture-token'
+        self.service.save_network(self.service.network_state() | {'nextPollAt': 1300})
+        respond = self.curl_response()
+
+        def command(arguments, **kwargs):
+            if 'ls-remote' in arguments:
+                return subprocess.CompletedProcess(arguments, 1, '', '')
+            return respond(arguments, **kwargs)
+
+        with patch.object(bootstrap.time, 'time', return_value=1000), \
+                patch.object(bootstrap.subprocess, 'run', side_effect=command) as run:
+            self.assertEqual(self.service.github('git/ref/heads/main')['object']['sha'], B)
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args.kwargs['input'], 'Authorization: Bearer fixture-token\n')
+
+    def test_anonymous_fallback_rechecks_a_pending_ci_run_with_the_next_minute(self):
+        self.service.config.pop('git')
+        self.service.docker = Mock()
+        self.service.maintain = Mock()
+        branch = self.curl_response()
+        checks = self.curl_response(payload={'workflow_runs': []})
+
+        def command(arguments, **kwargs):
+            respond = checks if '/actions/runs?' in arguments[-1] else branch
+            return respond(arguments, **kwargs)
+
+        with patch.object(bootstrap.time, 'time', return_value=1000) as clock, \
+                patch.object(bootstrap.subprocess, 'run', side_effect=command) as run:
+            self.assertEqual(self.service.update()['status'], 'waiting-ci')
+            clock.return_value = 1060
+            second = self.module.Deployment(self.root)
+            second.config.pop('git')
+            self.assertEqual(second.github('git/ref/heads/main')['object']['sha'], B)
+        self.assertEqual(run.call_count, 3)
 
     def test_deferred_update_still_maintains_the_running_release(self):
         self.service.docker = Mock()

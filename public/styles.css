@@ -3142,6 +3142,7 @@ button.chat-member-row:hover { background: var(--surface); }
 }
 .new-chat-followup textarea { min-height: 43px; }
 @media (max-width: 760px) {
+  .workspace:has(> .main-new-chat) { transition: none; }
   .main-new-chat { --new-chat-height: calc(100dvh - 62px); }
 }
 @container new-chat (max-width: 480px) {

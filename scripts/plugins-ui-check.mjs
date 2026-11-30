@@ -205,11 +205,13 @@ try {
   await page.screenshot({ path: path.join(output, 'new-conversation-reply-desktop.png') });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(() => Math.abs(document.querySelector('.workspace').getBoundingClientRect().left) < 0.5);
     assert.ok(await page.locator('.new-chat-thread').evaluate(element => {
       const messages = element.querySelector('#messages').getBoundingClientRect();
       const send = element.querySelector('.chat-send').getBoundingClientRect();
       return element.scrollWidth === element.clientWidth && messages.height > 0 && send.bottom <= innerHeight + 1;
     }), 'Conversation reply and composer must fit mobile width ' + width);
+    await page.screenshot({ path: path.join(output, 'new-conversation-reply-mobile-' + width + '.png') });
   }
   assert.deepEqual(errors, []);
   console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, and mobile layout.');
