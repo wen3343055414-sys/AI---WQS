@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import datetime as dt
 import json
+import math
 import importlib.util
 import os
 from pathlib import Path, PurePosixPath
@@ -14,7 +15,15 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
+
+LOCAL_HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+MAX_ADMIN_ATTEMPTS = 3
+
+
+class AdminUnavailableError(RuntimeError):
+    """A transient activation failure, distinct from rejected application code."""
 
 
 def now():
@@ -31,7 +40,17 @@ def write_json(path, value):
         json.dump(value, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
         temporary = stream.name
-    os.replace(temporary, path)
+    try:
+        for attempt in range(5):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(.1 * (attempt + 1))
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def run(arguments, capture=False, env=None):
@@ -144,21 +163,63 @@ class Deployment:
     def verify_admin(self, sha):
         if not self.config.get('adminAutoUpdate'):
             return
-        deadline = time.monotonic() + 70
+        # Allow one slow start and restoration of the previous admin, each with
+        # the launcher's 60-second budget, plus process-switching overhead.
+        deadline = time.monotonic() + 150
         admin = self.root.parent / 'AI-WQS-admin'
+        recovery_requested = False
         while time.monotonic() < deadline:
-            runtime = read_json(admin / 'data/runtime.json', {})
-            if runtime.get('status') == 'failed' and runtime.get('desiredRevision') == sha:
-                raise RuntimeError('Native admin rejected the new release')
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{self.config.get('adminPort', 3100)}/api/health", timeout=3) as response:
+                runtime = read_json(admin / 'data/runtime.json', {})
+            except (OSError, ValueError):
+                runtime = {}
+            try:
+                with LOCAL_HTTP.open(f"http://127.0.0.1:{self.config.get('adminPort', 3100)}/api/health", timeout=3) as response:
                     value = json.load(response)
                 if value.get('status') == 'ok' and value.get('revision') == sha and not value.get('draining'):
                     return
             except (OSError, ValueError):
-                pass
+                if not recovery_requested:
+                    recovery_requested = True
+                    self.start_admin_launcher()
+            if runtime.get('status') == 'failed' and runtime.get('desiredRevision') == sha:
+                if runtime.get('retryable') is True:
+                    raise AdminUnavailableError('Native admin startup timed out; previous code was restored')
+                raise RuntimeError('Native admin rejected the new release')
             time.sleep(1)
-        raise RuntimeError('Native admin revision health check timed out')
+        raise AdminUnavailableError('Native admin revision health check timed out')
+
+    def start_admin_launcher(self):
+        if os.name != 'nt':
+            return
+        admin = self.root.parent / 'AI-WQS-admin'
+        config = read_json(admin / 'config.json', {})
+        executable = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'schtasks.exe')
+        task = 'AI-WQS Server Admin'
+        query = subprocess.run([executable, '/Query', '/TN', task, '/XML'], capture_output=True, timeout=10,
+                               creationflags=subprocess.CREATE_NO_WINDOW)
+        if query.returncode:
+            raise RuntimeError('Native admin startup task is missing or inaccessible')
+        data = query.stdout
+        text = data.decode('utf-16') if data.startswith((b'\xff\xfe', b'\xfe\xff')) else data.decode(
+            'utf-16-le' if data.count(b'\x00') > len(data) // 5 else 'utf-8')
+        ns = {'t': 'http://schemas.microsoft.com/windows/2004/02/mit/task'}
+        document = ET.fromstring(text[text.find('<Task'):])
+        setting = lambda key: document.findtext('t:Settings/t:' + key, namespaces=ns)
+        actions = document.findall('t:Actions/t:Exec', ns)
+        expected = str(admin / 'scripts/launcher.py')
+        if setting('Enabled') == 'false':
+            raise RuntimeError('Native admin startup task is disabled; it was not enabled automatically')
+        if len(actions) != 1 or setting('MultipleInstancesPolicy') != 'IgnoreNew' \
+                or actions[0].findtext('t:Command', default='', namespaces=ns).casefold() != str(config.get('pythonw', '')).casefold() \
+                or actions[0].findtext('t:Arguments', default='', namespaces=ns).strip().strip('"').casefold() != expected.casefold():
+            raise RuntimeError('Native admin task belongs to a different installation or has an unsafe start policy')
+        run([executable, '/Run', '/TN', task])
+        print('Requested recovery of the existing native admin task.', flush=True)
+
+    def ensure_admin(self, current):
+        if self.config.get('adminAutoUpdate') and current.get('sha') and current.get('verification') != 'pending-admin':
+            self.verify_admin(current['sha'])
 
     def backup_admin(self):
         database = self.root.parent / 'AI-WQS-admin/data/admin.sqlite'
@@ -175,16 +236,23 @@ class Deployment:
     def complete_activation(self, candidate):
         try:
             self.verify_admin(candidate['sha'])
-        except Exception:
+        except Exception as error:
             old = candidate.get('rollbackState')
             if old and old.get('sha'):
                 write_json(self.current_path, old)
                 self.start(old['sha'])
-            write_json(self.failed_path, {'sha': candidate['sha'], 'at': now(), 'phase': 'admin'})
+            previous_failure = read_json(self.failed_path, {})
+            attempts = previous_failure.get('attempts', 1) if previous_failure.get('sha') == candidate['sha'] else 0
+            attempts = attempts if type(attempts) is int and 0 <= attempts < MAX_ADMIN_ATTEMPTS else MAX_ADMIN_ATTEMPTS
+            write_json(self.failed_path, {'sha': candidate['sha'], 'at': now(), 'phase': 'admin',
+                       'retryable': isinstance(error, AdminUnavailableError), 'attempts': attempts + 1,
+                       'retryAt': time.time() + min(300, 60 * 2 ** attempts)})
             raise
         candidate.pop('rollbackState', None)
         candidate['verification'] = 'verified'
         write_json(self.current_path, candidate)
+        if read_json(self.failed_path, {}).get('sha') == candidate['sha']:
+            self.failed_path.unlink(missing_ok=True)
 
     def activate(self, sha, old):
         timestamp = now()
@@ -199,7 +267,7 @@ class Deployment:
     def health(self, sha):
         request = urllib.request.Request(f"http://127.0.0.1:{self.config['port']}/api/status",
                                          headers={"Cache-Control": "no-cache"})
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with LOCAL_HTTP.open(request, timeout=10) as response:
             status = json.load(response)
         expected = sha + ('-models-v1' if self.config.get('modelIntegration') else '')
         if status.get("version") != expected or status.get("mode") != "server":
@@ -234,19 +302,39 @@ class Deployment:
         # The next process then uses that release's transport as well as its core.
         if current.get('verification') != 'verified' or not self.native_release(current['sha']):
             return
-        source = self.release(current['sha']) / 'ops/windows/updater-bootstrap.py'
-        target = self.root / 'update-windows.py'
-        if not source.is_file() or not target.is_file() or source.read_bytes() == target.read_bytes():
-            return
-        content = source.read_bytes()
-        with tempfile.NamedTemporaryFile(dir=self.root, delete=False) as stream:
-            stream.write(content)
-            temporary = Path(stream.name)
-        try:
-            os.replace(temporary, target)
-        finally:
-            temporary.unlink(missing_ok=True)
-        print('Updater entry refreshed from verified release:', current['sha'], flush=True)
+        release = self.release(current['sha'])
+        entries = [(release / 'ops/windows/updater-bootstrap.py', self.root / 'update-windows.py'),
+                   (release / 'admin/scripts/launcher.py', self.root.parent / 'AI-WQS-admin/scripts/launcher.py')]
+        for source, target in entries:
+            if not source.is_file() or not target.is_file() or source.read_bytes() == target.read_bytes():
+                continue
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+                stream.write(source.read_bytes())
+                temporary = Path(stream.name)
+            try:
+                os.replace(temporary, target)
+            finally:
+                temporary.unlink(missing_ok=True)
+            print('Installed entry refreshed from verified release:', source.name, current['sha'], flush=True)
+
+    def admin_retry(self, failure, current):
+        if not current.get('sha') or failure.get('phase') != 'admin' or failure.get('retryable') is False:
+            return False
+        attempts = failure.get('attempts', 1)
+        if type(attempts) is not int or not 0 <= attempts < MAX_ADMIN_ATTEMPTS:
+            return False
+        runtime = read_json(self.root.parent / 'AI-WQS-admin/data/runtime.json', {})
+        if runtime.get('status') == 'failed' and runtime.get('desiredRevision') == failure['sha'] and runtime.get('retryable') is not True:
+            return False
+        # A retry is only considered after the current admin actually recovers.
+        self.ensure_admin(current)
+        retry_at = failure.get('retryAt', 0)
+        if type(retry_at) not in (int, float) or not math.isfinite(retry_at) or retry_at > time.time() + 3600:
+            return False
+        if retry_at > time.time():
+            return {'status': 'waiting-admin', 'retryAt': retry_at, 'candidateSha': failure['sha'], 'attempts': attempts}
+        print('Retrying transient admin activation after recovery, attempt', attempts + 1, flush=True)
+        return True
 
     def prepare_release(self, sha):
         target = self.release(sha)
@@ -284,22 +372,37 @@ class Deployment:
             if marker != {"schemaVersion": 1, "nativeAdmin": True, "modelBridge": True}:
                 raise ValueError('Unsupported Windows release manifest')
             required.extend(['admin/src/server.js', 'admin/public/index.html', 'admin/scripts/control.py',
-                             'admin/scripts/secret_store.py', 'ops/windows/update-windows.py',
+                             'admin/scripts/secret_store.py', 'admin/scripts/launcher.py', 'ops/windows/update-windows.py',
                              'ops/windows/compose.models.yaml'])
         for name in required:
             if not (directory / name).is_file():
                 raise ValueError(f"Missing release file: {name}")
 
     def update(self):
-        self.docker(["info", "--format", "{{.ID}}"], capture=True)
         current = read_json(self.current_path, {})
+        if current.get('verification') == 'pending-admin' and self.config.get('deferAdminVerification'):
+            # This CLI is a job of the old admin. Its launcher waits for that
+            # job to finish before restarting, so it cannot verify its parent.
+            # Let the independent scheduled updater complete the activation.
+            return {'status': 'waiting-admin', 'currentSha': current.get('sha'),
+                    'candidateSha': current.get('sha'), 'retryAt': time.time() + 5}
+        # The independent admin must recover even while Docker is unavailable.
+        self.ensure_admin(current)
+        self.docker(["info", "--format", "{{.ID}}"], capture=True)
         self.maintain(current)
         branch = urllib.parse.quote(self.config["branch"], safe="/")
         sha = self.github(f"git/ref/heads/{branch}")["object"]["sha"]
         self.release(sha)
-        if read_json(self.failed_path, {}).get("sha") == sha:
-            print("Release previously failed or was rolled back; waiting for a new commit.")
-            return {'status': 'blocked', 'candidateSha': sha, 'currentSha': current.get('sha')}
+        failure = read_json(self.failed_path, {})
+        if failure.get('sha') == sha:
+            retry = self.admin_retry(failure, current)
+            if isinstance(retry, dict):
+                return {**retry, 'currentSha': current.get('sha')}
+            if retry is not True:
+                print('Release previously failed or was rolled back; waiting for a new commit.')
+                reason = 'admin-retries-exhausted' if failure.get('phase') == 'admin' and failure.get('retryable') is True \
+                    and type(failure.get('attempts')) is int and failure['attempts'] >= MAX_ADMIN_ATTEMPTS else 'rejected'
+                return {'status': 'blocked', 'candidateSha': sha, 'currentSha': current.get('sha'), 'reason': reason}
         if current.get("sha") == sha:
             print("Already current:", sha)
             return {'status': 'current', 'currentSha': sha}
@@ -330,7 +433,8 @@ class Deployment:
                 self.start(current["sha"])
             raise
         candidate = self.activate(sha, current)
-        self.failed_path.unlink(missing_ok=True)
+        if candidate['verification'] == 'verified':
+            self.failed_path.unlink(missing_ok=True)
         print('Deployed:' if candidate['verification'] == 'verified' else 'Containers ready; admin verification queued:', sha, flush=True)
         return {'status': 'updated', 'currentSha': sha}
 

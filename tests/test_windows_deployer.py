@@ -1,10 +1,11 @@
 import datetime as dt
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, MagicMock, patch
 import zipfile
 
 
@@ -23,7 +24,7 @@ def successful(sha):
 class WindowsDeploymentTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name) / 'AI-WQS-local'
         module.write_json(self.root / "config.json", {"repository": "example/workbench", "branch": "development"})
         self.deployment = module.Deployment(self.root)
         self.deployment.docker = Mock()
@@ -78,7 +79,7 @@ class WindowsDeploymentTests(unittest.TestCase):
         self.assertEqual(module.read_json(self.deployment.failed_path)["sha"], B)
         self.deployment.start.reset_mock()
         self.deployment.github = Mock(return_value={"object": {"sha": B}})
-        self.assertEqual(self.deployment.update(), {'status': 'blocked', 'candidateSha': B, 'currentSha': A})
+        self.assertEqual(self.deployment.update()['status'], 'blocked')
         self.deployment.start.assert_not_called()
 
     def test_success_records_version_only_after_health_checked_start(self):
@@ -96,6 +97,145 @@ class WindowsDeploymentTests(unittest.TestCase):
         module.Deployment.maintain(self.deployment, current)
         self.deployment.backup.assert_called_once_with(A)
         self.assertNotEqual(module.read_json(self.deployment.current_path)["lastBackup"], old)
+
+    def test_admin_recovery_is_attempted_even_when_docker_is_unavailable(self):
+        current = self.current()
+        self.deployment.ensure_admin = Mock()
+        self.deployment.docker.side_effect = RuntimeError('engine unavailable')
+        with self.assertRaisesRegex(RuntimeError, 'engine unavailable'):
+            self.deployment.update()
+        self.deployment.ensure_admin.assert_called_once_with(current)
+
+    def test_admin_recheck_finishes_its_job_instead_of_waiting_for_its_own_parent_restart(self):
+        pending = self.current() | {'verification': 'pending-admin'}
+        module.write_json(self.deployment.current_path, pending)
+        self.deployment.config['deferAdminVerification'] = True
+        self.deployment.ensure_admin = Mock()
+        result = self.deployment.update()
+        self.assertEqual(result['status'], 'waiting-admin')
+        self.deployment.ensure_admin.assert_not_called()
+        self.deployment.maintain.assert_not_called()
+        self.deployment.docker.assert_not_called()
+        self.assertEqual(module.read_json(self.deployment.current_path), pending)
+
+    def test_transient_admin_failure_waits_then_rechecks_ci_and_deploys_after_recovery(self):
+        current = self.current()
+        failure = {'sha': B, 'phase': 'admin', 'retryable': True, 'attempts': 1, 'retryAt': 2000}
+        module.write_json(self.deployment.failed_path, failure)
+        self.deployment.ensure_admin = Mock()
+        self.deployment.github = Mock(return_value={'object': {'sha': B}})
+        with patch.object(module.time, 'time', return_value=1000):
+            result = self.deployment.update()
+        self.assertEqual(result['status'], 'waiting-admin')
+        self.assertEqual(result['retryAt'], 2000)
+        self.deployment.start.assert_not_called()
+        self.deployment.backup.assert_not_called()
+        self.assertEqual(module.read_json(self.deployment.current_path), current)
+        self.deployment.github = Mock(side_effect=[{'object': {'sha': B}}, successful(B), {'status': 'ahead'}])
+        with patch.object(module.time, 'time', return_value=2001):
+            self.assertEqual(self.deployment.update()['status'], 'updated')
+        self.deployment.start.assert_called_once_with(B)
+        self.deployment.backup.assert_called_once_with(A)
+        self.assertFalse(self.deployment.failed_path.exists())
+
+    def test_transient_retry_cannot_bypass_failed_ci(self):
+        self.current()
+        module.write_json(self.deployment.failed_path, {'sha': B, 'phase': 'admin', 'retryable': True, 'attempts': 1})
+        failure = successful(B)['workflow_runs'][0] | {'conclusion': 'failure'}
+        self.deployment.github = Mock(side_effect=[{'object': {'sha': B}}, {'workflow_runs': [failure]}])
+        self.assertEqual(self.deployment.update()['status'], 'ci-failed')
+        self.deployment.start.assert_not_called()
+
+    def test_deferred_admin_activation_preserves_the_retry_budget_until_health_verified(self):
+        self.current()
+        self.deployment.config['deferAdminVerification'] = True
+        module.write_json(self.deployment.failed_path, {'sha': B, 'phase': 'admin', 'retryable': True, 'attempts': 1})
+        self.deployment.github = Mock(side_effect=[{'object': {'sha': B}}, successful(B), {'status': 'ahead'}])
+        self.deployment.update()
+        self.assertEqual(module.read_json(self.deployment.failed_path)['attempts'], 1)
+        pending = module.read_json(self.deployment.current_path)
+        self.deployment.verify_admin = Mock(side_effect=module.AdminUnavailableError('timeout'))
+        with self.assertRaises(module.AdminUnavailableError):
+            self.deployment.complete_activation(pending)
+        self.assertEqual(module.read_json(self.deployment.failed_path)['attempts'], 2)
+
+    def test_runtime_metadata_read_failure_does_not_override_a_healthy_revision(self):
+        self.deployment.config['adminAutoUpdate'] = True
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({'status': 'ok', 'revision': A}).encode()
+        with patch.object(module, 'read_json', side_effect=PermissionError('temporary reader lock')), \
+                patch.object(module.LOCAL_HTTP, 'open', return_value=response):
+            self.deployment.verify_admin(A)
+
+    def test_manual_rollback_rejected_code_and_exhausted_retries_stay_blocked(self):
+        self.current()
+        for change in ({}, {'phase': 'admin', 'retryable': False}, {'phase': 'admin', 'attempts': 3}):
+            with self.subTest(change=change):
+                module.write_json(self.deployment.failed_path, {'sha': B, **change})
+                self.deployment.github = Mock(return_value={'object': {'sha': B}})
+                self.assertEqual(self.deployment.update()['status'], 'blocked')
+        self.deployment.start.assert_not_called()
+
+    def test_admin_timeout_records_a_bounded_retry_but_code_rejection_does_not(self):
+        original = self.current()
+        for error, expected in ((module.AdminUnavailableError('timeout'), True), (RuntimeError('rejected'), False)):
+            self.deployment.verify_admin = Mock(side_effect=error)
+            with self.assertRaises(RuntimeError):
+                self.deployment.activate(B, original)
+            failed = module.read_json(self.deployment.failed_path)
+            self.assertEqual(failed['retryable'], expected)
+            self.assertGreaterEqual(failed['attempts'], 1)
+            self.assertGreater(failed['retryAt'], module.time.time())
+            self.assertEqual(module.read_json(self.deployment.current_path), original)
+
+    def test_missing_admin_requests_existing_launcher_once_then_verifies_actual_revision(self):
+        self.deployment.config['adminAutoUpdate'] = True
+        self.deployment.start_admin_launcher = Mock()
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({'status': 'ok', 'revision': A}).encode()
+        with patch.object(module.LOCAL_HTTP, 'open', side_effect=[OSError('refused'), response]), \
+                patch.object(module.time, 'sleep'):
+            self.deployment.verify_admin(A)
+        self.deployment.start_admin_launcher.assert_called_once_with()
+
+    def test_only_verified_native_release_refreshes_the_installed_launcher(self):
+        module.write_json(self.deployment.release(B) / 'ops/windows/release.json',
+                          {'schemaVersion': 1, 'nativeAdmin': True, 'modelBridge': True})
+        source = self.deployment.release(B) / 'admin/scripts/launcher.py'
+        source.parent.mkdir(parents=True)
+        source.write_text('verified launcher')
+        installed = self.root.parent / 'AI-WQS-admin/scripts/launcher.py'
+        installed.parent.mkdir(parents=True)
+        installed.write_text('previous launcher')
+        self.deployment.refresh_bootstrap({'sha': B, 'verification': 'pending-admin'})
+        self.assertEqual(installed.read_text(), 'previous launcher')
+        self.deployment.refresh_bootstrap({'sha': B, 'verification': 'verified'})
+        self.assertEqual(installed.read_text(), 'verified launcher')
+
+    def test_task_recovery_only_starts_the_enabled_task_for_this_installation(self):
+        admin = self.root.parent / 'AI-WQS-admin'
+        module.write_json(admin / 'config.json', {'pythonw': 'fixture-pythonw.exe'})
+        template = ('<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
+                    '<Settings><Enabled>{enabled}</Enabled><MultipleInstancesPolicy>{policy}</MultipleInstancesPolicy></Settings>'
+                    '<Actions><Exec><Command>fixture-pythonw.exe</Command><Arguments>{arguments}</Arguments></Exec></Actions></Task>')
+        args = '"' + str(admin / 'scripts/launcher.py') + '"'
+        for encoding in ('utf-8', 'utf-16'):
+            xml = template.format(enabled='true', policy='IgnoreNew', arguments=args).encode(encoding)
+            result = Mock(returncode=0, stdout=xml)
+            with patch.object(module.os, 'name', 'nt'), \
+                    patch.object(module.subprocess, 'CREATE_NO_WINDOW', 0x08000000, create=True), \
+                    patch.object(module.subprocess, 'run', return_value=result), patch.object(module, 'run') as start:
+                self.deployment.start_admin_launcher()
+            self.assertEqual(start.call_args.args[0][-3:], ['/Run', '/TN', 'AI-WQS Server Admin'])
+        for change in ({'enabled': 'false'}, {'policy': 'Parallel'}, {'arguments': 'other-installation.py'}):
+            xml = template.format(**({'enabled': 'true', 'policy': 'IgnoreNew', 'arguments': args} | change)).encode()
+            with patch.object(module.os, 'name', 'nt'), \
+                    patch.object(module.subprocess, 'CREATE_NO_WINDOW', 0, create=True), \
+                    patch.object(module.subprocess, 'run', return_value=Mock(returncode=0, stdout=xml)), \
+                    patch.object(module, 'run') as start:
+                with self.assertRaises(RuntimeError):
+                    self.deployment.start_admin_launcher()
+                start.assert_not_called()
 
     def test_installed_entry_updates_only_after_native_release_verification(self):
         release = self.deployment.release(B) / 'ops/windows'
