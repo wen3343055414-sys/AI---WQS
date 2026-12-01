@@ -87,7 +87,7 @@ try {
   const singleUrl = page.url();
   await members.getByRole('button', { name: '选择模型', exact: true }).click();
   const modelForm = page.locator('#room-model-form');
-  const select = modelForm.getByLabel('模型', { exact: true });
+  const select = modelForm.locator('select[name="modelKey"]');
   await select.locator('option[value="model_fixture_text"]').waitFor({ state: 'attached' });
   await select.selectOption('model_fixture');
   await modelForm.getByRole('button', { name: '保存', exact: true }).click();
@@ -220,6 +220,9 @@ try {
   await threads.waitFor({ state: 'hidden' });
   await threadToggle.click();
   await firstThread.waitFor();
+  await threadToggle.focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await threads.locator('[data-new-chat-section="pinned"] summary').evaluate(node => node === document.activeElement));
   await page.screenshot({ path: path.join(output, 'new-chat-rail-mobile.png') });
   await firstThread.click();
   await page.getByRole('heading', { name: '新对话列表联调甲', exact: true }).waitFor();
@@ -235,6 +238,8 @@ try {
       progress: document.querySelector('#chat-progress')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 1200),
       activeCategory: document.querySelector('.room-filter[aria-pressed="true"]')?.textContent,
       visibleReplies: document.querySelectorAll('#chat-message-list .assistant').length,
+      dialog: document.querySelector('dialog[open] h2')?.textContent,
+      modelChoices: [...document.querySelectorAll('#room-model-form option')].map(option => option.value),
     }))));
     await page.screenshot({ path: path.join(output, 'chat-center-failure.png'), fullPage: true });
   }

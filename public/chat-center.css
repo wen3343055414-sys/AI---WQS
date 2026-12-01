@@ -156,7 +156,6 @@
 
 .topbar:has([data-new-chat-toggle]) { gap: 8px; padding-inline: clamp(10px, 2.2vw, 34px); }
 .topbar > [data-new-chat-toggle] { flex: none; }
-.topbar:has([data-new-chat-toggle]) > [data-menu-button] { order: -1; }
 .new-chat-workspace {
   --threads-width: 232px;
   position: relative;

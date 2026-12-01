@@ -392,7 +392,6 @@ async function sendChat(content, draftKey) {
   if (chatFileLoads.has(draftKey)) throw new Error("请等附件读取完成。");
   const modelKey = simple ? state.settings.modelKey || "" : roomModelKey(setup);
   const targets = !simple && setup.mode !== "single" ? respondingMembers(draftKey) : [];
-  const individual = targets.length === 1 ? setup.members.find(member => member.modelKey === targets[0]) : null;
   const type = draftTypes.get(draftKey) || "AI 对话";
   const pluginIds = simple ? [...selectedPluginIds] : [];
   const accountCycle = chatAccountCycle;
@@ -421,7 +420,7 @@ async function sendChat(content, draftKey) {
   const result = mutate(next => {
     const plan = setup.mode !== "single";
     const started = plan ? beginChatPlan(next, session?.id, text, type, setup, modelConfig.models, targets) :
-      beginChat(next, session?.id, text, type, individual?.modelKey || modelKey, pluginIds);
+      beginChat(next, session?.id, text, type, modelKey, pluginIds);
     const saved = next.sessions.find(item => item.id === started.sessionId);
     if (simple && !session) saved.simple = true;
     const task = next.tasks.find(item => item.id === started.taskId);
@@ -429,7 +428,7 @@ async function sendChat(content, draftKey) {
       saved.chatSetup = setup;
       saved.chatSeen = saved.updatedAt;
       task.roomOptions = { ...defaultRoomOptions };
-      const member = plan ? null : individual || chatMembers(session, setup)[0];
+      const member = plan ? null : chatMembers(session, setup)[0];
       if (member?.modelKey) task.agent = { ...chatProfile(member), modelKey: member.modelKey,
         name: member.name || model.name || model.model, provider: member.provider || model.provider || "",
         role: individual?.role || "" };
@@ -1604,7 +1603,7 @@ function chatModelAvatar(name = "", provider = "") {
   return `<span class="chat-model-avatar model-${color}" aria-hidden="true">${icon(shape)}</span>`;
 }
 function chatConversationRows(session) {
-  const sessions = sortedConversations(chatQuery).filter(item => !item.simple &&
+  const sessions = sortedConversations(chatQuery).filter(item => conversationPage(item) === "chat" &&
     Boolean(item.archived) === (roomFilter === "archived") &&
     (["all", "archived"].includes(roomFilter) || (item.chatSetup?.mode || "single") === roomFilter));
   const draft = !session && !chatQuery.trim() && roomFilter !== "archived" &&
@@ -1706,7 +1705,7 @@ function chatMessagePanel(session, showWelcome = true, room = false) {
 }
 function newChatPage() {
   const session = chatSession();
-  const list = NewChatSidebar({ currentId: session?.id, sessions: sortedConversations().filter(item => item.simple),
+  const list = NewChatSidebar({ currentId: session?.id, sessions: sortedConversations().filter(item => conversationPage(item) === "new-chat"),
     projects: state.promptProjects || [], folded: threadSections, icon });
   return `<div class="new-chat-workspace">${list}
     <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
@@ -2523,7 +2522,10 @@ function syncSidebar() {
   const focused = document.activeElement;
   const toggleHost = hidden ? app.querySelector(".topbar") : sidebar.querySelector(".sidebar-header");
   const moved = toggle.parentElement !== toggleHost;
-  if (moved) toggleHost.append(toggle);
+  if (moved) {
+    if (hidden) toggleHost.prepend(toggle);
+    else toggleHost.append(toggle);
+  }
   if (mobile.matches || compact && !sidebarDrag?.threads) finishSidebarDrag();
   handle.hidden = compact || mobile.matches;
   syncSidebarWidth();
@@ -2634,7 +2636,7 @@ async function handleAction(target) {
       } else {
         const list = app.querySelector("#chat-session-list");
         if (list) list.innerHTML = chatConversationRows(chatSession());
-        const menuItem = app.querySelector(':is(.chat-header, .new-chat-thread-header) [data-action="pin-session"]');
+        const menuItem = app.querySelector('.chat-header [data-action="pin-session"]');
         if (menuItem?.dataset.id === id) menuItem.lastChild.textContent = pinned ? "取消置顶" : "置顶会话";
       }
       toast(pinned ? "对话已置顶" : "已取消置顶");
@@ -3800,7 +3802,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (threadsDrawerOpen && event.key === "Tab") {
-    const controls = [...app.querySelectorAll("[data-new-chat-toggle], #new-chat-list summary, #new-chat-list a")]
+    const controls = [...app.querySelectorAll(".topbar button, #new-chat-list summary, #new-chat-list a")]
       .filter(node => node.getClientRects().length);
     const current = controls.indexOf(document.activeElement);
     if (current < 0 || event.shiftKey && current === 0 || !event.shiftKey && current === controls.length - 1) {
