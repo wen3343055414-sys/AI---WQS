@@ -55,9 +55,12 @@ async function fetchFile(value) {
     if (!destination) throw new Error("File location is unavailable");
     const response = await new Promise((resolve, reject) => {
       const request = https.get(url, {
-        signal, agent: false, family: destination.family,
+        signal, agent: false, family: destination.family, headers: { 'Accept-Encoding': 'identity' },
         lookup: (_host, options, callback) => options.all ? callback(null, [destination]) : callback(null, destination.address, destination.family),
-      }, resolve);
+      }, response => {
+        response.on("error", reject);
+        resolve(response);
+      });
       request.on("error", reject);
     });
     if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
@@ -99,7 +102,7 @@ async function readFile(file, index) {
   } else if (typeof file.text === "string") data = Buffer.from(file.text, "utf8");
   else {
     const downloaded = await fetchFile(file.url);
-    if (downloaded.mime !== "application/octet-stream") mime = downloaded.mime;
+    if (downloaded.mime !== "application/octet-stream" && downloaded.mime !== "binary/octet-stream") mime = downloaded.mime;
     data = downloaded.data;
   }
   if (!data.length || data.length > MAX_MATERIAL_BYTES) throw new Error("Invalid file size");

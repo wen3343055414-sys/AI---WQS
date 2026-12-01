@@ -127,8 +127,8 @@ const nav = [
   ["todo", "任务", "list"],
   ["home", "信息收集与分析", "globe"],
   ["chat", "AI 对话", "chat"],
-  ["prompts", "提示词库", "layers"],
   ["projects", "项目", "folder"],
+  ["prompts", "提示词库", "layers"],
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件", "puzzle"],
   ["tasks", "历史对话", "history"],
@@ -1675,7 +1675,7 @@ function settingsPage() {
       <section class="settings-card data-settings">
         <h2>${icon("download")}数据与备份</h2>
         <div class="settings-actions">
-          ${button("export-all", "导出全部数据", "download", "btn btn-tinted")}
+          ${button("export-all", "导出工作空间", "download", "btn btn-tinted")}
           ${button("import-backup", "恢复备份", "upload", "btn")}
           ${rowActions("更多数据操作", button("reset", "重置工作台", "trash", "btn btn-quiet menu-danger"))}
         </div>
@@ -2794,7 +2794,7 @@ async function handleAction(target) {
     case "reset":
       confirmDialog(
         "重置整个工作台？",
-        "所有任务、对话、资料和提示词项目将被清除，提示词和设置恢复初始值。建议先导出备份。此操作无法撤销。",
+        "任务、对话、手动导入的资料和提示词项目将被清除，提示词和设置恢复初始值。此操作无法撤销。",
         "确认重置",
         () => {
           const next = createInitialState();
