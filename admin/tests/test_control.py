@@ -161,5 +161,12 @@ class ControlTests(unittest.TestCase):
             self.execute("delete-database")
         self.assertEqual(self.events, [])
 
+    def test_transient_admin_wait_reports_automatic_retry_instead_of_requiring_a_new_commit(self):
+        self.service.update = lambda: {'status': 'waiting-admin', 'retryAt': 1796080000}
+        result = self.execute('update')
+        self.assertEqual(result['status'], 'deferred')
+        self.assertIn('后自动重试', result['message'])
+        self.assertNotIn('等待修复提交', result['message'])
+
 
 if __name__ == "__main__": unittest.main(verbosity=2)

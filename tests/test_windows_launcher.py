@@ -1,4 +1,5 @@
 import importlib.util
+import io
 from contextlib import closing
 import json
 import os
@@ -69,6 +70,55 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid deployed revision'):
             module.target(self.home, {})
 
+    def test_supervisor_keeps_recovering_after_scheduler_restart_budget_is_exhausted(self):
+        module.write_json(self.home / 'config.json', {'node': 'fixture-node', 'port': 3100})
+        failures = [RuntimeError('fixture startup failure') for _ in range(6)] + [KeyboardInterrupt()]
+        with mock.patch.dict(os.environ, {'AI_WQS_ADMIN_HOME': str(self.home)}), \
+                mock.patch.object(module, 'supervise', side_effect=failures) as supervise, \
+                mock.patch.object(module.time, 'sleep') as sleep:
+            with self.assertRaises(KeyboardInterrupt):
+                module.main()
+        self.assertEqual(supervise.call_count, 7)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2, 4, 8, 16, 30, 30])
+        self.assertEqual(module.read_json(self.home / 'data/runtime.json')['status'], 'retrying')
+        self.assertIn('fixture startup failure', (self.home / 'server.log').read_text(encoding='utf-8'))
+
+    def test_windows_metadata_reader_lock_does_not_kill_the_running_child(self):
+        file = self.home / 'data/runtime.json'
+        module.write_json(file, {'status': 'ready', 'pid': 123})
+        replace = module.os.replace
+        with mock.patch.object(module.os, 'replace', side_effect=[PermissionError('reader lock'), None]) as attempt, \
+                mock.patch.object(module.time, 'sleep'):
+            # Keep the final replace real so the state is actually persisted.
+            def do_replace(source, target):
+                if do_replace.first:
+                    do_replace.first = False
+                    raise PermissionError('reader lock')
+                return replace(source, target)
+            do_replace.first = True
+            attempt.side_effect = do_replace
+            module.write_json(file, {'status': 'ready', 'pid': 456})
+        self.assertEqual(module.read_json(file)['pid'], 456)
+        output = io.StringIO()
+        with mock.patch.object(module, 'write_json', side_effect=PermissionError('persistent reader lock')):
+            module.record_state(file, {'status': 'ready', 'pid': 789}, output)
+        self.assertIn('retaining the running process', output.getvalue())
+        self.assertEqual(module.read_json(file)['pid'], 456)
+
+    def test_loopback_health_and_internal_auth_never_use_the_global_proxy_opener(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({'status': 'ok', 'revision': A}).encode()
+        token = self.home / 'data/model-bridge-token'
+        token.parent.mkdir(parents=True)
+        token.write_text('fixture-only-bridge-token')
+        with mock.patch.object(module.urllib.request, 'urlopen', side_effect=AssertionError('proxy opener used')), \
+                mock.patch.object(module.LOCAL_HTTP, 'open', return_value=response) as local:
+            self.assertTrue(module.health({'port': 3100}, A))
+            module.internal(self.home, {'port': 3100})
+        request = local.call_args.args[0]
+        self.assertEqual(request.full_url, 'http://127.0.0.1:3100/internal/model/runtime')
+        self.assertEqual(request.get_header('X-model-bridge'), 'fixture-only-bridge-token')
+
     def test_running_admin_switches_source_preserves_login_and_recovers_failed_code(self):
         node = os.environ.get('AI_WQS_TEST_NODE') or shutil.which('node')
         self.assertTrue(node, 'Node.js 24 is required for the native launcher integration test')
@@ -118,6 +168,19 @@ class LauncherTests(unittest.TestCase):
             with urllib.request.urlopen(request, timeout=5) as response:
                 self.assertEqual(response.status, 200)
                 cookie = response.headers['Set-Cookie'].split(';')[0]
+            # Kill the owned Node process while its Python supervisor stays up.
+            # Recovery must preserve the existing login and data directory.
+            wait_for(lambda: module.read_json(self.home / 'data/runtime.json', {}).get('pid'), 'Runtime PID was not recorded')
+            crashed_pid = module.read_json(self.home / 'data/runtime.json')['pid']
+            if os.name == 'nt':
+                subprocess.run(['taskkill.exe', '/PID', str(crashed_pid), '/F'], check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                os.kill(crashed_pid, 9)
+            wait_for(lambda: module.read_json(self.home / 'data/runtime.json', {}).get('pid', crashed_pid) != crashed_pid
+                     and module.health(config, A), 'Supervisor did not recover the crashed admin')
+            self.assertIsNone(child.poll(), 'Launcher exited instead of recovering its Node process')
+            self.assertTrue(session(cookie)['authenticated'])
             database = self.home / 'data/admin.sqlite'
             with closing(sqlite3.connect(database)) as connection:
                 connection.execute("INSERT INTO jobs VALUES ('fixture-update','update','running','2026-01-01T00:00:00Z',NULL,'fixture','')")

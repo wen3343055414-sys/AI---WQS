@@ -90,9 +90,16 @@ def main():
                 candidate = outcome.get('candidateSha', '')
                 ci = 'GitHub CI 未通过' if status == 'ci-failed' else '正在等待 GitHub CI 验收'
                 message = f"新版本 {candidate[:12]} {ci}，当前运行 {current_sha[:12]}。"
+            elif status == 'waiting-admin':
+                result_status = 'deferred'
+                retry = outcome.get('retryAt')
+                deadline = dt.datetime.fromtimestamp(retry).astimezone().strftime('%m/%d %H:%M:%S')
+                message = f"服务端暂时未完成版本切换，预计 {deadline} 后自动重试；当前运行 {current_sha[:12]}。"
             elif status == 'blocked':
                 result_status = 'deferred'
-                message = f"目标版本曾启动失败或已被回退，需等待修复提交；当前运行 {current_sha[:12]}。"
+                message = (f"服务端切换连续失败，已保留当前版本并停止重试，请查看服务端日志；当前运行 {current_sha[:12]}。"
+                           if outcome.get('reason') == 'admin-retries-exhausted' else
+                           f"目标版本曾启动失败或已被回退，需等待修复提交；当前运行 {current_sha[:12]}。")
             elif current_sha == sha:
                 message = f"检查完成，当前运行 {sha[:12]}。"
             else:

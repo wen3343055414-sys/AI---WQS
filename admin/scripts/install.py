@@ -1,5 +1,6 @@
 """Register this independent server in the current user's Windows session."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -60,5 +61,20 @@ else:
     task_xml = root / "scheduled-task.xml"
     ET.ElementTree(task).write(task_xml, encoding="utf-16", xml_declaration=True)
     subprocess.run([config["schtasks"], "/Create", "/TN", task_name, "/XML", str(task_xml)], check=True, creationflags=flags)
+# A logon trigger and three failure restarts are not enough after a launcher
+# failure. Keep checking the existing task; IgnoreNew prevents duplicate admins.
+recovery_schedule = r'''
+$ErrorActionPreference = 'Stop'
+$task = Get-ScheduledTask -TaskName 'AI-WQS Server Admin'
+if ($task.Settings.MultipleInstances -ne 2) { throw 'Admin task must use IgnoreNew.' }
+$minute = @($task.Triggers | Where-Object { $_.Repetition.Interval -eq 'PT1M' -and $_.Enabled -ne $false })
+if ($minute.Count -eq 0) {
+    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+    Set-ScheduledTask -TaskName $task.TaskName -Trigger (@($task.Triggers) + $trigger) | Out-Null
+}
+'''
+powershell = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command', recovery_schedule],
+               check=True, creationflags=flags)
 subprocess.run([config["schtasks"], "/Run", "/TN", task_name], check=True, creationflags=flags)
 print(f"Admin server: http://127.0.0.1:{config['port']}")
