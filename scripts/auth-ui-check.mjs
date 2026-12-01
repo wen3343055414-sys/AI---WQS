@@ -1082,7 +1082,8 @@ try {
   await page.mouse.up();
   assert.equal(await storedSidebarWidth(), "335");
   await page.locator("#message-input").fill("");
-  await resizeHandle.hover();
+  await page.mouse.move(700, 40);
+  assert.equal(await resizeHandle.evaluate(element => getComputedStyle(element, "::before").content), "none");
   await page.screenshot({ path: path.join(output, "sidebar-resized-dark.png") });
 
   await sidebarToggle.click();
