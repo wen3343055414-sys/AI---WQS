@@ -120,6 +120,7 @@ try {
   await members.getByText('架构 Agent', { exact: true }).first().waitFor();
   const count = bridge.state.calls.length;
   await send('群聊并发联调');
+  await transcript.getByText('Atlas 的独立回答', { exact: true }).waitFor();
   await transcript.getByText('Harbor 的独立回答', { exact: true }).waitFor();
   assert.deepEqual(bridge.state.calls.slice(count).map(item => item.modelKey).sort(), ['model_fixture', 'model_fixture_text']);
   assert.equal(await transcript.locator('.assistant').count(), 2);

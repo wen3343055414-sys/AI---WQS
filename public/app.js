@@ -406,7 +406,7 @@ async function sendChat(content, draftKey) {
   }
   if (accountCycle !== chatAccountCycle || route().page !== from.page || route().id !== from.id) return;
   if (chatPending || !simple && roomRuns.busy()) throw new Error("请等待当前回复完成。");
-  const model = activeModel(individual?.modelKey || modelKey);
+  const model = activeModel(modelKey);
   const problem = chatComposerProblem(setup, targets, model, files);
   if (!sync?.authenticated || problem) throw new Error(problem?.text || '请先登录并配置模型。');
   if (files !== draftFiles(draftKey) || chatFileLoads.has(draftKey))
@@ -431,8 +431,7 @@ async function sendChat(content, draftKey) {
       const member = plan ? null : chatMembers(session, setup)[0];
       if (member?.modelKey) task.agent = { ...chatProfile(member), modelKey: member.modelKey,
         name: member.name || model.name || model.model, provider: member.provider || model.provider || "",
-        role: individual?.role || "" };
-      if (individual && !plan) saved.messages.at(-1).mention = memberLabel(individual);
+        role: "" };
     }
     if (files.length) {
       saved.messages.at(-1).attachments = files;
