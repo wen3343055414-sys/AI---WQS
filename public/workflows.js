@@ -104,8 +104,8 @@ export class WorkflowsView {
     const preview = flow === this.preview;
     const selected = flow.nodes.find(node => node.id === this.selected) || flow.nodes[0];
     this.selected = selected?.id || "";
-    return this.heading("工作流量化", this.btn("new", "新建工作流", "plus", "btn btn-primary")) +
-      `<section class="flow-sheet" aria-label="工作流编辑器">
+    return `<h1 class="visually-hidden" id="page-title" tabindex="-1">工作流量化</h1>
+      <section class="flow-sheet" aria-label="工作流编辑器">
         <div class="flow-toolbar">
           <div class="flow-title-group">${this.icon("workflow")}
           ${preview ? `<strong>${e(flow.name)}</strong>` :
@@ -114,7 +114,10 @@ export class WorkflowsView {
             ${this.iconButton("edit-flow", "编辑工作流", "pen")}
             ${this.iconButton("delete-flow", "删除工作流", "trash")}`}
           </div>
-          <div class="flow-run-action" data-flow-run-action></div>
+          <div class="flow-toolbar-actions">
+            <div class="flow-run-action" data-flow-run-action></div>
+            ${this.btn("new", "新建工作流", "plus", preview ? "btn btn-primary" : "btn")}
+          </div>
         </div>
         <div class="flow-metrics" data-flow-metrics></div>
         <div class="flow-workspace">

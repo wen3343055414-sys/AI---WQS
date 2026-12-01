@@ -230,7 +230,7 @@ const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => a
   icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
   getSync: () => sync, getConfig: () => modelConfig, flush: () => flushWorkspace(chatAccountCycle),
-  heading, icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
+  icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
 const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";

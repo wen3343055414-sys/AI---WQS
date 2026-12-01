@@ -1,14 +1,14 @@
 .main-flow { max-width: 1760px; }
 #workflow-board { container-type: inline-size; --flow-cyan: #247b98; --flow-cyan-bg: #e5f6fa; }
 body[data-theme="dark"] #workflow-board { --flow-cyan: #78d2ec; --flow-cyan-bg: #20374a; }
-#workflow-board .page-intro { margin-bottom: 18px; }
 .flow-sheet {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
   box-shadow: var(--panel-shadow);
 }
-.flow-toolbar, .flow-title-group, .flow-run-action, .flow-metrics, .flow-controls, .flow-zoom, .flow-inspector-top {
+.flow-toolbar, .flow-title-group, .flow-toolbar-actions, .flow-run-action,
+.flow-metrics, .flow-controls, .flow-zoom, .flow-inspector-top {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -19,7 +19,8 @@ body[data-theme="dark"] #workflow-board { --flow-cyan: #78d2ec; --flow-cyan-bg: 
 .flow-title-group > .icon { flex: 0 0 20px; color: var(--primary); }
 .flow-title-group .flow-select { flex: 1; min-width: 0; padding-block: 7px; }
 .flow-title-group .icon-button { flex-shrink: 0; }
-.flow-run-action { flex-wrap: wrap; justify-content: flex-end; }
+.flow-toolbar-actions, .flow-run-action { flex-wrap: wrap; justify-content: flex-end; }
+.flow-toolbar-actions { margin-inline-start: auto; }
 .flow-run-hint, .flow-muted { font-size: 12px; color: var(--muted); }
 .flow-metrics {
   flex-wrap: wrap;
@@ -227,8 +228,6 @@ body[data-theme="dark"] #workflow-board { --flow-cyan: #78d2ec; --flow-cyan-bg: 
   .flow-node-form label:nth-child(3) { grid-column: 1 / -1; }
 }
 @container (max-width: 555px) {
-  #workflow-board .page-intro { gap: 10px; flex-wrap: wrap; }
-  #workflow-board .page-intro h1 { font-size: 24px; }
   .flow-toolbar, .flow-metrics { padding-inline: 9px; }
   .flow-metrics { gap: 6px 12px; }
   .flow-toolbar { gap: 7px; }

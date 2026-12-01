@@ -445,9 +445,10 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('#sidebar').getByRole('link', { name: '工作流量化', exact: true }).click();
-  await page.getByRole('heading', { name: '工作流量化', exact: true }).waitFor();
   const board = page.locator('#workflow-board');
-  await board.getByRole('button', { name: '新建工作流', exact: true }).click();
+  const workflowTitle = board.getByRole('heading', { name: '工作流量化', exact: true });
+  assert.equal(await workflowTitle.evaluate(element => getComputedStyle(element).clipPath), 'inset(50%)');
+  await board.locator('.flow-toolbar').getByRole('button', { name: '新建工作流', exact: true }).click();
   const definition = page.locator('[data-flow-form="definition"]');
   await definition.getByLabel('名称').fill('并行开发联调');
   await definition.getByLabel('项目目标').fill('制作工作流联调演示站');
