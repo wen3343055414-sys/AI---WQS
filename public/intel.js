@@ -15,7 +15,7 @@ function safeLink(value) {
     const url = new URL(value);
     if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return e(url.href);
   } catch { /* Unavailable link. */ }
-  return '#home';
+  return '#intelligence';
 }
 function timeLabel(value) {
   const minutes = Math.floor(Math.max(0, Date.now() - value) / 60_000);

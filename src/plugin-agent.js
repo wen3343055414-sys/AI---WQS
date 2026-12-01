@@ -86,7 +86,7 @@ export class PluginAgent {
     const input = { ...body.input, requestId, messages: body.messages, tools: body.bindings.map(binding => binding.definition) };
     const maxBytes = body.messages.some(message => message.images) ? MAX_CHAT_REQUEST_BYTES : 550_000;
     if (Buffer.byteLength(JSON.stringify(input)) > maxBytes) throw fault('plugin_context_large', '插件对话内容过长，请缩小查询范围后继续。', 413);
-    const result = await this.model.chat(input, row.user_id);
+    const result = await this.model.chat(input, row.user_id, "plugin");
     if (!result || typeof result.model !== 'string' || !result.model || result.model.length > 200)
       throw fault('plugin_model_result', '模型未返回有效的插件协作响应。', 502);
     if (result.usage && ['promptTokens', 'completionTokens', 'totalTokens'].every(key => Number.isSafeInteger(result.usage[key]) && result.usage[key] >= 0)) {

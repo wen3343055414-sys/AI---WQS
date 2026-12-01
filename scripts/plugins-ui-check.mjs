@@ -506,7 +506,58 @@ try {
   assert.ok(await board.evaluate(element => element.scrollWidth <= element.clientWidth));
   await board.getByRole('button', { name: '适应画布', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'workflow-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('#sidebar').getByRole('link', { name: '模型用量', exact: true }).click();
+  await page.getByRole('heading', { name: '模型用量', exact: true }).waitFor();
+  const usage = page.locator('#usage-dashboard');
+  await usage.locator('.usage-kpi').nth(3).waitFor();
+  const week = usage.getByRole('button', { name: '每周', exact: true });
+  assert.equal(await week.getAttribute('aria-pressed'), 'true');
+  await usage.getByRole('region', { name: '模型调用明细表', exact: true }).waitFor();
+  assert.equal(await usage.locator('[data-usage-point]').count(), 7);
+  await usage.getByRole('button', { name: '调用', exact: true }).click();
+  await usage.locator('[data-usage-series="calls"]').waitFor();
+  await usage.getByRole('button', { name: 'Token', exact: true }).click();
+  await usage.getByRole('button', { name: '每日', exact: true }).click();
+  await usage.locator('[data-usage-point]').nth(23).waitFor({ state: 'attached' });
+  assert.equal(await usage.locator('[data-usage-point]').count(), 24);
+  await usage.getByRole('button', { name: '每月', exact: true }).click();
+  await usage.locator('[data-usage-point]').nth(27).waitFor({ state: 'attached' });
+  assert.ok(await usage.locator('[data-usage-point]').count() <= 31);
+  await usage.getByRole('button', { name: '上一周期', exact: true }).click();
+  await usage.getByText('该周期暂无模型调用', { exact: true }).waitFor();
+  await usage.getByRole('button', { name: '本期', exact: true }).click();
+  await usage.getByRole('region', { name: '模型调用明细表', exact: true }).waitFor();
+  await page.screenshot({ path: path.join(output, 'model-usage-desktop.png'), fullPage: true });
+
+  await usage.getByRole('combobox', { name: '筛选调用来源' }).selectOption('workflow');
+  const details = usage.getByRole('region', { name: '模型调用明细表' });
+  await details.waitFor();
+  assert.equal(await details.locator('tbody tr').count(), workflowCalls.length);
+  assert.equal(await details.getByText('工作流', { exact: true }).count(), workflowCalls.length);
+  const modelFilter = usage.getByRole('combobox', { name: '筛选模型' });
+  await modelFilter.selectOption('model_fixture_text');
+  await details.waitFor();
+  assert.ok(await details.getByText('Harbor Text', { exact: true }).count() > 0);
+  assert.equal(await details.getByText('Atlas Vision', { exact: true }).count(), 0);
+  const savedCsv = page.waitForEvent('download');
+  await usage.getByRole('button', { name: '导出统计', exact: true }).click();
+  const csv = await savedCsv;
+  assert.match(csv.suggestedFilename(), /^智作台-模型用量-\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(await readFile(await csv.path(), 'utf8'), /^\uFEFF"起始日期".*\r\n.*"Harbor Text"/);
+  await usage.getByRole('combobox', { name: '筛选请求状态' }).selectOption('failed');
+  await usage.getByText('没有符合条件的请求', { exact: true }).waitFor();
+  await usage.getByRole('combobox', { name: '筛选请求状态' }).selectOption('');
+  await details.waitFor();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(() => Math.abs(document.querySelector('.workspace').getBoundingClientRect().left) < 0.5);
+    assert.ok(await usage.evaluate(element => element.scrollWidth <= element.clientWidth && document.documentElement.scrollWidth <= innerWidth),
+      'Model usage must fit the ' + width + 'px viewport');
+    await page.screenshot({ path: path.join(output, 'model-usage-mobile-' + width + '.png'), fullPage: true });
+  }
   assert.deepEqual(errors, []);
+  console.log('Model usage passed: real model events, periods, trend, source and model filters, status, export, and mobile layout.');
   console.log('Workflow passed: sidebar navigation, creation, drag, linking, model selection, concurrent cursors, downstream inputs, persistence, results, and mobile layout.');
   console.log('Model square passed: bridge catalog updates, fallback, categories, provider filter, model name and ID search, availability, chat selection, and mobile layout.');
   console.log('Material space passed: archived model files from both conversation modes, uploaded attachments, type filters, download, original conversation, reload, and responsive layout.');

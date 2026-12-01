@@ -149,7 +149,7 @@ export class WorkflowRunner {
       for (;;) {
         if (run.status === "stopping") { step.status = "cancelled"; return; }
         try {
-          reply = await this.model.chat(input, userId);
+          reply = await this.model.chat(input, userId, "workflow");
           break;
         } catch (error) {
           if (error.code !== "chat_busy" || Date.now() >= deadline) throw error;

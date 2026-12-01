@@ -44,6 +44,7 @@ import {
 import { WorkspaceSync } from "./sync.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
+import { ModelUsageView } from "./usage.js";
 
 const paths = {
   spark:
@@ -126,7 +127,7 @@ function rowActions(label, ...actions) {
 }
 const nav = [
   ["todo", "任务", "list"],
-  ["home", "信息收集与分析", "globe"],
+  ["home", "模型用量", "chart"],
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
   ["models", "模型广场", "orbit"],
@@ -136,7 +137,7 @@ const nav = [
   ["tasks", "历史对话", "history"],
   ["settings", "设置", "settings"],
 ];
-const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库" };
+const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析" };
 const searchScopes = [
   ["all", "全部"],
   ["chat", "对话", ["session", "task"]],
@@ -148,6 +149,7 @@ const searchCommands = [
   { id: "new-chat", title: "新对话", name: "chat", run: startNewConversation },
   { id: "new-todo", title: "新建任务", name: "plus", run: () => todoEditor() },
   { id: "new-prompt", title: "新建提示词", name: "pen", run: () => promptEditor() },
+  { id: "intelligence", title: "信息收集与分析", name: "globe", run: () => go("intelligence") },
 ];
 const searchIcons = { prompt: "layers", session: "chat", document: "file", task: "history", todo: "list" };
 const categoryStyle = {
@@ -203,6 +205,7 @@ let materialType = "全部";
 const materialLabels = { image: "图片", video: "视频", document: "文档", file: "文件" };
 const dialog = document.querySelector("#dialog");
 const app = document.querySelector("#app");
+const usage = new ModelUsageView({ host: app, getSync: () => sync, getConfig: () => modelConfig, heading, icon, download });
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
   icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
@@ -308,6 +311,7 @@ function refreshModelConfig(force = false) {
         }
         intel.update();
         workflows.configChanged();
+        usage.update();
       }
       syncComposerState();
     } finally {
@@ -1873,7 +1877,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-intel", todo: " main-todo", workflows: " main-flow" }[page] || "";
+  const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow" }[page] || "";
   applyTheme();
   const title = internalPageTitles[page] || nav.find((n) => n[0] === page)[1];
   const project = page === "projects" ? promptProject(current.id) : null;
@@ -1886,11 +1890,13 @@ function render() {
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="关闭侧边栏" tabindex="-1"></button>
     <div class="workspace">
       <header class="topbar"></header>
-      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
+      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge" || page === "settings") refreshMaterials();
   syncSidebar();
   workflows.mount();
+  intel.mount();
+  usage.mount();
   const messages = document.querySelector("#messages");
   if (messages) {
     const sameConversation = messages.dataset.sessionId === previousMessages?.dataset.sessionId;
@@ -2076,7 +2082,7 @@ function updateSearch(value) {
     return true;
   }).slice(0, 30);
   const feed = searchScope === "all" && query && sync?.authenticated
-    ? [{ kind: "feed-search", id: "home", title: "在信息流中搜索", name: "globe", excerpt: query }] : [];
+    ? [{ kind: "feed-search", id: "intelligence", title: "在信息流中搜索", name: "globe", excerpt: query }] : [];
   let index = 0;
   const group = (label, items, heading = true) => items.length ? `<div class="global-search-group" role="group" aria-label="${label}">
     ${heading ? `<p aria-hidden="true">${label}</p>` : ""}
@@ -2894,7 +2900,7 @@ async function handleAction(target) {
         }
         case "feed-search":
           intel.setView("feed", query);
-          go("home");
+          go("intelligence");
           break;
       }
       break;
@@ -3454,6 +3460,7 @@ render();
 if (initial.warning) toast(initial.warning, true);
 function clearAccountView() {
   intel.clear();
+  usage.clear();
   workflows.clear();
   chatAccountCycle++;
   uploadQueue = Promise.resolve();
@@ -3495,7 +3502,7 @@ sync = new WorkspaceSync({
   },
   onNotice: toast,
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action !== "add-account" || !chatPending),
-  onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); },
+  onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); },
   canApply: () => !sidebarDrag && !workflows.drag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
   canReload: () => !sidebarDrag && !workflows.drag && !workflows.hasDrafts && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
   onVersion: showVersionNotice,
