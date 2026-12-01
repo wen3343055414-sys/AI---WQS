@@ -72,15 +72,21 @@ export class ModelRegistry {
   }
   publicConfig() {
     const data = this.list();
-    const models = data.models.flatMap(model => {
-      const p = data.providers.find(p => p.id === model.providerId);
-      return p?.enabled && model.enabled && (p.authMode === 'none' || p.hasApiKey)
-        ? [{ key: model.id, id: model.modelId, name: model.name, providerId: p.id, provider: p.name,
-          imageInput: acceptsImageInput({ ...p, model: model.modelId }) }] : [];
-    });
-    const chosen = models.find(m => m.key === data.defaultModelKey), provider = data.providers.find(p => p.id === chosen?.providerId);
+    const providers = new Map(data.providers.map(provider => [provider.id, provider]));
+    const catalog = [], models = [];
+    for (const model of data.models) {
+      const provider = providers.get(model.providerId);
+      if (!provider) continue;
+      const entry = { key: model.id, id: model.modelId, name: model.name, providerId: provider.id, provider: provider.name,
+        imageInput: acceptsImageInput({ ...provider, model: model.modelId }) };
+      const availability = !provider.enabled || !model.enabled ? 'disabled' :
+        provider.authMode !== 'none' && !provider.hasApiKey ? 'needs-setup' : 'available';
+      catalog.push({ ...entry, availability });
+      if (availability === 'available') models.push(entry);
+    }
+    const chosen = models.find(m => m.key === data.defaultModelKey), provider = providers.get(chosen?.providerId);
     return { ready: Boolean(chosen), provider: chosen?.provider || '', model: chosen?.id || '', revision: data.revision, defaultModelKey: data.defaultModelKey,
-      timeoutSeconds: provider?.timeoutSeconds || 30, models, imageInput: Boolean(chosen?.imageInput), message: chosen ? '真实模型已配置，工作台自动同步可用模型。' : '请在服务端启用模型并设置默认模型；也可选择其他已启用模型。' };
+      timeoutSeconds: provider?.timeoutSeconds || 30, models, catalog, imageInput: Boolean(chosen?.imageInput), message: chosen ? '真实模型已配置，工作台自动同步可用模型。' : '请在服务端启用模型并设置默认模型；也可选择其他已启用模型。' };
   }
   row() {
     const selected = this.selected();

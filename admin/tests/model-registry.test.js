@@ -96,6 +96,31 @@ test('a missing model directory permits manual configuration without claiming co
   assert.equal(registry.publicConfig().ready, true);
 });
 
+test('workbench catalog shows every registered model and keeps routing limited to usable models', async t => {
+  const { registry } = await fixture(t);
+  const text = await registry.saveProvider(null, input({ name: '文本服务', preset: 'deepseek' }));
+  const vision = await registry.saveProvider(null, input({ name: '图文服务' }));
+  const incomplete = await registry.saveProvider(null, input({ name: '待配置服务', apiKey: '' }));
+  const textModel = addModel(registry, text, 'deepseek-chat', '文本模型');
+  const visionModel = addModel(registry, vision, 'vision-model', '图文模型');
+  const disabled = addModel(registry, vision, 'paused-model');
+  const needsSetup = addModel(registry, incomplete, 'setup-model');
+  registry.updateModel(disabled.id, { revision: disabled.revision, enabled: false });
+
+  const config = registry.publicConfig();
+  assert.equal(config.defaultModelKey, textModel.id);
+  assert.deepEqual(new Set(config.models.map(model => model.key)), new Set([textModel.id, visionModel.id]));
+  assert.deepEqual(new Map(config.catalog.map(model => [model.key, [model.availability, model.imageInput]])), new Map([
+    [textModel.id, ['available', false]], [visionModel.id, ['available', true]],
+    [disabled.id, ['disabled', true]], [needsSetup.id, ['needs-setup', true]],
+  ]));
+  assert.ok(config.models.every(model => !Object.hasOwn(model, 'availability')));
+  const serialized = JSON.stringify(config.catalog);
+  for (const privateValue of [KEY, 'key_cipher', 'baseUrl', 'fixture.example']) {
+    assert.equal(serialized.includes(privateValue), false);
+  }
+});
+
 test('discovery reports omitted models at capacity and preserves previously saved choices', async t => {
   const { registry } = await fixture(t, async () => ['saved-model', 'new-model']);
   const p = await registry.saveProvider(null, input());

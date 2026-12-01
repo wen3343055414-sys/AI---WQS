@@ -129,13 +129,14 @@ const nav = [
   ["home", "信息收集与分析", "globe"],
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
-  ["prompts", "提示词库", "layers"],
+  ["models", "模型广场", "orbit"],
   ["workflows", "工作流量化", "workflow"],
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件", "puzzle"],
   ["tasks", "历史对话", "history"],
   ["settings", "设置", "settings"],
 ];
+const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库" };
 const searchScopes = [
   ["all", "全部"],
   ["chat", "对话", ["session", "task"]],
@@ -163,6 +164,11 @@ let state = initial.state;
 let sync;
 let modelConfig = { ready: false, model: '', provider: '', message: '正在读取服务端模型配置' };
 let modelConfigPending = null, modelConfigChecked = 0, chatPending = null, chatAccountCycle = 0;
+const modelSquareGroups = [
+  { name: "文本对话", icon: "chat", tone: "blue", imageInput: false },
+  { name: "图文对话", icon: "monitor", tone: "purple", imageInput: true },
+];
+let modelSquareCategory = "全部", modelSquareProvider = "", modelSquareQuery = "";
 let newServerVersion = "";
 let promptFilter = "全部",
   promptQuery = "",
@@ -223,7 +229,7 @@ function route() {
     return { page: "projects", id: id === "projects" ? "" : id };
   }
   return {
-    page: page === "new-chat" || nav.some((n) => n[0] === page) ? page : "home",
+    page: Object.hasOwn(internalPageTitles, page) || nav.some((n) => n[0] === page) ? page : "home",
     id,
   };
 }
@@ -283,12 +289,14 @@ function refreshModelConfig(force = false) {
   if (modelConfigPending) return modelConfigPending;
   if (!force && Date.now() - modelConfigChecked < 5000) return;
   const accountCycle = chatAccountCycle;
+  let updateCatalog = !modelConfigChecked;
   modelConfigPending = (async () => {
     try {
-      const value = await sync.request('/api/model-config').catch(() => ({ ready: false, model: '', provider: '', message: '无法读取模型配置，请稍后重试。' }));
+      const value = await sync.request('/api/model-config').catch(() => ({ ready: false, model: '', provider: '', message: '无法读取模型配置，请稍后重试。', catalogStatus: 'unavailable' }));
       if (accountCycle !== chatAccountCycle || !sync.authenticated) return;
       const changed = JSON.stringify(value) !== JSON.stringify(modelConfig);
       modelConfig = value;
+      updateCatalog ||= changed;
       if (changed) {
         const selector = document.querySelector('[data-setting="modelKey"]');
         if (selector && document.activeElement !== selector) selector.innerHTML = aiModelOptions();
@@ -303,7 +311,11 @@ function refreshModelConfig(force = false) {
       }
       syncComposerState();
     } finally {
-      if (accountCycle === chatAccountCycle) { modelConfigChecked = Date.now(); modelConfigPending = null; }
+      if (accountCycle === chatAccountCycle) {
+        modelConfigChecked = Date.now();
+        modelConfigPending = null;
+        if (updateCatalog) syncModelSquare(true);
+      }
     }
   })();
   return modelConfigPending;
@@ -769,6 +781,84 @@ function searchField(id, placeholder, value) {
 }
 function tabs(items, current, action) {
   return `<div class="tabs" role="group" aria-label="筛选分类">${items.map((t) => button(action, e(t), "", `tab ${t === current ? "active" : ""}`, `data-id="${e(t)}" aria-pressed="${t === current}"`)).join("")}</div>`;
+}
+function modelSquareModels() {
+  if (Array.isArray(modelConfig.catalog)) return modelConfig.catalog;
+  if (Array.isArray(modelConfig.models)) return modelConfig.models;
+  // Older bridges reported only their active model.
+  if (modelConfig.ready && modelConfig.model) {
+    return [{ key: "", id: modelConfig.model, name: modelConfig.model, provider: modelConfig.provider, imageInput: modelConfig.imageInput }];
+  }
+  return [];
+}
+function modelSquareProviders(models) {
+  const providers = [...new Set(models.map(model => model.provider).filter(Boolean))];
+  providers.sort((a, b) => a.localeCompare(b, "zh-CN"));
+  return '<option value="">全部服务商</option>' + providers.map(provider =>
+    `<option value="${e(provider)}" ${provider === modelSquareProvider ? "selected" : ""}>${e(provider)}</option>`).join("");
+}
+function modelSquareTabs() {
+  return tabs(["全部", ...modelSquareGroups.map(group => group.name)], modelSquareCategory, "model-square-category");
+}
+function modelSquareCard(model, group) {
+  const usable = !model.availability || model.availability === "available";
+  const isDefault = usable && modelConfig.ready && model.key === (modelConfig.defaultModelKey || "");
+  const action = usable
+    ? button("model-square-use", "开始对话", "arrow", "btn btn-tinted", `data-id="${e(model.key)}" aria-label="与 ${e(model.name)} 开始对话"`)
+    : `<span class="model-square-status">${model.availability === "needs-setup" ? "待配置" : "已停用"}</span>`;
+  return `<article class="model-square-card">
+    <div class="model-square-card-top">
+      <span class="tile-icon tone-${group.tone}">${icon(group.icon)}</span>
+      <span class="model-square-provider">${e(model.provider)}</span>
+      ${isDefault ? '<span class="model-square-default">默认</span>' : ""}
+    </div>
+    <h3>${e(model.name)}</h3>
+    ${model.id !== model.name ? `<code>${e(model.id)}</code>` : ""}
+    <div class="model-square-card-actions">${action}</div>
+  </article>`;
+}
+function modelSquareResults(models) {
+  if (!models.length) {
+    if (modelConfigPending || (sync?.authenticated && !modelConfigChecked)) return empty("refresh", "正在读取模型", "");
+    if (modelConfig.catalogStatus === "unavailable") return empty("orbit", "暂时无法读取模型", e(modelConfig.message),
+      button("model-square-refresh", "重试", "refresh", "btn"));
+    return empty("orbit", "暂无接入模型", "");
+  }
+  const query = modelSquareQuery.trim().toLocaleLowerCase();
+  const results = models.filter(model => (!modelSquareProvider || model.provider === modelSquareProvider) &&
+    (!query || `${model.name} ${model.id} ${model.provider}`.toLocaleLowerCase().includes(query)));
+  const groups = modelSquareGroups.filter(group => modelSquareCategory === "全部" || group.name === modelSquareCategory);
+  const content = groups.map(group => {
+    const matches = results.filter(model => (model.imageInput === true) === group.imageInput);
+    if (!matches.length) return "";
+    return `<section class="model-square-group" aria-label="${group.name}">
+      <div class="model-square-group-heading"><h2>${group.name}</h2><span>${matches.length}</span></div>
+      <div class="model-square-grid">${matches.map(model => modelSquareCard(model, group)).join("")}</div>
+    </section>`;
+  }).join("");
+  return content || empty("search", "没有匹配的模型", "", button("model-square-clear", "清除筛选", "", "btn"));
+}
+function modelsPage() {
+  const models = modelSquareModels();
+  const admin = localAdminUrl("api-settings");
+  const settings = admin ? `<a class="btn" href="${admin}" target="_blank" rel="noopener noreferrer">${icon("settings")}接入设置</a>` :
+    button("connection-help", "接入设置", "settings", "btn");
+  return heading("模型广场", settings) + `<div id="model-square-tools" class="toolbar model-square-toolbar" ${models.length ? "" : "hidden"}>
+    <div id="model-square-tabs">${modelSquareTabs()}</div>
+    <div class="model-square-filters"><select class="input" id="model-square-provider" aria-label="筛选服务商">${modelSquareProviders(models)}</select>
+      ${searchField("model-square-search", "搜索模型…", modelSquareQuery)}</div>
+  </div><div id="model-square-results" aria-live="polite">${modelSquareResults(models)}</div>`;
+}
+function syncModelSquare(updateProviders = false) {
+  const results = app.querySelector("#model-square-results");
+  if (!results) return;
+  const models = modelSquareModels();
+  if (updateProviders) {
+    if (modelSquareProvider && !models.some(model => model.provider === modelSquareProvider)) modelSquareProvider = "";
+    app.querySelector("#model-square-tools").hidden = !models.length;
+    app.querySelector("#model-square-provider").innerHTML = modelSquareProviders(models);
+  }
+  results.innerHTML = modelSquareResults(models);
 }
 function promptProject(id) {
   return state.promptProjects?.find(project => project.id === id);
@@ -1781,7 +1871,7 @@ function render() {
   }
   const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-intel", todo: " main-todo", workflows: " main-flow" }[page] || "";
   applyTheme();
-  const title = page === "new-chat" ? "新对话" : nav.find((n) => n[0] === page)[1];
+  const title = internalPageTitles[page] || nav.find((n) => n[0] === page)[1];
   const project = page === "projects" ? promptProject(current.id) : null;
   document.title = project ? `${project.name} · ${title} · 智作台` : `${title} · 智作台`;
   document.body.classList.remove("sidebar-open");
@@ -1795,7 +1885,7 @@ function render() {
         ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
           'aria-label="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
       </header>
-      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
+      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge" || page === "settings") refreshMaterials();
   syncSidebar();
@@ -2279,6 +2369,31 @@ async function handleAction(target) {
       break;
     case "new-ai-chat":
       startNewConversation("chat");
+      break;
+    case "model-square-category":
+      modelSquareCategory = id;
+      app.querySelector("#model-square-tabs").innerHTML = modelSquareTabs();
+      syncModelSquare();
+      app.querySelector('[data-action="model-square-category"][aria-pressed="true"]')?.focus();
+      break;
+    case "model-square-clear":
+      modelSquareCategory = "全部";
+      modelSquareProvider = modelSquareQuery = "";
+      render();
+      app.querySelector("#model-square-search")?.focus();
+      break;
+    case "model-square-refresh": {
+      const request = refreshModelConfig(true);
+      syncModelSquare();
+      await request;
+      syncModelSquare(true);
+      break;
+    }
+    case "model-square-use":
+      if (!sync?.authenticated || !activeModel(id).ready) throw new Error("此模型当前不可用，请重新选择。");
+      if (id !== (state.settings.modelKey || "")) mutate(next => { next.settings.modelKey = id; });
+      focusNewConversation = "new-chat";
+      go("new-chat");
       break;
     case "chat-mode": {
       const setup = chatSetup(session);
@@ -3021,6 +3136,10 @@ document.addEventListener("submit", async (event) => {
 });
 document.addEventListener("input", (event) => {
   const { id, value } = event.target;
+  if (id === "model-square-search") {
+    modelSquareQuery = value;
+    syncModelSquare();
+  }
   if (id === "prompt-search") {
     promptQuery = value;
     syncPromptResults();
@@ -3081,6 +3200,10 @@ document.addEventListener("compositionend", event => {
 document.addEventListener("change", async (event) => {
   const target = event.target;
   try {
+    if (target.id === "model-square-provider") {
+      modelSquareProvider = target.value;
+      syncModelSquare();
+    }
     if (target.id === "todo-date-filter" && todoDateFilters.some(([value]) => value === target.value)) {
       todoDateFilter = target.value;
       document.querySelector("#todo-results").innerHTML = todoResults();
@@ -3317,6 +3440,7 @@ window.addEventListener("hashchange", () => {
   chatPanel = "";
   projectPromptQuery = "";
   render();
+  if (route().page === "models") refreshModelConfig(true);
   (document.querySelector("#prompt-project-title") || document.querySelector("#page-title"))?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
@@ -3338,6 +3462,8 @@ function clearAccountView() {
   modelConfigPending = null;
   modelConfigChecked = 0;
   modelConfig = { ready: false, model: '', provider: '', message: '请登录后查看模型配置。' };
+  modelSquareCategory = "全部";
+  modelSquareProvider = modelSquareQuery = "";
   if (dialog.open) closeDialog();
   dialog.innerHTML = "";
   state = createInitialState();

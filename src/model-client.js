@@ -40,7 +40,10 @@ export class ModelClient {
   }
   async config() {
     try { return await this.request('/config'); }
-    catch (error) { return { ready: false, model: '', provider: '', revision: 0, timeoutSeconds: 30, message: error.message }; }
+    catch (error) {
+      const catalogStatus = error.code === 'model_unconfigured' ? 'unconfigured' : 'unavailable';
+      return { ready: false, model: '', provider: '', revision: 0, timeoutSeconds: 30, message: error.message, catalogStatus };
+    }
   }
   async chat(input, userId) {
     if (!input || typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{12,100}$/.test(input.requestId)) throw new HttpError(400, 'invalid_chat', '对话请求编号无效。');
