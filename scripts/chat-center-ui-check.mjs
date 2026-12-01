@@ -37,6 +37,7 @@ await writeFile(tokenFile, bridge.token);
 const child = spawn(process.execPath, ['src/server.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data,
   APP_VERSION: 'chat-center-fixture', MODEL_GATEWAY_URL: bridge.origin + '/internal/model', MODEL_BRIDGE_TOKEN_FILE: tokenFile }, stdio: ['ignore', 'pipe', 'pipe'] });
 let browser, page;
+const failedRequests = [];
 try {
   const base = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Chat center server startup timed out')), 10000);
@@ -50,6 +51,12 @@ try {
   page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  page.on('response', response => {
+    const status = response.status();
+    if (status >= 500) failedRequests.push({
+      method: response.request().method(), path: new URL(response.url()).pathname, status,
+    });
+  });
   await page.goto(base + '/#chat');
   await page.locator('#auth-account').fill('admin');
   await page.locator('#auth-password').fill(password);
@@ -76,8 +83,8 @@ try {
   const addTeam = async () => {
     await members.getByRole('button', { name: '添加成员', exact: true }).first().click();
     const team = page.locator('#chat-team-form');
-    await team.locator('[value="model_fixture"]').check();
-    await team.locator('[value="model_fixture_text"]').check();
+    await team.locator('input[name="members"][value="model_fixture"]').check();
+    await team.locator('input[name="members"][value="model_fixture_text"]').check();
     await team.getByRole('button', { name: '保存成员', exact: true }).click();
   };
   await sidebar.getByRole('heading', { name: '聊天', exact: true }).waitFor();
@@ -230,10 +237,12 @@ try {
   await threads.waitFor({ state: 'hidden' });
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
   assert.deepEqual(errors, []);
+  assert.deepEqual(failedRequests, []);
   console.log('AI chat center passed: group and collaboration scheduling, bridge deltas, permissions, files, stop, and full workspace layout.');
   console.log('New chat rail passed: history isolation, pinning, folding, resizing, persistence, draft retention, and mobile reopening.');
 } catch (error) {
   if (page) {
+    console.log('Failed server requests: ' + JSON.stringify(failedRequests));
     console.log('Chat center browser diagnostics: ' + JSON.stringify(await page.evaluate(() => ({
       route: location.hash, error: document.querySelector('#toast:not([hidden])')?.textContent,
       progress: document.querySelector('#chat-progress')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 1200),
