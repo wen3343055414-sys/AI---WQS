@@ -135,7 +135,7 @@ try {
     assert.deepEqual(await page.locator(".topbar > *").evaluateAll(children => children.map(child => child.dataset.action)),
       ["toggle-sidebar"]);
     assert.deepEqual(await page.locator("#sidebar nav .nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-      ["#todo", "#home", "#chat", "#prompts", "#knowledge", "#plugins", "#tasks"]);
+      ["#todo", "#home", "#chat", "#projects", "#prompts", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "信息收集与分析");
@@ -245,7 +245,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
   assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
   const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
-  assert.equal(await railControls.count(), 9);
+  assert.equal(await railControls.count(), 10);
   assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
     control.title && control.title === control.getAttribute("aria-label") &&
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
@@ -263,6 +263,10 @@ try {
   await page.keyboard.press("Control+Shift+S");
   await waitDesktopSidebar(false);
   await page.locator("#message-input").fill("");
+  const projectsLink = page.locator("#sidebar").getByRole("link", { name: "项目", exact: true });
+  await projectsLink.click();
+  await page.getByRole("heading", { name: "项目", exact: true }).waitFor();
+  assert.equal(await projectsLink.getAttribute("aria-current"), "page");
   await page.locator("#sidebar").getByRole("link", { name: "历史对话", exact: true }).click();
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
   assert.equal(await page.locator('#sidebar a[href="#tasks"]').getAttribute("aria-current"), "page");
@@ -589,8 +593,11 @@ try {
   await page.getByRole("button", { name: "删除提示词", exact: true }).click();
   await page.getByRole("heading", { name: "原有工作空间记录 副本", exact: true }).waitFor({ state: "hidden" });
 
-  const promptViews = page.getByRole("navigation", { name: "提示词库视图" });
-  const projectsLink = promptViews.getByRole("link", { name: "项目", exact: true });
+  assert.equal(await page.getByRole("navigation", { name: "提示词库视图" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "新建项目", exact: true }).count(), 0);
+  await page.goto(base + "/#prompts/projects");
+  await page.getByRole("heading", { name: "项目", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#projects");
   const saveProjectChange = async (label) => {
     const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
     await page.getByRole("button", { name: label, exact: true }).click();
@@ -606,7 +613,9 @@ try {
     return new URL(page.url()).hash;
   };
   const releaseProject = await createProject("产品发布", "整理发布公告与产品介绍");
-  assert.equal(await page.locator("#sidebar a[href='#prompts']").getAttribute("aria-current"), "page");
+  assert.match(releaseProject, /^#projects\/project-/);
+  assert.equal(await projectsLink.getAttribute("aria-current"), "page");
+  assert.equal(await page.locator("#sidebar a[href='#prompts']").getAttribute("aria-current"), null);
   await page.getByRole("button", { name: "管理提示词", exact: true }).click();
   const picker = page.locator("#project-prompts-form");
   const originalPrompt = picker.getByRole("checkbox", { name: /原有工作空间记录/ });
@@ -648,6 +657,9 @@ try {
   await page.getByLabel("项目名称").fill("产品发布素材");
   await saveProjectChange("保存项目");
   await page.reload();
+  await page.locator("#prompt-project-title").filter({ hasText: "产品发布素材" }).waitFor();
+  await page.goto(base + releaseProject.replace("#projects/", "/#prompts/"));
+  await page.waitForURL(base + "/" + releaseProject);
   await page.locator("#prompt-project-title").filter({ hasText: "产品发布素材" }).waitFor();
   assert.equal(await page.locator("#prompt-results .prompt-card").count(), 3);
   assert.ok(await page.getByRole("heading", { name: "原有工作空间记录", exact: true }).isVisible());
@@ -844,6 +856,11 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await page.waitForFunction(() => document.querySelector("#sidebar").getBoundingClientRect().left >= -0.5);
     await assertNavigation();
+    await projectsLink.click();
+    await page.getByRole("heading", { name: "项目", exact: true }).waitFor();
+    assert.equal(await page.locator("body").evaluate(element => element.classList.contains("sidebar-open")), false);
+    await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
+    await page.waitForFunction(() => document.querySelector("#sidebar").getBoundingClientRect().left >= -0.5);
     await page.locator("#sidebar .sidebar-new-chat").click();
     await page.waitForFunction(() => location.hash === "#new-chat" && document.querySelector("#message-input")?.form.dataset.draft === "new" && document.activeElement?.id === "message-input");
     assert.equal(await page.locator("#message-input").inputValue(), "");
@@ -903,6 +920,9 @@ try {
   };
   await selectTheme("深色");
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
+  await projectsLink.click();
+  await page.locator(".prompt-project-card").first().waitFor();
+  await page.screenshot({ path: path.join(output, "prompt-projects-dark.png") });
   await page.goto(base + releaseProject);
   await page.locator("#prompt-project-title").filter({ hasText: "产品发布素材" }).waitFor();
   await page.screenshot({ path: path.join(output, "prompt-project-dark.png") });
@@ -947,7 +967,7 @@ try {
     await page.getByRole("button", { name: "去登录", exact: true }).click();
   }
   assert.deepEqual(errors, []);
-  console.log("Prompt projects passed: create, search, reusable prompts, draft to chat, rename, safe deletion, reload, account isolation, and responsive layouts.");
+  console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar verification passed: slim topbar, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");

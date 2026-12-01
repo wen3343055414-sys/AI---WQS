@@ -127,6 +127,7 @@ const nav = [
   ["todo", "任务", "list"],
   ["home", "信息收集与分析", "globe"],
   ["chat", "AI 对话", "chat"],
+  ["projects", "项目", "folder"],
   ["prompts", "提示词库", "layers"],
   ["knowledge", "知识库", "book"],
   ["plugins", "插件", "puzzle"],
@@ -200,10 +201,14 @@ let sidebarCollapsed = false;
 try { sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true"; } catch { /* Layout remains usable when storage is unavailable. */ }
 
 function route() {
-  const [page, id] = location.hash.slice(1).split("/");
+  const [page, fragment] = location.hash.slice(1).split("/");
+  const id = /^[\w-]{1,100}$/.test(fragment || "") ? fragment : "";
+  if (page === "prompts" && (id === "projects" || id.startsWith("project-"))) {
+    return { page: "projects", id: id === "projects" ? "" : id };
+  }
   return {
     page: page === "new-chat" || nav.some((n) => n[0] === page) ? page : "home",
-    id: /^[\w-]{1,100}$/.test(id || "") ? id : "",
+    id,
   };
 }
 function go(page, id = "") {
@@ -767,7 +772,7 @@ function projectResults() {
     for (const projectId of prompt.projectIds || []) counts.set(projectId, (counts.get(projectId) || 0) + 1);
   }
   return `<ul class="prompt-project-grid" aria-label="项目列表">${projects.map(project => `<li>
-    <a class="prompt-project-card" href="#prompts/${e(project.id)}">
+    <a class="prompt-project-card" href="#projects/${e(project.id)}">
       <span class="prompt-project-card-top"><span class="prompt-project-icon">${icon("folder")}</span>${icon("chevron")}</span>
       <h2>${e(project.name)}</h2>
       ${project.description ? `<p>${e(project.description)}</p>` : ""}
@@ -779,7 +784,7 @@ function promptProjectPage(project) {
   const target = `data-id="${e(project.id)}"`;
   const count = state.prompts.filter(prompt => prompt.projectIds?.includes(project.id)).length;
   return `<section aria-labelledby="prompt-project-title">
-    <a class="prompt-project-back" href="#prompts/projects">${icon("chevron")}所有项目</a>
+    <a class="prompt-project-back" href="#projects">${icon("chevron")}所有项目</a>
     <div class="prompt-project-header">
       <span class="prompt-project-icon">${icon("folder")}</span>
       <div class="prompt-project-summary">
@@ -799,24 +804,19 @@ function promptProjectPage(project) {
   </section>`;
 }
 function promptsPage() {
+  return heading("提示词库", button("new-prompt", "新建提示词", "plus", "btn btn-primary")) + promptListing();
+}
+function projectsPage() {
   const { id } = route();
-  const project = promptProject(id);
-  const library = !id;
-  const search = id === "projects" && state.promptProjects?.length ? searchField("project-search", "搜索项目…", projectQuery) : "";
-  const action = library
-    ? button("new-prompt", "新建提示词", "plus", "btn btn-primary")
-    : project ? "" : button("new-project", "新建项目", "plus", "btn btn-primary");
-  let content;
-  if (library) content = promptListing();
-  else if (project) content = promptProjectPage(project);
-  else if (id === "projects") content = `<div id="project-results" aria-live="polite">${projectResults()}</div>`;
-  else content = empty("folder", "找不到该项目", "", '<a class="btn" href="#prompts/projects">返回项目列表</a>');
-  return heading("提示词库", action) + `<div class="prompt-library-bar">
-    <nav class="prompt-library-nav" aria-label="提示词库视图">
-      <a href="#prompts" ${library ? 'aria-current="page"' : ""}>${icon("layers")}提示词</a>
-      <a href="#prompts/projects" ${library ? "" : 'aria-current="page"'}>${icon("folder")}项目</a>
-    </nav>${search}
-  </div>${content}`;
+  if (id) {
+    const project = promptProject(id);
+    return heading("项目") + (project ? promptProjectPage(project) :
+      empty("folder", "找不到该项目", "", '<a class="btn" href="#projects">返回项目列表</a>'));
+  }
+  const search = state.promptProjects?.length
+    ? `<div class="toolbar project-search-toolbar">${searchField("project-search", "搜索项目…", projectQuery)}</div>` : "";
+  return heading("项目", button("new-project", "新建项目", "plus", "btn btn-primary")) + search +
+    `<div id="project-results" aria-live="polite">${projectResults()}</div>`;
 }
 function documentResults() {
   const filtered = documentFilter !== "全部" || Boolean(documentQuery.trim());
@@ -1704,10 +1704,13 @@ function render() {
   const session = current.id && (current.page === "chat" || current.page === "new-chat") ? chatSession() : null;
   const page = session ? conversationPage(session) : current.page;
   if (page !== current.page) history.replaceState(history.state, "", conversationHref(session));
+  if (page === "projects" && location.hash.startsWith("#prompts/")) {
+    history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
+  }
   const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-intel", todo: " main-todo" }[page] || "";
   applyTheme();
   const title = page === "new-chat" ? "新对话" : nav.find((n) => n[0] === page)[1];
-  const project = page === "prompts" ? promptProject(current.id) : null;
+  const project = page === "projects" ? promptProject(current.id) : null;
   document.title = project ? `${project.name} · ${title} · 智作台` : `${title} · 智作台`;
   document.body.classList.remove("sidebar-open");
   app.innerHTML = `<div class="app-shell">
@@ -1718,7 +1721,7 @@ function render() {
         ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
           'aria-label="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
       </header>
-      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, prompts: promptsPage, knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
+      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, prompts: promptsPage, knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   syncSidebar();
   const messages = document.querySelector("#messages");
@@ -1780,7 +1783,7 @@ function promptEditor(id = "", initial) {
   const draft = saved || initial;
   const actions = `data-id="${e(id)}"`;
   const current = route();
-  const projectId = !saved && current.page === "prompts" ? promptProject(current.id)?.id || "" : "";
+  const projectId = !saved && current.page === "projects" ? promptProject(current.id)?.id || "" : "";
   openDialog(saved ? "编辑提示词" : "新建提示词",
     `<form id="prompt-form" class="dialog-body" ${actions} data-project-id="${e(projectId)}">
       <label>名称<input class="input" name="title" maxlength="80" required value="${e(draft?.title || "")}"></label>
@@ -2314,7 +2317,7 @@ async function handleAction(target) {
       mutate((next) => {
         next.prompts.find((p) => p.id === id).favorite = !p.favorite;
       });
-      if (route().page === "prompts") {
+      if (["prompts", "projects"].includes(route().page)) {
         syncPromptResults();
         (app.querySelector(`[data-action="favorite"][data-id="${CSS.escape(id)}"]`) ||
           app.querySelector('[data-action="prompt-filter"][aria-pressed="true"]'))?.focus();
@@ -2356,7 +2359,7 @@ async function handleAction(target) {
       confirmDialog("删除项目？", `删除“${project.name}”后，提示词仍保存在提示词库中。`, "删除项目", () => {
         mutate(next => removePromptProject(next, id));
         projectQuery = "";
-        go("prompts", "projects");
+        go("projects");
         toast("项目已删除");
       });
       break;
@@ -2753,7 +2756,7 @@ document.addEventListener("submit", async (event) => {
       }));
       if (!form.dataset.id) projectQuery = "";
       closeDialog();
-      go("prompts", id);
+      go("projects", id);
       app.querySelector("#prompt-project-title")?.focus({ preventScroll: true });
       toast("项目已保存");
     } else if (form.id === "project-prompts-form") {
