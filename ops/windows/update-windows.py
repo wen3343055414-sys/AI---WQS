@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import datetime as dt
 import json
+import locale
 import math
 import importlib.util
 import os
@@ -181,7 +182,13 @@ class Deployment:
             except (OSError, ValueError):
                 if not recovery_requested:
                     recovery_requested = True
-                    self.start_admin_launcher()
+                    try:
+                        self.start_admin_launcher()
+                    except (RuntimeError, OSError, ValueError, ET.ParseError, subprocess.SubprocessError) as error:
+                        # A brief loss of HTTP is expected during a switch. Task
+                        # recovery helps when the launcher is down, but the live
+                        # revision check decides whether the switch succeeded.
+                        print('Could not request native admin task recovery:', error, flush=True)
             if runtime.get('status') == 'failed' and runtime.get('desiredRevision') == sha:
                 if runtime.get('retryable') is True:
                     raise AdminUnavailableError('Native admin startup timed out; previous code was restored')
@@ -201,10 +208,21 @@ class Deployment:
         if query.returncode:
             raise RuntimeError('Native admin startup task is missing or inaccessible')
         data = query.stdout
-        text = data.decode('utf-16') if data.startswith((b'\xff\xfe', b'\xfe\xff')) else data.decode(
-            'utf-16-le' if data.count(b'\x00') > len(data) // 5 else 'utf-8')
+        if data.startswith((b'\xff\xfe', b'\xfe\xff')):
+            text = data.decode('utf-16')
+        elif data.startswith(b'<\x00'):
+            text = data.decode('utf-16-le')
+        elif data.startswith(b'\x00<'):
+            text = data.decode('utf-16-be')
+        else:
+            try:
+                text = data.decode('utf-8-sig')
+            except UnicodeDecodeError:
+                # schtasks can emit the Windows ANSI code page through a pipe
+                # even when its XML declaration says UTF-16.
+                text = data.decode(locale.getencoding())
         ns = {'t': 'http://schemas.microsoft.com/windows/2004/02/mit/task'}
-        document = ET.fromstring(text[text.find('<Task'):])
+        document = ET.fromstring(text[text.index('<Task'):])
         setting = lambda key: document.findtext('t:Settings/t:' + key, namespaces=ns)
         actions = document.findall('t:Actions/t:Exec', ns)
         expected = str(admin / 'scripts/launcher.py')
