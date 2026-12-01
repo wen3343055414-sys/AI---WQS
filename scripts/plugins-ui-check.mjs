@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,7 +12,25 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFil
 const directory = await mkdtemp(path.join(os.tmpdir(), 'wqs-plugin-ui-'));
 const output = path.resolve('artifacts/auth');
 await mkdir(output, { recursive: true });
-const mcp = await mcpFixture({ sse: true, delayMs: 200 }), bridge = await bridgeFixture({ images: true });
+const mcp = await mcpFixture({ sse: true, delayMs: 200, decorateResult(call, result) {
+  if (call.name !== 'create_issue') return result;
+  return { ...result, content: [...result.content, { type: 'resource', resource: {
+    name: '插件交付.txt', uri: 'fixture://issue/report', mimeType: 'text/plain', text: '已完成插件交付。',
+  } }] };
+} });
+const standInPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHQsAAAAASUVORK5CYII=';
+const fence = '\x60'.repeat(3);
+const bridge = await bridgeFixture({ images: true, decorateReply(input) {
+  const content = input.messages.at(-1).content;
+  if (content.includes('文件：需求.md')) return {
+    content: ['归档附件联调', fence + 'markdown filename="联调计划.md"', '# 资料空间计划', fence].join('\n'),
+    files: [{ name: '封面.png', mime: 'image/png', data: standInPng }],
+  };
+  if (content === '生成 AI 对话资料空间报告') return {
+    content: '资料空间报告已生成。',
+    files: [{ name: '联调报告.pdf', mime: 'application/pdf', data: Buffer.from('%PDF fixture').toString('base64') }],
+  };
+} });
 const tokenFile = path.join(directory, 'bridge-token'); await writeFile(tokenFile, bridge.token);
 const child = spawn(process.execPath, ['src/server.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: directory,
   APP_VERSION: 'plugin-preview', MODEL_GATEWAY_URL: bridge.origin + '/internal/model',
@@ -135,6 +153,7 @@ try {
   assert.equal(mcp.state.calls.length, beforeApproval + 1);
   assert.equal(mcp.state.calls.at(-1).name, 'create_issue');
   assert.equal(mcp.state.calls.at(-1).arguments.title, '协作任务');
+  await page.getByRole('group', { name: '已归档附件' }).getByRole('button', { name: '插件交付.txt', exact: true }).waitFor();
   await page.screenshot({ path: path.join(output, 'plugins-result-desktop.png'), fullPage: true });
   await page.goto(base + '/#plugins'); await page.getByText('已连接', { exact: true }).waitFor();
   await page.reload({ waitUntil: 'networkidle' }); await page.getByText('已连接', { exact: true }).waitFor();
@@ -155,6 +174,7 @@ try {
   await page.locator('[data-action="plugin-connect-github"]:enabled').waitFor();
   assert.equal(await page.locator('.plugin-connection').count(), 0);
   assert.equal((await (await context.request.get(base + '/api/plugins')).json()).connections.length, 0);
+  assert.deepEqual((await (await context.request.get(base + '/api/materials')).json()).items, []);
   assert.equal(await page.getByText('GitHub 协作联调', { exact: true }).count(), 0);
   assert.equal((await context.request.post(base + '/api/login', { data: { account: 'admin', password } })).status(), 200);
   await page.reload({ waitUntil: 'networkidle' }); await page.getByText('已连接', { exact: true }).waitFor();
@@ -307,7 +327,44 @@ try {
   } });
   assert.equal(rejected.status(), 400);
   assert.equal(bridge.state.calls.length, beforeUpload + 1);
+  await page.getByRole('group', { name: '已归档附件' }).getByRole('button', { name: '联调计划.md', exact: true }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(base + '/#chat');
+  await page.locator('#message-input').fill('生成 AI 对话资料空间报告');
+  await page.locator('#message-input').press('Enter');
+  await page.getByRole('group', { name: '已归档附件' }).getByRole('button', { name: '联调报告.pdf', exact: true }).waitFor();
+  await page.locator('#sidebar').getByRole('link', { name: '资料空间', exact: true }).click();
+  await page.getByRole('heading', { name: '资料空间', exact: true }).waitFor();
+  await page.getByRole('heading', { name: '联调报告.pdf', exact: true }).waitFor();
+  const materialResult = page.locator('#document-results');
+  await page.getByRole('button', { name: '图片', exact: true }).click();
+  assert.equal(await materialResult.locator('.document-card').count(), 2);
+  await page.getByRole('heading', { name: '封面.png', exact: true }).waitFor();
+  await page.getByRole('button', { name: '文档', exact: true }).click();
+  const generatedDoc = materialResult.locator('.document-card').filter({ has: page.getByRole('heading', { name: '联调计划.md', exact: true }) });
+  await generatedDoc.getByRole('button', { name: '查看', exact: true }).click();
+  await page.getByText('# 资料空间计划', { exact: true }).waitFor();
+  const archiveDownload = page.waitForEvent('download');
+  await page.locator('#dialog').getByRole('link', { name: '下载', exact: true }).click();
+  const downloaded = await archiveDownload;
+  assert.equal(downloaded.suggestedFilename(), '联调计划.md');
+  assert.equal(await readFile(await downloaded.path(), 'utf8'), '# 资料空间计划');
+  const source = page.locator('#dialog').getByRole('link', { name: '查看来源', exact: true });
+  assert.equal(await source.getAttribute('href'), '#new-chat/' + attachedId);
+  await page.getByRole('button', { name: '关闭弹窗', exact: true }).click();
+  await page.getByRole('button', { name: '全部', exact: true }).click();
+  await page.screenshot({ path: path.join(output, 'material-space-desktop.png') });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('heading', { name: '联调报告.pdf', exact: true }).waitFor();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(() => Math.abs(document.querySelector('.workspace').getBoundingClientRect().left) < 0.5);
+    assert.ok(await page.locator('#main').evaluate(element => element.scrollWidth <= element.clientWidth),
+      'Material space must fit the ' + width + 'px viewport');
+    await page.screenshot({ path: path.join(output, 'material-space-mobile-' + width + '.png') });
+  }
   assert.deepEqual(errors, []);
+  console.log('Material space passed: archived model files from both conversation modes, uploaded attachments, type filters, download, original conversation, reload, and responsive layout.');
   console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
   console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, isolation from AI chat, and mobile layout.');
   console.log('MCP browser flow passed: real HTTP discovery and execution, auth failure, secret isolation, native tool catalog, manual calls, consent/cancel, model continuation, account isolation, persistence, disconnect, and desktop/320/390px layouts.');

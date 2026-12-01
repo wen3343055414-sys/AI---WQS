@@ -129,7 +129,7 @@ const nav = [
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
   ["prompts", "提示词库", "layers"],
-  ["knowledge", "知识库", "book"],
+  ["knowledge", "资料空间", "book"],
   ["plugins", "插件", "puzzle"],
   ["tasks", "历史对话", "history"],
   ["settings", "设置", "settings"],
@@ -190,6 +190,9 @@ let toastTimer;
 let dialogOrigin;
 let searchScope = "all";
 let uploadQueue = Promise.resolve();
+let materialItems = [], materialRequest = null, materialChecked = 0, materialError = "";
+let materialType = "全部";
+const materialLabels = { image: "图片", video: "视频", document: "文档", file: "文件" };
 const dialog = document.querySelector("#dialog");
 const app = document.querySelector("#app");
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
@@ -477,7 +480,11 @@ async function performChatPlan(taskId) {
 window.addEventListener('beforeunload', event => {
   if (chatPending || chatDraftFiles.size || chatFileLoads.size) { event.preventDefault(); event.returnValue = ''; }
 });
-setInterval(() => { if (!document.hidden) refreshModelConfig(); }, 8000);
+setInterval(() => {
+  if (document.hidden) return;
+  refreshModelConfig();
+  if (route().page === "knowledge") refreshMaterials();
+}, 8000);
 function toast(message, error = false) {
   clearTimeout(toastTimer);
   const target = document.querySelector("#toast");
@@ -681,7 +688,7 @@ function chatComposer(session, simple = false) {
     <textarea id="message-input" name="message" ${single ? "" : 'aria-controls="chat-mention-menu"'} maxlength="20000" ${simple ? "" : "required"} placeholder="${placeholder}">${e(draft)}</textarea>
     <div class="composer-bottom"><div class="composer-controls">
       ${simple ? button("chat-upload", "", "plus", "icon-button new-chat-upload", `aria-label="上传图片或文件" title="上传图片或文件" ${loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS ? "disabled" : ""}`) :
-        iconButton("attach", "从知识库添加文本", "clip")}
+        iconButton("attach", "从资料空间添加文本", "clip")}
       ${single ? composerModelControls() :
       iconButton("chat-open-mention", "@ 指定成员", "at", `aria-expanded="false" aria-controls="chat-mention-menu" ${chatMembers(session, setup).some(item => item.ready) ? "" : "disabled"}`)}
     </div><div class="composer-submit">
@@ -826,39 +833,87 @@ function projectsPage() {
   return heading("项目", button("new-project", "新建项目", "plus", "btn btn-primary")) + search +
     `<div id="project-results" aria-live="polite">${projectResults()}</div>`;
 }
+function materialUrl(id) { return "/api/materials/" + encodeURIComponent(id); }
+function materialSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  return bytes < 1048576 ? (bytes / 1024).toFixed(1) + " KB" : (bytes / 1048576).toFixed(1) + " MB";
+}
+function storedDocuments() {
+  return [
+    ...state.documents.map(item => ({ ...item, materialType: item.kind === "text" || /\.(?:pdf|docx?|xlsx?|pptx?|od[ts])$/i.test(item.name) ? "文档" : "文件" })),
+    ...materialItems.map(item => ({ ...item, archived: true, materialType: materialLabels[item.kind] || "文件" })),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
 function documentResults() {
-  const filtered = documentFilter !== "全部" || Boolean(documentQuery.trim());
-  const list = state.documents.filter(
-    document => (documentFilter === "全部" || document.tag === documentFilter) &&
-      (document.name + " " + document.tag + " " + document.content).toLocaleLowerCase().includes(documentQuery.trim().toLocaleLowerCase()),
-  );
-  if (!list.length) return empty("folder", filtered ? "没有匹配的资料" : "暂无资料", "",
-    filtered ? button("document-clear", "清除筛选", "", "btn") : "");
-  return `<div class="document-grid">${list.map(document => {
-    const target = `data-id="${e(document.id)}"`;
-    const size = document.size < 1024 ? `${document.size} B` : `${(document.size / 1024).toFixed(1)} KB`;
+  const query = documentQuery.trim().toLocaleLowerCase();
+  const filtered = materialType !== "全部" || documentFilter !== "全部" || Boolean(query);
+  const list = storedDocuments().filter(item =>
+    (materialType === "全部" || item.materialType === materialType) &&
+    (documentFilter === "全部" || item.tag === documentFilter) &&
+    [item.name, item.tag, item.content, item.sessionTitle, item.materialType].join(" ").toLocaleLowerCase().includes(query));
+  const status = materialError ? `<p class="material-status" role="status">${e(materialError)} ${button("refresh-materials", "重试", "", "btn btn-quiet")}</p>` : "";
+  if (!list.length) {
+    if (!filtered && sync?.authenticated && !materialChecked && !materialError) return '<p class="material-status" role="status">正在加载资料…</p>';
+    return status + empty("folder", filtered ? "没有匹配的资料" : "暂无资料", "",
+      filtered ? button("document-clear", "清除筛选", "", "btn") : "");
+  }
+  return status + `<div class="document-grid">${list.map(item => {
+    const target = `data-id="${e(item.id)}"`;
+    const actions = item.archived ? rowActions("资料操作：" + item.name,
+      `<a class="btn btn-quiet" href="${materialUrl(item.id)}?download=1" download>${icon("download")}下载</a>`,
+      button("delete-material", "删除资料", "trash", "btn btn-quiet menu-danger", target)) :
+      rowActions("资料操作：" + item.name,
+        button("document-tag", "编辑资料", "pen", "btn btn-quiet", target),
+        button("delete-document", "删除资料", "trash", "btn btn-quiet menu-danger", target));
+    const caption = item.archived ? (item.simple ? "新对话" : "AI 对话") : item.tag;
+    const glyph = item.kind === "image" || item.kind === "video" ? "monitor" : "file";
     return `<article class="document-card">
-      <div class="document-top"><span class="tile-icon tone-blue">${icon("file")}</span>
-        ${rowActions("资料操作：" + document.name,
-          button("document-tag", "编辑资料", "pen", "btn btn-quiet", target),
-          button("delete-document", "删除资料", "trash", "btn btn-quiet menu-danger", target))}
-      </div>
-      <h3>${e(document.name)}</h3>
-      <p class="metadata">${size} · ${dateText(document.createdAt)}${document.kind === "text" ? "" : " · 仅文件信息"}</p>
-      <div class="document-bottom"><span class="category">${e(document.tag)}</span>${button("view-document", "查看", "arrow", "btn btn-quiet", target)}</div>
+      <div class="document-top"><span class="tile-icon tone-blue">${icon(glyph)}</span>${actions}</div>
+      ${item.archived && item.kind === "image" ? `<img class="material-thumb" src="${materialUrl(item.id)}" loading="lazy" alt="">` : ""}
+      <h3>${e(item.name)}</h3>
+      <p class="metadata">${materialSize(item.size)} · ${dateText(item.createdAt)}${item.kind === "metadata" ? " · 仅文件信息" : ""}</p>
+      <div class="document-bottom"><span class="category">${e(caption)}</span>${button(item.archived ? "view-material" : "view-document", "查看", "arrow", "btn btn-quiet", target)}</div>
     </article>`;
   }).join("")}</div>`;
 }
 function documentTabs() {
-  return tabs(
-    ["全部", ...new Set(state.documents.map((d) => d.tag))],
-    documentFilter,
-    "document-filter",
-  );
+  const tags = [...new Set(state.documents.map(item => item.tag))];
+  return tabs(["全部", ...Object.values(materialLabels)], materialType, "material-filter") +
+    (tags.length ? `<select id="document-tag-filter" class="input" aria-label="资料标签"><option value="全部">全部标签</option>${tags.filter(tag => tag !== "全部").map(tag => `<option value="${e(tag)}"${tag === documentFilter ? " selected" : ""}>${e(tag)}</option>`).join("")}</select>` : "");
+}
+async function refreshMaterials(force = false) {
+  if (!sync?.authenticated || sync.mode !== "server") return false;
+  if (materialRequest) return materialRequest;
+  if (!force && Date.now() - materialChecked < 7000) return !materialError;
+  const cycle = chatAccountCycle, userId = sync.user.id;
+  materialRequest = (async () => {
+    const previous = materialItems, previousError = materialError;
+    try {
+      const result = await sync.request("/api/materials");
+      if (cycle !== chatAccountCycle || !sync.authenticated || result.userId !== userId) return false;
+      if (!Array.isArray(result.items)) throw new Error("资料列表格式异常。");
+      if (JSON.stringify(previous) !== JSON.stringify(result.items)) materialItems = result.items;
+      materialError = "";
+      return true;
+    } catch {
+      if (cycle === chatAccountCycle) materialError = "资料加载失败。";
+      return false;
+    } finally {
+      if (cycle === chatAccountCycle) {
+        materialRequest = null;
+        const redraw = !materialChecked || previous !== materialItems || previousError !== materialError;
+        materialChecked = Date.now();
+        if (redraw) syncDocumentResults();
+        const count = document.querySelector("[data-material-count]");
+        if (count) count.textContent = state.documents.length + materialItems.length;
+      }
+    }
+  })();
+  return materialRequest;
 }
 function knowledgePage() {
   const source = sync?.mode === "server" ? "资料保存到工作空间。" : "资料保存在此浏览器。";
-  return heading("知识库", button("upload", "添加资料", "plus", "btn btn-primary")) +
+  return heading("资料空间", button("upload", "添加资料", "plus", "btn btn-primary")) +
     `<div class="knowledge-tools">
       <div class="upload-zone" id="upload-zone" aria-label="拖放文件">
         ${icon("upload")}<span>拖放文件 · 每份 1 MB 以内</span>
@@ -1437,6 +1492,8 @@ function chatTranscript(session) {
       ${user ? '<span class="chat-user-avatar" aria-hidden="true">我</span>' : chatModelAvatar(name, author?.provider)}
       <div class="message-body"><div class="message-label"><strong>${e(name)}</strong>${role ? `<span class="message-role">${e(role)}</span>` : ""}<time datetime="${e(message.createdAt)}">${chatClock.format(date)}</time></div>
       ${message.attachments?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="消息附件">${chatFilePills(message.attachments)}</div>` : ""}
+      ${message.artifacts?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="已归档附件">${message.artifacts.map(file => button("view-material", `<span title="${e(file.name)}">${e(file.name)}</span>`, "file", "chat-file btn", `data-id="${e(file.id)}"`)).join("")}</div>` : ""}
+      ${message.archiveWarning ? '<p class="metadata" role="status">部分文件未能保存到资料空间。</p>' : ""}
       <div class="message-content">${user ? `${message.mention ? `<strong class="message-mention">@${e(message.mention)}</strong> ` : ""}${e(message.content)}` : markdown(message.content)}</div>
       <div class="message-actions">${iconButton("copy-message", "复制消息", "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", "添加到任务", "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", "重新生成", "refresh", `data-id="${e(message.id)}"`) : ""}</div></div></article>`;
   }).join("");
@@ -1618,7 +1675,7 @@ function settingsPage() {
       <section class="settings-card data-settings">
         <h2>${icon("download")}数据与备份</h2>
         <div class="settings-actions">
-          ${button("export-all", "导出全部数据", "download", "btn btn-tinted")}
+          ${button("export-all", "导出工作空间", "download", "btn btn-tinted")}
           ${button("import-backup", "恢复备份", "upload", "btn")}
           ${rowActions("更多数据操作", button("reset", "重置工作台", "trash", "btn btn-quiet menu-danger"))}
         </div>
@@ -1654,7 +1711,7 @@ function workspaceSettings() {
     <h2 id="workspace-settings-title">${icon("layers")}我的工作空间</h2>
     <div class="settings-workspace-stats">
       <a href="#prompts"><strong>${state.prompts.filter(prompt => prompt.favorite).length}</strong><span>收藏提示词</span></a>
-      <a href="#knowledge"><strong>${state.documents.length}</strong><span>知识资料</span></a>
+      <a href="#knowledge"><strong data-material-count>${state.documents.length + materialItems.length}</strong><span>资料</span></a>
       <a href="#tasks"><strong>${state.sessions.length}</strong><span>累计对话</span></a>
     </div>
   </section>`;
@@ -1734,6 +1791,7 @@ function render() {
       </header>
       <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, prompts: promptsPage, knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
+  if (page === "knowledge" || page === "settings") refreshMaterials();
   syncSidebar();
   const messages = document.querySelector("#messages");
   if (messages) {
@@ -1834,6 +1892,32 @@ function projectPromptPicker(id) {
     <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存选择</button></div>
   </form>`);
   dialog.querySelector("#project-picker-search").focus();
+}
+async function showMaterial(id) {
+  const cycle = chatAccountCycle, path = location.hash;
+  const available = await refreshMaterials(true);
+  if (cycle !== chatAccountCycle || path !== location.hash || !sync.authenticated) return;
+  if (!available) throw new Error(materialError || "资料暂时无法打开。");
+  const item = materialItems.find(item => item.id === id);
+  if (!item) throw new Error("资料已删除或不存在。");
+  const fileUrl = materialUrl(id);
+  let preview = "";
+  if (item.kind === "image") preview = `<img class="material-preview" src="${fileUrl}" alt="${e(item.name)}">`;
+  else if (item.kind === "video") preview = `<video class="material-preview" src="${fileUrl}" controls playsinline preload="metadata" aria-label="${e(item.name)}"></video>`;
+  else if (item.size <= MAX_FILE_SIZE && ["text/plain", "text/markdown", "text/csv", "application/json"].includes(item.mime)) {
+    const response = await fetch(fileUrl, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error("资料无法打开。");
+    const content = await response.text();
+    preview = `<pre class="preview-text">${e(content)}</pre>`;
+  }
+  if (cycle !== chatAccountCycle || path !== location.hash || !sync.authenticated) return;
+  const session = state.sessions.find(session => session.id === item.sessionId);
+  const source = item.simple ? "新对话" : "AI 对话";
+  openDialog(item.name, `<div class="dialog-body">
+    <p class="metadata">${e(source)} · ${e(item.sessionTitle)} · ${materialSize(item.size)}</p>
+    ${preview}<div class="dialog-actions">
+    ${session ? `<a class="btn" href="${conversationHref(session)}">${icon("chat")}查看来源</a>` : ""}
+    <a class="btn btn-primary" href="${fileUrl}?download=1" download>${icon("download")}下载</a></div></div>`, "material-dialog");
 }
 function showDocument(id) {
   const d = state.documents.find((d) => d.id === id);
@@ -1978,7 +2062,9 @@ function syncDocumentResults() {
   const target = document.querySelector("#document-results");
   if (target) {
     target.innerHTML = documentResults();
-    document.querySelector("#document-tabs").innerHTML = documentTabs();
+    const tabs = document.querySelector("#document-tabs");
+    const markup = documentTabs();
+    if (tabs.innerHTML !== markup) tabs.innerHTML = markup;
   }
 }
 function queueFiles(files) {
@@ -2414,13 +2500,17 @@ async function handleAction(target) {
       });
       break;
     }
-    case "document-filter":
-      documentFilter = id;
+    case "refresh-materials":
+      await refreshMaterials(true);
+      break;
+    case "material-filter":
+      materialType = id;
+      documentFilter = "全部";
       syncDocumentResults();
-      app.querySelector(`[data-action="document-filter"][data-id="${CSS.escape(id)}"]`)?.focus();
+      app.querySelector('[data-action="material-filter"][aria-pressed="true"]')?.focus();
       break;
     case "document-clear":
-      documentFilter = "全部";
+      materialType = documentFilter = "全部";
       documentQuery = "";
       render();
       app.querySelector("#document-search")?.focus();
@@ -2560,6 +2650,25 @@ async function handleAction(target) {
     case "upload":
       document.querySelector("#file-input")?.click();
       break;
+    case "view-material":
+      await showMaterial(id);
+      break;
+    case "delete-material": {
+      const item = materialItems.find(item => item.id === id);
+      if (!item) break;
+      const cycle = chatAccountCycle, userId = sync.user.id;
+      confirmDialog("删除这份资料？", "“" + item.name + "”将从资料空间移除。", "删除资料", async () => {
+        if (cycle !== chatAccountCycle) return;
+        await sync.request(materialUrl(id), { method: "DELETE", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId }) });
+        if (cycle !== chatAccountCycle) return;
+        materialItems = materialItems.filter(item => item.id !== id);
+        await refreshMaterials(true);
+        syncDocumentResults();
+        toast("已删除资料");
+      });
+      break;
+    }
     case "view-document":
       showDocument(id);
       break;
@@ -2619,7 +2728,7 @@ async function handleAction(target) {
       const docs = state.documents.filter((d) => d.kind === "text");
       openDialog(
         "添加背景资料",
-        `<div class="dialog-body">${docs.length ? docs.map((d) => button("attach-document", e(d.name), "file", "search-result", `data-id="${e(d.id)}" data-current-chat`)).join("") : empty("folder", "还没有可用的文本资料", "先在知识库添加 TXT、Markdown、CSV 或 JSON。", button("new-document", "前往知识库", "arrow", "btn"))}</div>`,
+        `<div class="dialog-body">${docs.length ? docs.map((d) => button("attach-document", e(d.name), "file", "search-result", `data-id="${e(d.id)}" data-current-chat`)).join("") : empty("folder", "还没有可用的文本资料", "先在资料空间添加 TXT、Markdown、CSV 或 JSON。", button("new-document", "前往资料空间", "arrow", "btn"))}</div>`,
       );
       break;
     }
@@ -2685,7 +2794,7 @@ async function handleAction(target) {
     case "reset":
       confirmDialog(
         "重置整个工作台？",
-        "所有任务、对话、资料和提示词项目将被清除，提示词和设置恢复初始值。建议先导出备份。此操作无法撤销。",
+        "任务、对话、手动导入的资料和提示词项目将被清除，提示词和设置恢复初始值。此操作无法撤销。",
         "确认重置",
         () => {
           const next = createInitialState();
@@ -2995,6 +3104,11 @@ document.addEventListener("change", async (event) => {
       target.value = "";
       await addChatFiles(key, files);
     }
+    if (target.id === "document-tag-filter") {
+      documentFilter = target.value;
+      syncDocumentResults();
+      app.querySelector("#document-tag-filter")?.focus();
+    }
     if (target.id === "file-input" && target.files.length) {
       const files = [...target.files];
       await queueFiles(files);
@@ -3208,6 +3322,7 @@ function clearAccountView() {
   intel.clear();
   chatAccountCycle++;
   uploadQueue = Promise.resolve();
+  materialItems = []; materialRequest = null; materialChecked = 0; materialError = ""; materialType = "全部";
   chatPending = null;
   pluginConnections = []; pluginHistory = []; pluginError = ""; pluginsLoaded = false; pluginLoading = null; pluginChecked = 0; pluginViewDirty = false;
   selectedPluginIds.clear(); pluginDetailsCache.clear(); pluginApprovals.clear();

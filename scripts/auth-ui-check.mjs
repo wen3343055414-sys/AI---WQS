@@ -542,7 +542,7 @@ try {
   await page.screenshot({ path: path.join(output, "features-tasks-desktop.png") });
 
   await page.goto(base + "/#knowledge");
-  await page.getByRole("heading", { name: "知识库", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "资料空间", exact: true }).waitFor();
   await page.locator("#file-input").setInputFiles({ name: "协作资料.txt", mimeType: "text/plain", buffer: Buffer.from("可用于对话的资料正文") });
   const documentCard = page.locator(".document-card").filter({ hasText: "协作资料.txt" });
   await documentCard.getByRole("heading", { name: "协作资料.txt", exact: true }).waitFor();
@@ -896,7 +896,7 @@ try {
     assert.equal(await page.locator(".plugin-catalog-card").count(), 2);
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Plugins must fit mobile width");
     await page.screenshot({ path: path.join(output, "features-plugins-mobile-" + width + ".png") });
-    for (const [route, heading] of [["home", "信息收集与分析"], ["prompts", "提示词库"], ["knowledge", "知识库"]]) {
+    for (const [route, heading] of [["home", "信息收集与分析"], ["prompts", "提示词库"], ["knowledge", "资料空间"]]) {
       await page.goto(base + "/#" + route);
       await page.getByRole("heading", { name: heading, exact: true }).waitFor();
       assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), route + " must fit mobile width " + width);

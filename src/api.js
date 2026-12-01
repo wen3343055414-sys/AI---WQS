@@ -3,6 +3,8 @@ import { MAX_CHAT_REQUEST_BYTES, validateChatImages } from "../public/core.js";
 import { PluginService } from "./plugins.js";
 import { PluginAgent } from "./plugin-agent.js";
 import { Intelligence } from "./intelligence.js";
+import { MATERIAL_ID, previewMime } from "./materials.js";
+import { archiveChatReply } from "./material-assets.js";
 
 const cookieToken = (request) => request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1] || "";
 const limit = 16 * 1024 * 1024;
@@ -19,6 +21,36 @@ function readJson(request, maximum = limit) {
     request.on("end", () => { if (rejected) return; try { const body = JSON.parse(Buffer.concat(chunks).toString("utf8")); if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("object required"); resolve(body); } catch { reject(new HttpError(400, "invalid_json", "JSON 格式无效。")); } });
     request.on("error", reject);
   });
+}
+
+function serveMaterial(request, response, file) {
+  const url = new URL(request.url, "http://localhost");
+  const forceDownload = url.searchParams.get("download") === "1";
+  const mime = forceDownload ? "application/octet-stream" : previewMime(file.mime);
+  const filename = encodeURIComponent(file.name).replace(/[!'()*]/g, char => "%" + char.charCodeAt(0).toString(16));
+  response.setHeader("Content-Type", mime);
+  response.setHeader("Content-Disposition", (mime === "application/octet-stream" ? "attachment" : "inline") +
+    "; filename*=UTF-8''" + filename);
+  response.setHeader("Accept-Ranges", "bytes");
+  const length = file.data.length;
+  let start = 0, end = length - 1, status = 200;
+  const range = request.headers.range;
+  if (range) {
+    const bounds = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (bounds && (bounds[1] || bounds[2])) {
+      start = bounds[1] ? Number(bounds[1]) : Math.max(0, length - Number(bounds[2]));
+      if (bounds[1] && bounds[2]) end = Math.min(end, Number(bounds[2]));
+    } else start = length;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= length) {
+      response.writeHead(416, { "Content-Range": "bytes */" + length });
+      response.end();
+      return;
+    }
+    status = 206;
+    response.setHeader("Content-Range", "bytes " + start + "-" + end + "/" + length);
+  }
+  response.writeHead(status, { "Content-Length": end - start + 1 });
+  response.end(request.method === "HEAD" ? undefined : file.data.subarray(start, end + 1));
 }
 
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
@@ -88,6 +120,26 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       }
       if (pathname === "/api/logout" && method === "POST") { store.logout(token); setSession(""); json(200, { authenticated: false }); return true; }
       if (!authenticated) throw new HttpError(401, "authentication_required", "请先登录账号。");
+      if (pathname === "/api/materials" && readOnly) {
+        json(200, { items: store.listMaterials(user.id), userId: user.id });
+        return true;
+      }
+      const materialId = pathname.match(/^\/api\/materials\/([^/]+)$/)?.[1];
+      if (MATERIAL_ID.test(materialId || "")) {
+        if (readOnly) {
+          const file = store.materials.get(user.id, materialId);
+          if (!file) throw new HttpError(404, "material_missing", "资料已删除或不存在。");
+          serveMaterial(request, response, file);
+          return true;
+        }
+        if (method === "DELETE") {
+          const input = await readJson(request, 512);
+          if (input.userId !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+          if (!store.materials.delete(user.id, materialId)) throw new HttpError(404, "material_missing", "资料已删除或不存在。");
+          json(200, { deleted: true });
+          return true;
+        }
+      }
       if (pathname === '/api/intelligence' && method === 'GET') {
         intelligence.enroll(user.id);
         intelligence.enqueue(user.id);
@@ -159,7 +211,11 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
         const chat = { requestId: input.requestId, assistant: input.assistant, messages: input.messages,
           ...(input.modelKey !== undefined ? { modelKey: input.modelKey } : {}),
           ...(input.pluginIds?.length ? { pluginIds: input.pluginIds } : {}) };
-        json(200, input.pluginIds?.length ? await agent.start(user.id, chat) : await modelClient.chat(chat, user.legacy ? undefined : user.id)); return true;
+        const source = store.chatMaterialSource(user.id, chat.requestId);
+        const result = chat.pluginIds?.length ? await agent.start(user.id, chat, source) :
+          await archiveChatReply(store, user.id, source, await modelClient.chat(chat, user.legacy ? undefined : user.id));
+        json(200, result);
+        return true;
       }
       if (pathname === "/api/workspace" && readOnly) { json(200, { ...store.read(user.id), userId: user.id }); return true; }
       if (pathname === "/api/workspace" && method === "PUT") {

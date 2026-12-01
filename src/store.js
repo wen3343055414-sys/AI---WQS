@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { createInitialState, validateState } from "../public/core.js";
+import { MaterialStore, materialSource } from "./materials.js";
 
 export class HttpError extends Error {
   constructor(status, code, message, extra = {}) {
@@ -36,6 +37,8 @@ export class WorkspaceStore {
     this.db.prepare("INSERT OR IGNORE INTO workspace VALUES (1, ?, 0, ?)").run(JSON.stringify(createInitialState()), new Date().toISOString());
     this.db.prepare("INSERT OR IGNORE INTO instance VALUES (1, ?)").run(randomBytes(16).toString("hex"));
     this.migrateAccounts();
+    this.materials = new MaterialStore(this.db);
+    this.materialBackfilled = new Set();
   }
   transaction(action) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -150,6 +153,22 @@ export class WorkspaceStore {
     if (!row) throw new HttpError(404, "workspace_not_found", "工作空间不存在。");
     return { state: JSON.parse(row.body), revision: row.revision, updatedAt: row.updated_at };
   }
+  chatMaterialSource(userId, requestId) {
+    if (typeof requestId !== "string" || !/^[\w-]{12,100}$/.test(requestId)) return null;
+    const { state } = this.read(userId);
+    const task = state.tasks.find(item => item.requestId === requestId ||
+      item.chatPlan?.steps.some(step => step.requestId === requestId));
+    const session = task && state.sessions.find(item => item.id === task.sessionId);
+    return session ? materialSource(session) : null;
+  }
+  listMaterials(userId) {
+    if (!this.materialBackfilled.has(userId)) {
+      const { state } = this.read(userId);
+      if (validateState(state)) this.transaction(() => this.materials.archiveUploads(userId, state.sessions));
+      this.materialBackfilled.add(userId);
+    }
+    return this.materials.list(userId);
+  }
   save(state, baseRevision, userId = this.legacyId()) {
     if (userId === null) throw new HttpError(401, "authentication_required", "请先登录账号。");
     if (!validateState(state) || !Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new HttpError(400, "invalid_state", "工作空间格式或版本无效，已有数据未修改。");
@@ -159,6 +178,7 @@ export class WorkspaceStore {
       const result = this.db.prepare("UPDATE user_workspaces SET body=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=?").run(body, updatedAt, userId, baseRevision);
       if (!result.changes) throw new HttpError(409, "revision_conflict", "其他页面有更新，当前修改已保留，请选择如何同步。", this.read(userId));
       if (userId === this.legacyId()) this.db.prepare("UPDATE workspace SET body=?,revision=?,updated_at=? WHERE id=1").run(body, baseRevision + 1, updatedAt);
+      this.materials.archiveUploads(userId, state.sessions);
       return { revision: baseRevision + 1, updatedAt };
     });
   }

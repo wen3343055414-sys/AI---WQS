@@ -213,6 +213,10 @@ export function validateChatAttachments(files) {
   return fileText <= maxChatFileTextPerMessage;
 }
 export const chatFileSize = files => files?.reduce((size, file) => size + file.data.length, 0) || 0;
+export function validArtifacts(files) {
+  return Array.isArray(files) && files.length <= 104 && files.every(file =>
+    file && /^material_[a-f0-9]{32}$/.test(file.id) && isText(file.name, 240) && file.name.trim());
+}
 export function validateState(value) {
   if (!value || value.version !== 1 || !value.settings) return false;
   if (
@@ -285,6 +289,8 @@ export function validateState(value) {
             isId(m.id) &&
             ["user", "assistant"].includes(m.role) &&
             isText(m.content) &&
+            (m.artifacts === undefined || (m.role === "assistant" && validArtifacts(m.artifacts))) &&
+            (m.archiveWarning === undefined || (m.role === "assistant" && typeof m.archiveWarning === "boolean")) &&
             (m.attachments === undefined || (m.role === "user" && validateChatAttachments(m.attachments) &&
               (attachmentSize += chatFileSize(m.attachments)) <= MAX_CHAT_ATTACHMENT_DATA)) &&
             isTime(m.createdAt) &&
@@ -618,7 +624,11 @@ export function chatPlanMessages(session, task, index) {
 }
 function modelReply(result, requestId) {
   if (!result || typeof result.content !== 'string' || !result.content.trim() || result.content.length > 50_000 || typeof result.model !== 'string' || !result.model || result.model.length > 200 || result.requestId !== requestId) throw new Error('模型回复格式无效，未覆盖原有内容。');
-  return { id: uid('message'), role: 'assistant', demo: false, content: result.content, model: result.model, requestId, usage: result.usage, finishReason: result.finishReason, createdAt: new Date().toISOString() };
+  return { id: uid('message'), role: 'assistant', demo: false, content: result.content, model: result.model,
+    requestId, usage: result.usage, finishReason: result.finishReason, createdAt: new Date().toISOString(),
+    ...(validArtifacts(result.artifacts) && result.artifacts.length ? { artifacts: result.artifacts.map(({ id, name }) => ({ id, name })) } : {}),
+    ...(result.archiveWarning === true ? { archiveWarning: true } : {}),
+  };
 }
 export function finishChat(state, taskId, result) {
   const task = state.tasks.find(item => item.id === taskId), session = state.sessions.find(item => item.id === task?.sessionId);
@@ -692,7 +702,7 @@ export function searchWorkspace(state, query, { kinds, recent = false, limit = 3
   const groups = [
     ["prompt", state.prompts, null, p => [p.title, `提示词 · ${p.category}`, [p.description, p.content, p.category]]],
     ["session", state.sessions, "updatedAt", s => [s.title, "历史对话", s.messages.map(m => m.content)]],
-    ["document", state.documents, "createdAt", d => [d.name, `知识资料 · ${d.tag}`, [d.content, d.tag]]],
+    ["document", state.documents, "createdAt", d => [d.name, `资料 · ${d.tag}`, [d.content, d.tag]]],
     ["todo", state.todos || [], "updatedAt", t => [t.title, t.done ? "任务 · 已完成" : "任务 · 待完成", [t.notes]]],
     ["task", state.tasks, "createdAt", t => [t.title, t.status === "demo" ? "对话请求 · 历史演示" : "对话请求 · 模型对话", [t.type]]],
   ];

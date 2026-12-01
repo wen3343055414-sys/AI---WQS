@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { HttpError } from './store.js';
 import { checkedArguments } from './plugins.js';
+import { archiveChatReply, pluginFiles, saveConversationFiles } from './material-assets.js';
 import { MAX_CHAT_REQUEST_BYTES, validateChatImages } from '../public/core.js';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -9,7 +10,7 @@ const fault = (code, message, status = 400) => new HttpError(status, code, messa
 const validRequest = value => typeof value === 'string' && /^[A-Za-z0-9_-]{12,100}$/.test(value);
 export class PluginAgent {
   constructor(store, plugins, modelClient) {
-    this.db = store.db; this.plugins = plugins; this.model = modelClient; this.active = new Map();
+    this.store = store; this.db = store.db; this.plugins = plugins; this.model = modelClient; this.active = new Map();
     this.db.exec(`CREATE TABLE IF NOT EXISTS plugin_runs (
       id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), request_id TEXT NOT NULL,
       fingerprint TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, updated_at TEXT NOT NULL,
@@ -44,7 +45,7 @@ export class PluginAgent {
     } };
     return { requestId: row.request_id, processing: true, runId: row.id };
   }
-  async start(userId, input) {
+  async start(userId, input, source = null) {
     if (!input || !validRequest(input.requestId) || !['general', 'writing', 'coding'].includes(input.assistant) ||
       !Array.isArray(input.messages) || !input.messages.length || input.messages.length > 80 ||
       !input.messages.every(message => message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' && message.content.trim() && message.content.length <= 50_000) ||
@@ -68,7 +69,7 @@ export class PluginAgent {
       messages: input.messages.map(({ role, content, images }) => ({
         role, content, ...(images ? { images: images.map(({ mime, data }) => ({ mime, data })) } : {}),
       })),
-      bindings, step: 0, toolCount: 0, pending: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, usageKnown: true };
+      ...(source ? { source } : {}), bindings, step: 0, toolCount: 0, pending: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, usageKnown: true };
     const id = 'agent_' + randomBytes(16).toString('hex');
     try { this.db.prepare('INSERT INTO plugin_runs VALUES (?,?,?,?,?,?,?,?)').run(id, userId, input.requestId, fingerprint, 'model', JSON.stringify(body), stamp(), null); }
     catch (error) {
@@ -117,9 +118,14 @@ export class PluginAgent {
     }
     if (typeof result.content !== 'string' || !result.content.trim() || result.content.length > 50_000 ||
       !['stop', 'length'].includes(result.finishReason)) throw fault('plugin_model_result', '模型未返回可显示的最终回复。', 502);
-    body.reply = { requestId: row.request_id, content: result.content, model: result.model,
+    const reply = await archiveChatReply(this.store, row.user_id, body.source, {
+      requestId: row.request_id, content: result.content, model: result.model, files: result.files,
       provider: result.provider, modelKey: result.modelKey, finishReason: result.finishReason,
-      usage: body.usageKnown ? body.usage : null };
+      usage: body.usageKnown ? body.usage : null,
+    });
+    const artifacts = [...(body.artifacts || []), ...(reply.artifacts || [])];
+    body.reply = { ...reply, ...(artifacts.length ? { artifacts } : {}),
+      ...(body.archiveWarning ? { archiveWarning: true } : {}) };
     return this.state(this.save(row, body, 'complete'));
   }
   advance(row) {
@@ -162,6 +168,11 @@ export class PluginAgent {
         body.toolCount++;
         if (result.status === 'unknown' || result.status === 'running')
           return this.state(this.save(row, body, 'interrupted', '插件操作结果未确认，请先在远端核对，系统不会自动重复执行。'));
+        if (body.source && result.status === 'success') {
+          const archived = await saveConversationFiles(this.store, userId, body.source, requestId, 'plugin', pluginFiles(result.result));
+          if (archived.files.length) body.artifacts = [...(body.artifacts || []), ...archived.files];
+          if (archived.incomplete) body.archiveWarning = true;
+        }
         const report = JSON.stringify({ status: result.status, result: result.result, error: result.error });
         body.messages.push({ role: 'tool', tool_call_id: call.id, name: call.alias,
           content: report.length > 30_000 ? report.slice(0, 30_000) + '\n[工具结果过长，已截取；请缩小查询范围核对完整信息。]' : report });

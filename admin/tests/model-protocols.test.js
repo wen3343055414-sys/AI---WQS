@@ -154,3 +154,25 @@ test('image attachments are sent as native OpenAI, Anthropic and Gemini content'
   }
   assert.equal(acceptsImageInput({ protocol: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-flash' }), false);
 });
+
+test("chat formats preserve file output alongside model text", () => {
+  const picture = { mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHQsAAAAASUVORK5CYII=" };
+  const url = "https://example.com/output.mp4";
+  const openai = parseReply({ protocol: "openai" }, { choices: [{ finish_reason: "stop",
+    message: { content: [{ type: "text", text: "两份资料" }, { type: "image_url", image_url: { url: "data:image/png;base64," + picture.data } },
+      { type: "video_url", video_url: { url } }] },
+  }] });
+  assert.equal(openai.content, "两份资料");
+  assert.deepEqual(openai.files.map(({ mime }) => mime), ["image/png", "video/mp4"]);
+  assert.equal(openai.files[1].url, url);
+
+  const gemini = parseReply({ protocol: "gemini" }, { candidates: [{ finishReason: "STOP",
+    content: { parts: [{ inlineData: picture }, { thought: true, inlineData: picture }] },
+  }] });
+  assert.equal(gemini.files.length, 1);
+  assert.equal(gemini.files[0].data, picture.data);
+  const anthropic = parseReply({ protocol: "anthropic" }, { stop_reason: "end_turn", content: [
+    { type: "document", title: "结果.pdf", source: { type: "base64", media_type: "application/pdf", data: "JVBERi0xLjc=" } },
+  ] });
+  assert.equal(anthropic.files[0].name, "结果.pdf");
+});

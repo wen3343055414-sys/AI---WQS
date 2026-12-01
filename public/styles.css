@@ -3316,3 +3316,23 @@ button.chat-member-row:hover { background: var(--surface); }
 .chat-files-sent { justify-content: flex-end; margin: 0 0 6px; }
 .chat-files-sent .chat-file { max-width: 100%; }
 .chat-files-sent .chat-file img { width: 76px; height: 60px; object-fit: contain; }
+
+.material-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-top: 14px;
+}
+.document-card h3 { overflow-wrap: anywhere; }
+#document-tabs { display: grid; gap: 8px; }
+.material-status { margin: 14px 0; }
+.material-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0 auto 16px;
+  border-radius: 8px;
+}
+
+#document-tag-filter { width: fit-content; max-width: 100%; }
