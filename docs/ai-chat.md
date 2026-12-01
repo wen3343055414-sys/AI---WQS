@@ -10,6 +10,10 @@
 
 先在独立服务端的「接入设置」配置模型。工作台显示服务端目录中的实际连接状态，接口密钥由独立服务端保存。浏览器本地模式可管理会话和成员草稿，实际模型执行需要账号登录和可用模型桥接。
 
-## 开发验收
+## 本地运行与验收
+
+按仓库首页部署后，通过 `http://127.0.0.1:3000/#chat` 进入页面。源码开发可运行 `npm ci` 和 `npm run dev`，以终端输出的端口为准。真实模型桥接沿用独立服务端的接入方式。[模型连接指南](../admin/docs/model-integration.md)
+
+服务端从已保存的账号会话任务启动 `POST /api/chat-runs/:taskId`。客户端用 `GET /api/chat-runs/:taskId/events` 读取运行快照和增量文本，用 `POST /api/chat-runs/:taskId/stop` 停止生成。模型调用和工具确认继续由服务端验证。
 
 运行 `npm test`、`node scripts/check-source.mjs` 和 `npm run build`。浏览器验收使用 CI 中的 `scripts/chat-center-ui-check.mjs`，通过受控模型桥接测试单聊、群聊、多成员权限、编排、停止及响应式布局。Windows 管理端若需单独检查流协议，执行 `node --test admin/tests/provider-stream.test.js`。
