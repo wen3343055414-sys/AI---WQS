@@ -73,11 +73,11 @@ try {
   const picture = name => page.screenshot({ path: join(output, `intel-${name}.png`), animations: 'disabled' });
   const view = name => page.getByRole('navigation', { name: '信息视图' }).getByRole('button', { name, exact: true });
   const list = page.locator('[data-intel-list]');
-  await page.goto(base + '/#home');
+  await page.goto(base + '/#intelligence');
   await page.getByRole('heading', { name: '信息收集与分析', exact: true }).waitFor();
   await list.getByRole('link', { name: '开放模型发布新的本地推理工具' }).waitFor();
   assert.equal(await list.locator('.intel-story').count(), 6);
-  assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), '信息收集与分析');
+  assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), '模型用量');
   await picture('overview-desktop');
 
   await page.getByRole('button', { name: '政策与采购', exact: true }).click();
@@ -94,7 +94,7 @@ try {
   await page.locator('[data-menu-button]').press('Control+k');
   await page.locator('#global-search').fill('本地推理');
   await page.getByRole('option', { name: /在信息流中搜索/ }).click();
-  await page.waitForURL('**/#home');
+  await page.waitForURL('**/#intelligence');
   await list.getByRole('link', { name: '开放模型发布新的本地推理工具' }).waitFor();
   assert.equal(await page.getByRole('searchbox', { name: '搜索信息' }).inputValue(), '本地推理');
   assert.equal(await list.locator('.intel-story').count(), 1);

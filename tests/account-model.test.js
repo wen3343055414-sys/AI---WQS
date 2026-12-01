@@ -56,4 +56,11 @@ test('authenticated model calls bind accounts, isolate reply caches and preserve
   assert.equal(old.status, 200); assert.equal((await old.json()).requestId, input.requestId);
   assert.equal(calls[2].requestId, input.requestId);
   assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM model_replies').get().n, 3);
+  assert.equal((await fetch(base + '/api/model-usage')).status, 401);
+  const getUsage = query => fetch(base + '/api/model-usage?' + query, { headers: { Cookie: cookies.get(bob.id) } });
+  assert.equal((await getUsage('period=year')).status, 400);
+  const report = await (await getUsage('userId=' + legacy.id)).json();
+  assert.equal(report.userId, bob.id);
+  assert.equal(report.total.requests, 1);
+  assert.equal(report.recent[0].totalTokens, null);
 });

@@ -7,6 +7,7 @@ import { MATERIAL_ID, previewMime } from "./materials.js";
 import { archiveChatReply } from "./material-assets.js";
 import { isWorkflowId } from "../public/workflow-core.js";
 import { WorkflowRunner } from "./workflows.js";
+import { usageQuery } from "../public/usage-core.js";
 
 const cookieToken = (request) => request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1] || "";
 const limit = 16 * 1024 * 1024;
@@ -212,6 +213,13 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           json(200, completed || agent.state(agent.owned(user.id, id))); return true;
         }
       }
+      if (pathname === "/api/model-usage" && readOnly) {
+        const now = Date.now();
+        const filters = usageQuery(new URL(request.url, "http://localhost").searchParams, now);
+        if (!filters) throw new HttpError(400, "invalid_model_usage", "请选择有效的周期、日期或筛选条件。");
+        json(200, store.modelUsage.report(user.id, filters, now));
+        return true;
+      }
       if (pathname === "/api/model-config" && method === "GET") { json(200, await modelClient.config()); return true; }
       if (pathname === "/api/chat" && method === "POST") {
         const input = await readJson(request, MAX_CHAT_REQUEST_BYTES);
@@ -231,7 +239,7 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           ...(input.pluginIds?.length ? { pluginIds: input.pluginIds } : {}) };
         const source = store.chatMaterialSource(user.id, chat.requestId);
         const result = chat.pluginIds?.length ? await agent.start(user.id, chat, source) :
-          await archiveChatReply(store, user.id, source, await modelClient.chat(chat, user.legacy ? undefined : user.id));
+          await archiveChatReply(store, user.id, source, await modelClient.chat(chat, user.legacy ? undefined : user.id, source?.simple ? "new-chat" : "chat"));
         json(200, result);
         return true;
       }

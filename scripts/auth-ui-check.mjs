@@ -149,7 +149,7 @@ try {
       ["#todo", "#home", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
-    assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "信息收集与分析");
+    assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "模型用量");
     assert.ok(await page.locator("#sidebar").evaluate(element => {
       const start = element.querySelector(".sidebar-new-chat").getBoundingClientRect();
       const home = element.querySelector('a.nav-link[href="#home"]').getBoundingClientRect();
@@ -334,7 +334,7 @@ try {
   assert.equal(await page.locator("#chat-session-list, #sidebar-search").count(), 0);
   const syncedPin = (await (await context.request.get(base + "/api/workspace")).json()).state.sessions.find(session => session.id === olderSessionId);
   assert.equal(syncedPin.pinned, true);
-  await page.getByRole("heading", { name: "信息收集与分析", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "模型用量", exact: true }).waitFor();
   await page.screenshot({ path: path.join(output, "navigation-home-desktop.png") });
   await page.locator('#sidebar a[href="#todo"]').click();
   await page.getByRole("heading", { name: "任务", exact: true }).waitFor();
@@ -794,7 +794,7 @@ try {
   assert.equal(returnedFeatures.state.todos.length, 2);
   assert.equal((await (await context.request.get(base + "/api/plugins")).json()).connections.length, 0);
   await page.setViewportSize({ width: 1024, height: 900 });
-  await page.goto(base + "/#home");
+  await page.goto(base + "/#intelligence");
   assert.equal(await page.getByText("我的工作空间", { exact: true }).count(), 0);
   assert.ok(await page.locator(".intel-grid").evaluate(element => {
     const sections = Array.from(element.children, section => section.getBoundingClientRect());
@@ -922,7 +922,7 @@ try {
     assert.equal(await page.locator(".plugin-catalog-card").count(), 2);
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Plugins must fit mobile width");
     await page.screenshot({ path: path.join(output, "features-plugins-mobile-" + width + ".png") });
-    for (const [route, heading] of [["home", "信息收集与分析"], ["models", "模型广场"], ["prompts", "提示词库"], ["knowledge", "资料空间"]]) {
+    for (const [route, heading] of [["home", "模型用量"], ["models", "模型广场"], ["prompts", "提示词库"], ["knowledge", "资料空间"]]) {
       await page.goto(base + "/#" + route);
       await page.getByRole("heading", { name: heading, exact: true }).waitFor();
       assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), route + " must fit mobile width " + width);

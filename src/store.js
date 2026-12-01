@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypto";
 import { createInitialState, validateState } from "../public/core.js";
 import { MaterialStore, materialSource } from "./materials.js";
+import { ModelUsage } from "./model-usage.js";
 
 export class HttpError extends Error {
   constructor(status, code, message, extra = {}) {
@@ -39,6 +40,7 @@ export class WorkspaceStore {
     this.migrateAccounts();
     this.materials = new MaterialStore(this.db);
     this.materialBackfilled = new Set();
+    this.modelUsage = new ModelUsage(this);
   }
   transaction(action) {
     this.db.exec("BEGIN IMMEDIATE");

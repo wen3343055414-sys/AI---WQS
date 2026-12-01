@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { HttpError } from './store.js';
+import { modelRequestKey } from './model-usage.js';
 
 export class ModelClient {
   constructor(store, { baseUrl = process.env.MODEL_GATEWAY_URL, tokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE } = {}) {
@@ -39,18 +40,27 @@ export class ModelClient {
     });
   }
   async config() {
-    try { return await this.request('/config'); }
+    try {
+      this.catalog = await this.request('/config');
+      return this.catalog;
+    }
     catch (error) {
       const catalogStatus = error.code === 'model_unconfigured' ? 'unconfigured' : 'unavailable';
       return { ready: false, model: '', provider: '', revision: 0, timeoutSeconds: 30, message: error.message, catalogStatus };
     }
   }
-  async chat(input, userId) {
+  requestedModel(key) {
+    const config = this.catalog;
+    const modelKey = key || config?.defaultModelKey || '';
+    const model = config?.models?.find(item => item.key === modelKey);
+    return { modelKey, model: model?.id || model?.name || (key ? key : config?.model), provider: model?.provider || (key ? '' : config?.provider) };
+  }
+  async chat(input, userId, source = 'chat') {
     if (!input || typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{12,100}$/.test(input.requestId)) throw new HttpError(400, 'invalid_chat', '对话请求编号无效。');
     if (userId !== undefined && (!Number.isSafeInteger(userId) || userId < 1)) throw new HttpError(400, 'invalid_chat', '对话账号无效。');
     // Keep the original owner's persisted request IDs compatible. New accounts
     // use independent cache and gateway IDs even when a caller reuses an ID.
-    const requestId = userId === undefined ? input.requestId : 'request_user_' + createHash('sha256').update(JSON.stringify([userId, input.requestId])).digest('hex');
+    const requestId = userId === undefined ? input.requestId : modelRequestKey(userId, input.requestId);
     const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const saved = this.store.db.prepare('SELECT fingerprint,response FROM model_replies WHERE request_id=?').get(requestId);
     if (saved) {
@@ -63,11 +73,19 @@ export class ModelClient {
       return active.promise;
     }
     if (this.active.size >= 2) throw new HttpError(429, 'chat_busy', '模型正在回复，请等待完成。');
-    const promise = this.request('/chat', { ...input, requestId }).then(result => {
+    const account = userId ?? this.store.legacyId();
+    const started = Date.now();
+    const requested = this.requestedModel(input.modelKey);
+    if (account !== null) this.store.modelUsage.start(account, requestId, source, requested, started);
+    const promise = this.request('/chat', { ...input, requestId }).then(result => this.store.transaction(() => {
       const reply = { ...result, requestId: input.requestId };
       this.store.db.prepare('INSERT OR IGNORE INTO model_replies VALUES (?,?,?,?)').run(requestId, fingerprint, Date.now(), JSON.stringify(reply));
       this.store.db.prepare('DELETE FROM model_replies WHERE created_at<?').run(Date.now() - 7 * 86400_000);
+      if (account !== null) this.store.modelUsage.finish(account, requestId, requested, started, reply);
       return reply;
+    }), error => {
+      if (account !== null) this.store.modelUsage.finish(account, requestId, requested, started, null, error);
+      throw error;
     }).finally(() => this.active.delete(requestId));
     this.active.set(requestId, { fingerprint, promise });
     return promise;
