@@ -55,7 +55,7 @@ export async function mcpFixture(options = {}) {
           ...(call.name === 'create_issue' ? { number: 42, title: call.arguments.title } : {}), source: 'MCP 工具返回的实际联调结果' }) }],
         structuredContent: { full_name: call.arguments.owner + '/' + call.arguments.repo, number: call.name === 'create_issue' ? 42 : undefined },
       };
-      reply(result); return;
+      reply(options.decorateResult?.(call, result) || result); return;
     }
     response.writeHead(400, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ jsonrpc: '2.0', id: input.id, error: { code: -32601, message: 'Unknown method' } }));
@@ -93,7 +93,7 @@ export async function bridgeFixture(options = {}) {
         arguments: JSON.stringify({ owner: 'fixture-owner', repo: 'fixture-repo', ...(write ? { title: '协作任务' } : {}) }) }] };
     } else result = { content: input.tools?.length ? '已读取插件返回结果：' + input.messages.at(-1).content : '普通对话联调回复', finishReason: 'stop' };
     response.setHeader('Content-Type', 'application/json');
-    response.end(JSON.stringify({ ...result, requestId: input.requestId, model: 'fixture-model', usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 } }));
+    response.end(JSON.stringify({ ...result, ...(options.decorateReply?.(input, result) || {}), requestId: input.requestId, model: 'fixture-model', usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 } }));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return { token, state, origin: 'http://127.0.0.1:' + server.address().port,

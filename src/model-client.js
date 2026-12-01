@@ -23,7 +23,7 @@ export class ModelClient {
         ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
       } }, response => {
         const chunks = []; let size = 0;
-        response.on('data', chunk => { size += chunk.length; if (size > 600_000) { response.destroy(); reject(new HttpError(502, 'bridge_response', '模型回复过大。')); } else chunks.push(chunk); });
+        response.on('data', chunk => { size += chunk.length; if (size > 2_000_000) { response.destroy(); reject(new HttpError(502, 'bridge_response', '模型回复过大。')); } else chunks.push(chunk); });
         response.on('error', () => { clearTimeout(timer); reject(new HttpError(503, 'bridge_unavailable', '模型服务连接中断，请稍后重试。')); });
         response.on('end', () => {
           clearTimeout(timer);

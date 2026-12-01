@@ -62,7 +62,7 @@ export async function completeChat(config, apiKey, messages, { resolver = lookup
           let data;
           try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
           catch { reject(new ProviderError('模型接口返回了无效的 JSON。', 'invalid_response')); return; }
-          const { usage, content, finishReason, toolCalls } = parseReply(config, data);
+          const { usage, content, finishReason, toolCalls, files } = parseReply(config, data);
           const hasCalls = Array.isArray(toolCalls) && toolCalls.length > 0;
           const validCalls = !hasCalls || tools.length && toolCalls.length <= 4 && new Set(toolCalls.map(call => call.id)).size === toolCalls.length && toolCalls.every(call => {
             if (typeof call.id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(call.id) ||
@@ -70,12 +70,13 @@ export async function completeChat(config, apiKey, messages, { resolver = lookup
               call.thoughtSignature !== undefined && (typeof call.thoughtSignature !== 'string' || call.thoughtSignature.length > 16384)) return false;
             try { const args = JSON.parse(call.arguments); return args && typeof args === 'object' && !Array.isArray(args); } catch { return false; }
           });
-          if (!validCalls || typeof content !== 'string' || (!content.trim() && !hasCalls) || content.length > 50_000 ||
-            apiKey && JSON.stringify({ content, toolCalls }).includes(apiKey)) {
+          const text = typeof content === 'string' && content.trim() ? content : files?.length && !hasCalls ? '已生成附件。' : content;
+          if (!validCalls || typeof text !== 'string' || (!text.trim() && !hasCalls) || text.length > 50_000 ||
+            apiKey && JSON.stringify({ text, toolCalls, files }).includes(apiKey)) {
             reject(new ProviderError('模型接口未返回可显示的回复或有效工具请求，请检查模型配置后重试。', 'invalid_response', usage)); return;
           }
           if (!['stop', 'length', ...(hasCalls ? ['tool_calls'] : [])].includes(finishReason)) { reject(new ProviderError('模型未正常完成回复，请稍后重试。', 'incomplete_response', usage)); return; }
-          resolve({ content, model: config.model, finishReason, usage, ...(hasCalls ? { toolCalls } : {}) });
+          resolve({ content: text, model: config.model, finishReason, usage, ...(hasCalls ? { toolCalls } : {}), ...(files?.length ? { files } : {}) });
         });
       });
       request.on('error', reject);

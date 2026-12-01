@@ -137,12 +137,56 @@ function parseTextReply(config, data) {
     return { content: Array.isArray(c?.content?.parts) ? c.content.parts.filter(b => b && !b.thought && typeof b.text === 'string').map(b => b.text).join('') : null,
       finishReason: ({ STOP: 'stop', MAX_TOKENS: 'length' })[c?.finishReason], usage };
   }
-  return { content: data.choices?.[0]?.message?.content, finishReason: data.choices?.[0]?.finish_reason, usage: parseUsage(data.usage) };
+  const content = data.choices?.[0]?.message?.content;
+  return { content: Array.isArray(content) ? content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('') : content,
+    finishReason: data.choices?.[0]?.finish_reason, usage: parseUsage(data.usage) };
 }
 
 
+function replyFiles(config, data) {
+  if (config.protocol === 'gemini') {
+    const parts = data?.candidates?.[0]?.content?.parts;
+    return Array.isArray(parts) ? parts.filter(part => part && !part.thought).flatMap(part => {
+      const inline = part.inlineData ?? part.inline_data, linked = part.fileData ?? part.file_data;
+      if (typeof inline?.data === 'string') return [{ name: inline.displayName, mime: inline.mimeType ?? inline.mime_type, data: inline.data }];
+      if (typeof (linked?.fileUri ?? linked?.file_uri) === 'string')
+        return [{ name: linked.displayName, mime: linked.mimeType ?? linked.mime_type, url: linked.fileUri ?? linked.file_uri }];
+      return [];
+    }) : [];
+  }
+  if (config.protocol === 'anthropic') {
+    return Array.isArray(data?.content) ? data.content.flatMap(part => {
+      if (!part || !['image', 'document'].includes(part.type)) return [];
+      const { source, title } = part;
+      if (source?.type === 'base64' && typeof source.data === 'string') return [{ name: title, mime: source.media_type, data: source.data }];
+      if (source?.type === 'url' && typeof source.url === 'string') return [{ name: title, mime: source.media_type, url: source.url }];
+      return [];
+    }) : [];
+  }
+  const message = data?.choices?.[0]?.message;
+  const list = ['content', 'images', 'attachments'].flatMap(key => Array.isArray(message?.[key]) ? message[key] : []);
+  return list.flatMap(part => {
+    if (!part || typeof part !== 'object') return [];
+    const image = part.image_url, video = part.video_url, file = part.file;
+    const descriptor = file ?? part;
+    const name = descriptor.filename ?? descriptor.name;
+    const mime = descriptor.mime_type ?? descriptor.mimeType ?? descriptor.mime ??
+      (image ? 'image/png' : video ? 'video/mp4' : undefined);
+    const payload = descriptor.file_data ?? descriptor.data;
+    const location = (typeof image === 'string' ? image : image?.url) ??
+      (typeof video === 'string' ? video : video?.url) ?? descriptor.url;
+    if (typeof location === 'string') return [{ name, mime, url: location }];
+    if (typeof payload === 'string' && (file || name || mime)) return [
+      payload.startsWith('data:') ? { name, mime, url: payload } : { name, mime, data: payload },
+    ];
+    return [];
+  });
+}
+
 export function parseReply(config, data) {
   const reply = parseTextReply(config, data);
+  const files = replyFiles(config, data);
+  if (files.length) reply.files = files;
   let calls = [];
   if (config.protocol === 'anthropic' && Array.isArray(data?.content)) calls = data.content.filter(block => block?.type === 'tool_use')
     .map(block => ({ id: block.id, name: block.name, arguments: JSON.stringify(block.input) }));
