@@ -132,7 +132,8 @@ export function CollaborationProgress(run, button) {
       ${ModelStatusIndicator(run.planner.status)}</div>` : ""}
     <ol>${run.steps.map(step => `<li data-status="${e(step.status)}"><span class="chat-progress-mark">${step.index + 1}</span>
       <span>${e(step.assignment)}<small>${e(step.name)}</small>${step.error ? `<small class="room-error">${e(step.error)}</small>` : ""}</span>
-      <span>${ModelStatusIndicator(step.status)}${["failed","cancelled","interrupted"].includes(step.status) && run.status !== "running" ?
+      <span>${ModelStatusIndicator(step.status)}${["failed","cancelled","interrupted"].includes(step.status) && run.status !== "running" &&
+      step.dependsOn.every(index => run.steps[index]?.status === "success") ?
         button("chat-run-retry", "重试", "", "chat-inline-action", `data-id="${e(run.id)}" data-step="${step.index}" aria-label="重试 ${e(step.name)}"`) : ""}</span></li>`).join("")}</ol>
     ${search ? `<p class="room-goal">${e(search)}</p>` : ""}
     ${run.references.length ? `<details class="room-references"><summary>检索来源 <span>${run.references.length}</span></summary>

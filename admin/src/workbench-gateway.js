@@ -125,6 +125,7 @@ export function createWorkbenchGateway({ upstreamOrigin = 'http://127.0.0.1:3000
           });
         } else {
           if (completed) { incoming.resume(); return; }
+          if (rawPath.startsWith('/api/chat-runs/') && /^text\/event-stream\b/i.test(incoming.headers['content-type'] || '')) clearTimeout(deadline);
           response.writeHead(status, forwardHeaders());
           incoming.pipe(response);
           incoming.on('end', () => { completed = true; clearTimeout(deadline); });

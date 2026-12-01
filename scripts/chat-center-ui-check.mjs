@@ -17,11 +17,14 @@ const bridge = await bridgeFixture({ images: true,
     const [a, b] = config.models;
     return { models: [{ ...a, name: 'Atlas Vision' }, { ...b, name: 'Harbor Text' }] };
   },
-  decorateReply(input) {
+  async decorateReply(input) {
     const question = input.messages.at(-1).content;
-    if (question.includes('主控 Agent。把用户目标')) return { content: JSON.stringify({ tasks: [
-      { index: 0, assignment: '完成需求架构', dependsOn: [] }, { index: 1, assignment: '评审需求架构', dependsOn: [0] },
-    ] }), finishReason: 'stop' };
+    if (question.includes('主控 Agent。把用户目标')) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      return { content: JSON.stringify({ tasks: [
+        { index: 0, assignment: '完成需求架构', dependsOn: [] }, { index: 1, assignment: '评审需求架构', dependsOn: [0] },
+      ] }), finishReason: 'stop' };
+    }
     if (question.includes('整合成员交付')) return { content: '交付联调总结', finishReason: 'stop' };
     if (question.includes('评审需求架构')) return { content: '审校确认联调结果', finishReason: 'stop' };
     if (question.includes('完成需求架构')) return { content: '架构分工联调结果', finishReason: 'stop' };
@@ -106,7 +109,7 @@ try {
 
   await root.getByRole('button', { name: '协作', exact: true }).click();
   await send('开发网站协作联调');
-  await members.getByText('规划任务', { exact: true }).waitFor();
+  await members.getByText('主控拆解', { exact: true }).waitFor();
   await members.getByText('评审需求架构', { exact: true }).first().waitFor();
   await transcript.getByText('交付联调总结', { exact: true }).waitFor();
   const review = bridge.state.calls.find(input => input.messages.at(-1).content.includes('你的子任务是：评审需求架构'));
@@ -131,7 +134,15 @@ try {
   assert.deepEqual(errors, []);
   console.log('AI chat center passed: real bridge deltas, permissions, independent group turns, assignments, files, stop, reload and responsive layouts.');
 } catch (error) {
-  if (page) await page.screenshot({ path: path.join(output, 'chat-center-failure.png'), fullPage: true });
+  if (page) {
+    console.log('Chat center browser diagnostics: ' + JSON.stringify(await page.evaluate(() => ({
+      route: location.hash, error: document.querySelector('#toast:not([hidden])')?.textContent,
+      progress: document.querySelector('#chat-progress')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 1200),
+      activeMode: document.querySelector('.chat-mode-button[aria-pressed="true"]')?.textContent,
+      visibleReplies: document.querySelectorAll('#chat-message-list .assistant').length,
+    }))));
+    await page.screenshot({ path: path.join(output, 'chat-center-failure.png'), fullPage: true });
+  }
   throw error;
 } finally {
   await browser?.close();

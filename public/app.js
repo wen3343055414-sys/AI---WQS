@@ -1830,7 +1830,7 @@ function roomHistoryDialog(session, key) {
     ${replies.length || latest.length ? "" : "<p>暂无执行记录</p>"}</div>`);
 }
 
-async function regenerateRoom(session, userMessage, member, replace = "", assignment = "") {
+async function regenerateRoom(session, userMessage, member, replace = "", retry = null) {
   if (!session || !userMessage || session.archived || roomRuns.busy() || chatPending)
     throw new Error("请先完成当前回复，确认原消息仍在会话中。");
   await refreshModelConfig(true);
@@ -1841,13 +1841,13 @@ async function regenerateRoom(session, userMessage, member, replace = "", assign
   const taskId = mutate(next => {
     if (next.tasks.length >= 1000) throw new Error("对话请求记录已达上限。");
     const task = { id: uid("task"), requestId: uid("request"), assistant: next.settings.model, ...(key ? { modelKey: key } : {}),
-      roomOptions: { ...(roomOptions.get(session.id) || defaultRoomOptions) }, userMessageId: userMessage.id,
+      roomOptions: { ...(roomOptions.get(session.id) || defaultRoomOptions), ...(retry ? { retry } : {}) }, userMessageId: userMessage.id,
       ...(replace ? { replaceMessageId: replace } : {}), ...(model.imageInput ? { imageInput: true } : {}),
       sessionId: session.id, title: userMessage.content.slice(0, 60), type: "重新生成",
       status: "pending", createdAt: new Date().toISOString() };
     if (key || modelConfig.defaultModelKey) task.agent = { ...chatProfile(member), modelKey: key || modelConfig.defaultModelKey,
       name: member?.name || model.name || model.model, provider: model.provider || "", role: member?.role || "",
-      ...(assignment ? { assignment: assignment.slice(0, 200) } : {}) };
+      ...(member?.assignment ? { assignment: member.assignment.slice(0, 200) } : {}) };
     next.tasks.unshift(task);
     return task.id;
   });
@@ -2662,7 +2662,8 @@ async function handleAction(target) {
       if (!run || run.sessionId !== session?.id || !task) break;
       const step = run.steps[Number(target.dataset.step)];
       const user = session.messages.find(message => message.id === task.userMessageId);
-      await regenerateRoom(session, user, step, "", step?.assignment);
+      if (!step) break;
+      await regenerateRoom(session, user, step, "", { taskId: run.id, index: step.index });
       break;
     }
     case "chat-quote": {
@@ -3065,7 +3066,10 @@ async function handleAction(target) {
         const user = session.messages.slice(0, index).findLast(message => message.role === "user");
         const answer = session.messages[index];
         const member = answer.author && (chatMembers(session).find(item => item.modelKey === answer.author.modelKey) || answer.author);
-        await regenerateRoom(session, user, member, id);
+        const task = state.tasks.find(item => item.sessionId === session.id && item.chatPlan?.steps.some(step => step.messageId === id));
+        const indexInPlan = task?.chatPlan.steps.findIndex(step => step.messageId === id);
+        const retry = task?.roomOptions && indexInPlan >= 0 ? { taskId: task.id, index: indexInPlan } : null;
+        await regenerateRoom(session, user, member, id, retry);
         break;
       }
       const latest = latestChatTask(session);

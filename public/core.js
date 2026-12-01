@@ -354,7 +354,10 @@ export function validateState(value) {
         (t.modelKey === undefined || isModelKey(t.modelKey)) &&
         (t.imageInput === undefined || typeof t.imageInput === "boolean") &&
         (t.roomOptions === undefined ||
-          (t.roomOptions && typeof t.roomOptions.web === "boolean" && typeof t.roomOptions.deep === "boolean")) &&
+          (t.roomOptions && typeof t.roomOptions.web === "boolean" && typeof t.roomOptions.deep === "boolean" &&
+            (t.roomOptions.retry === undefined || (
+              isId(t.roomOptions.retry?.taskId) && Number.isInteger(t.roomOptions.retry.index) &&
+              t.roomOptions.retry.index >= 0 && t.roomOptions.retry.index <= MAX_CHAT_MEMBERS)))) &&
         (t.agent === undefined || isChatAuthor(t.agent)) &&
         (t.chatPlan === undefined || (isId(t.userMessageId) && validChatPlan(t.chatPlan))) &&
         (t.pluginIds === undefined || Array.isArray(t.pluginIds) && t.pluginIds.length <= 4 &&
@@ -629,7 +632,8 @@ export function roomHistory(session, userMessageId, member = {}, { images = fals
     if (profile.history === "latest") return false;
     if (message.role === "user") return true;
     const own = message.author?.modelKey === member.modelKey;
-    return own || (profile.history === "shared" && message.author?.share !== false);
+    const author = session.chatSetup?.members.find(item => item.modelKey === message.author?.modelKey);
+    return own || (profile.history === "shared" && message.author?.share !== false && author?.share !== false);
   }).map(withAttachmentText);
   const latest = source.at(-1);
   const task = withAttachmentText(latest).content;
