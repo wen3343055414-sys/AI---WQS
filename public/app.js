@@ -197,8 +197,16 @@ const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => a
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
 const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
+const SIDEBAR_WIDTH_KEY = "zhizuotai.sidebar.width.v1";
+const SIDEBAR_MIN_WIDTH = 180;
+const SIDEBAR_MAX_WIDTH = 400;
 let sidebarCollapsed = false;
-try { sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true"; } catch { /* Layout remains usable when storage is unavailable. */ }
+let sidebarWidth = null, sidebarDrag = null;
+try {
+  sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true";
+  const savedWidth = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+  if (Number.isInteger(savedWidth) && savedWidth >= SIDEBAR_MIN_WIDTH && savedWidth <= SIDEBAR_MAX_WIDTH) sidebarWidth = savedWidth;
+} catch { /* Layout remains usable when storage is unavailable. */ }
 
 function route() {
   const [page, fragment] = location.hash.slice(1).split("/");
@@ -1693,6 +1701,7 @@ function workspaceSidebar(page) {
 }
 
 function render() {
+  finishSidebarDrag();
   const showCalls = app.querySelector(".plugin-recent")?.open;
   const previousMessages = app.querySelector("#messages");
   const previousTop = previousMessages?.scrollTop;
@@ -1715,6 +1724,8 @@ function render() {
   document.body.classList.remove("sidebar-open");
   app.innerHTML = `<div class="app-shell">
     ${workspaceSidebar(page)}
+    <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="调整侧边栏宽度"
+      aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${SIDEBAR_MIN_WIDTH}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="关闭侧边栏" tabindex="-1"></button>
     <div class="workspace">
       <header class="topbar">
@@ -2024,6 +2035,38 @@ async function addFiles(files, cycle) {
     );
   else if (count) toast(`已添加 ${count} 份资料`);
 }
+function sidebarWidthLimit() {
+  return Math.min(SIDEBAR_MAX_WIDTH, Math.floor(innerWidth * 0.4));
+}
+function syncSidebarWidth() {
+  if (mobile.matches) return;
+  const root = document.documentElement;
+  const preferred = sidebarDrag?.width ?? sidebarWidth;
+  const limit = sidebarWidthLimit();
+  const width = preferred === null
+    ? Number.parseInt(getComputedStyle(root).getPropertyValue("--sidebar-default-width"), 10)
+    : Math.min(limit, Math.max(SIDEBAR_MIN_WIDTH, preferred));
+  if (preferred === null) root.style.removeProperty("--sidebar-expanded-width");
+  else root.style.setProperty("--sidebar-expanded-width", `${width}px`);
+  const handle = app.querySelector("[data-sidebar-resize]");
+  handle?.setAttribute("aria-valuemax", String(limit));
+  handle?.setAttribute("aria-valuenow", String(width));
+  handle?.setAttribute("aria-valuetext", `${width} 像素`);
+}
+function saveSidebarWidth(width) {
+  sidebarWidth = Math.min(sidebarWidthLimit(), Math.max(SIDEBAR_MIN_WIDTH, Math.round(width)));
+  try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth)); } catch { /* The in-memory width still applies. */ }
+  syncSidebarWidth();
+}
+function finishSidebarDrag(save = false) {
+  if (!sidebarDrag) return;
+  const { handle, pointerId, width, startWidth } = sidebarDrag;
+  sidebarDrag = null;
+  if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+  if (save && width !== null && width !== startWidth) saveSidebarWidth(width);
+  else syncSidebarWidth();
+  document.body.classList.remove("sidebar-resizing");
+}
 function syncSidebar() {
   const drawerOpen = mobile.matches && document.body.classList.contains("sidebar-open");
   const compact = !mobile.matches && sidebarCollapsed;
@@ -2032,6 +2075,13 @@ function syncSidebar() {
   document.body.classList.toggle("sidebar-collapsed", compact);
   const sidebar = document.querySelector("#sidebar");
   const toggle = document.querySelector("[data-menu-button]");
+  const handle = app.querySelector("[data-sidebar-resize]");
+  if (compact || mobile.matches) {
+    finishSidebarDrag();
+    if (document.activeElement === handle) toggle.focus();
+  }
+  handle.hidden = compact || mobile.matches;
+  syncSidebarWidth();
   if (hidden && sidebar.contains(document.activeElement)) toggle.focus();
   sidebar.inert = hidden;
   sidebar.setAttribute("aria-hidden", String(hidden));
@@ -2688,6 +2738,42 @@ async function handleAction(target) {
   }
 }
 
+app.addEventListener("pointerdown", event => {
+  const handle = event.target.closest("[data-sidebar-resize]");
+  if (!handle || handle.hidden || event.button !== 0 || !event.isPrimary || sidebarDrag) return;
+  event.preventDefault();
+  const startWidth = Math.round(app.querySelector("#sidebar").getBoundingClientRect().width);
+  handle.setPointerCapture(event.pointerId);
+  sidebarDrag = { handle, pointerId: event.pointerId, x: event.clientX, startWidth, width: null };
+  document.body.classList.add("sidebar-resizing");
+});
+app.addEventListener("pointermove", event => {
+  if (event.pointerId !== sidebarDrag?.pointerId) return;
+  sidebarDrag.width = Math.round(sidebarDrag.startWidth + event.clientX - sidebarDrag.x);
+  syncSidebarWidth();
+});
+function endSidebarPointer(event) {
+  if (event.pointerId === sidebarDrag?.pointerId) finishSidebarDrag(event.type === "pointerup");
+}
+app.addEventListener("pointerup", endSidebarPointer);
+app.addEventListener("pointercancel", endSidebarPointer);
+app.addEventListener("lostpointercapture", endSidebarPointer);
+app.addEventListener("keydown", event => {
+  const handle = event.target;
+  if (!handle.matches("[data-sidebar-resize]") || event.ctrlKey || event.metaKey || event.altKey) return;
+  const current = Number(handle.getAttribute("aria-valuenow"));
+  let width;
+  switch (event.key) {
+    case "ArrowLeft": width = current - 10; break;
+    case "ArrowRight": width = current + 10; break;
+    case "Home": width = SIDEBAR_MIN_WIDTH; break;
+    case "End": width = sidebarWidthLimit(); break;
+    default: return;
+  }
+  event.preventDefault();
+  saveSidebarWidth(width);
+});
+
 document.addEventListener("click", (event) => {
   const target = event.target.closest("[data-action]");
   if (!event.target.closest("#chat-mention-menu, #message-input, [data-action='chat-open-mention']")) updateMentionMenu(undefined);
@@ -2956,6 +3042,11 @@ document.addEventListener("change", async (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
+  if (sidebarDrag && event.key === "Escape") {
+    event.preventDefault();
+    finishSidebarDrag();
+    return;
+  }
   if (event.target.id === "global-search") {
     if (event.isComposing || event.keyCode === 229) return;
     if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key) && !(event.ctrlKey || event.metaKey || event.altKey)) {
@@ -3109,6 +3200,8 @@ window.addEventListener("hashchange", () => {
 });
 systemTheme.addEventListener("change", applyTheme);
 mobile.addEventListener("change", () => setMenu(false, false));
+window.addEventListener("resize", syncSidebarWidth);
+window.addEventListener("blur", () => finishSidebarDrag());
 render();
 if (initial.warning) toast(initial.warning, true);
 function clearAccountView() {
@@ -3151,8 +3244,8 @@ sync = new WorkspaceSync({
   onNotice: toast,
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action !== "add-account" || !chatPending),
   onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); },
-  canApply: () => !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
-  canReload: () => !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
+  canApply: () => !sidebarDrag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
+  canReload: () => !sidebarDrag && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
   onVersion: showVersionNotice,
 });
 sync.connect();
