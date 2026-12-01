@@ -1,44 +1,89 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import { HttpError } from './store.js';
 import { modelRequestKey } from './model-usage.js';
 
 // Account IDs are never reused. A new account registered after closure must get a fresh model cache namespace.
 export const retainsLegacyModelIds = user => user.legacy && user.id === 1;
-
 export class ModelClient {
   constructor(store, { baseUrl = process.env.MODEL_GATEWAY_URL, tokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE } = {}) {
     this.store = store; this.baseUrl = baseUrl; this.tokenFile = tokenFile; this.active = new Map();
     store.db.exec(`CREATE TABLE IF NOT EXISTS model_replies (request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, created_at INTEGER NOT NULL, response TEXT NOT NULL)`);
   }
-  async request(endpoint, input) {
+  async request(endpoint, input, { signal, onDelta } = {}) {
+    const stopped = () => new HttpError(409, 'model_cancelled', '模型生成已停止。');
+    if (signal?.aborted) throw stopped();
     if (!this.baseUrl || !this.tokenFile) throw new HttpError(503, 'model_unconfigured', '请在智作台服务端配置模型接口。');
     let token;
     try { token = (await readFile(this.tokenFile, 'utf8')).trim(); }
     catch { throw new HttpError(503, 'bridge_unavailable', '模型服务连接未就绪，请检查智作台服务端。'); }
+    if (signal?.aborted) throw stopped();
     const url = new URL(this.baseUrl + endpoint);
-    if (url.protocol !== 'http:' || !['host.docker.internal', '127.0.0.1', 'localhost'].includes(url.hostname) || !/^[a-f0-9]{64}$/.test(token)) throw new HttpError(503, 'bridge_invalid', '模型桥接配置无效。');
+    if (url.protocol !== 'http:' || !['host.docker.internal', '127.0.0.1', 'localhost'].includes(url.hostname) ||
+      !/^[a-f0-9]{64}$/.test(token)) throw new HttpError(503, 'bridge_invalid', '模型桥接配置无效。');
+    const payload = input === undefined ? null : JSON.stringify(input);
+    const disconnected = () => new HttpError(503, 'bridge_unavailable', '智作台服务端暂时不可用，请启动服务端后重试。');
+    const invalid = () => new HttpError(502, 'bridge_response', '模型服务响应格式无效。');
     return new Promise((resolve, reject) => {
-      const payload = input === undefined ? null : JSON.stringify(input);
-      const timer = setTimeout(() => { request.destroy(); reject(new HttpError(504, 'model_timeout', '模型请求超时，请稍后重试。')); }, 135000);
+      let settled = false;
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        if (error) reject(error); else resolve(value);
+      };
+      const cancel = () => { finish(stopped()); request.destroy(); };
+      const timer = setTimeout(() => {
+        finish(new HttpError(504, 'model_timeout', '模型请求超时，请稍后重试。'));
+        request.destroy();
+      }, 135000);
       const request = http.request(url, { method: payload ? 'POST' : 'GET', headers: {
-        Host: `127.0.0.1:${url.port}`, 'X-Model-Bridge': token, Accept: 'application/json',
+        Host: '127.0.0.1:' + url.port, 'X-Model-Bridge': token,
+        Accept: onDelta ? 'application/x-ndjson' : 'application/json',
         ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
-      } }, response => {
-        const chunks = []; let size = 0;
-        response.on('data', chunk => { size += chunk.length; if (size > 2_000_000) { response.destroy(); reject(new HttpError(502, 'bridge_response', '模型回复过大。')); } else chunks.push(chunk); });
-        response.on('error', () => { clearTimeout(timer); reject(new HttpError(503, 'bridge_unavailable', '模型服务连接中断，请稍后重试。')); });
-        response.on('end', () => {
-          clearTimeout(timer);
-          try {
-            const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-            if (response.statusCode !== 200) { reject(new HttpError(response.statusCode, value.code || 'model_error', value.message || '模型请求未完成。')); return; }
-            resolve(value);
-          } catch { reject(new HttpError(502, 'bridge_response', '模型服务响应格式无效。')); }
-        });
+      } }, async response => {
+        const stream = response.statusCode === 200 && /^application\/x-ndjson\b/i.test(response.headers['content-type'] || '');
+        const decoder = new StringDecoder('utf8'), chunks = [];
+        let size = 0, buffer = '', result;
+        const parse = line => {
+          const frame = JSON.parse(line);
+          if (frame.error) throw new HttpError(frame.error.status, frame.error.code || 'model_error', frame.error.message || '模型请求未完成。');
+          if (typeof frame.delta === 'string' && !settled && !signal?.aborted) onDelta?.(frame.delta);
+          if (frame.result) result = frame.result;
+        };
+        try {
+          for await (const chunk of response) {
+            size += chunk.length;
+            if (size > 2_000_000) throw new HttpError(502, 'bridge_response', '模型回复过大。');
+            if (!stream) { chunks.push(chunk); continue; }
+            buffer += decoder.write(chunk);
+            let newline;
+            while ((newline = buffer.indexOf('\n')) >= 0) {
+              const line = buffer.slice(0, newline);
+              buffer = buffer.slice(newline + 1);
+              if (line.trim()) parse(line);
+            }
+          }
+          if (stream) {
+            buffer += decoder.end();
+            if (buffer.trim()) parse(buffer);
+            if (!result) throw invalid();
+          } else {
+            result = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (response.statusCode !== 200)
+              throw new HttpError(response.statusCode, result.code || 'model_error', result.message || '模型请求未完成。');
+          }
+          finish(null, result);
+        } catch (error) {
+          response.destroy();
+          finish(error instanceof HttpError ? error : error instanceof SyntaxError ? invalid() : disconnected());
+        }
       });
-      request.on('error', () => { clearTimeout(timer); reject(new HttpError(503, 'bridge_unavailable', '智作台服务端暂时不可用，请启动服务端后重试。')); });
+      request.on('error', () => finish(disconnected()));
+      signal?.addEventListener('abort', cancel, { once: true });
       request.end(payload);
     });
   }
@@ -67,11 +112,12 @@ export class ModelClient {
         remove.run(row.request_id);
     }
   }
-  async chat(input, userId, source = 'chat') {
+  async chat(input, userId, source = 'chat', options) {
     if (!input || typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{12,100}$/.test(input.requestId)) throw new HttpError(400, 'invalid_chat', '对话请求编号无效。');
     if (userId !== undefined && (!Number.isSafeInteger(userId) || userId < 1)) throw new HttpError(400, 'invalid_chat', '对话账号无效。');
     // Keep the original owner's persisted request IDs compatible. New accounts
     // use independent cache and gateway IDs even when a caller reuses an ID.
+    if (options?.signal?.aborted) throw new HttpError(409, 'model_cancelled', '模型生成已停止。');
     const requestId = userId === undefined ? input.requestId : modelRequestKey(userId, input.requestId);
     const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const saved = this.store.db.prepare('SELECT fingerprint,response FROM model_replies WHERE request_id=?').get(requestId);
@@ -89,7 +135,7 @@ export class ModelClient {
     const started = Date.now();
     const requested = this.requestedModel(input.modelKey);
     if (account !== null) this.store.modelUsage.start(account, requestId, source, requested, started);
-    const promise = this.request('/chat', { ...input, requestId }).then(result => this.store.transaction(() => {
+    const promise = this.request('/chat', { ...input, requestId }, options).then(result => this.store.transaction(() => {
       if (account !== null && !this.store.db.prepare('SELECT 1 FROM users WHERE id=?').get(account))
         throw new HttpError(401, 'authentication_required', '账号已注销。');
       const reply = { ...result, requestId: input.requestId };

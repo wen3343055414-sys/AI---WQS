@@ -122,7 +122,7 @@ export class ModelUsage {
     } : requestedModel;
     const value = identity(actual);
     const httpStatus = Number.isInteger(error?.status) && error.status >= 400 && error.status < 600 ? error.status : null;
-    this.update.run(value.id, value.modelKey, value.model, value.provider, error ? "failed" : "success",
+    this.update.run(value.id, value.modelKey, value.model, value.provider, error?.code === "model_cancelled" ? "interrupted" : error ? "failed" : "success",
       Math.max(0, Date.now() - started), ...tokens(reply?.usage), httpStatus, userId, requestId);
   }
   report(userId, filters, now = Date.now()) {
