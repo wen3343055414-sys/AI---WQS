@@ -479,7 +479,22 @@ try {
   await board.getByRole('button', { name: '选择节点 功能开发', exact: true }).click();
   const nodeForm = board.locator('[data-flow-form="node"]');
   assert.equal(await nodeForm.getByLabel('模型', { exact: true }).inputValue(), 'model_fixture_text');
+  const canvas = board.locator('.flow-viewport');
+  const inspector = board.locator('#flow-node-settings');
+  await page.waitForFunction(() => {
+    const editor = document.querySelector('.flow-sheet').getBoundingClientRect();
+    const top = document.querySelector('.topbar').getBoundingClientRect();
+    return Math.abs(editor.left - top.left) < 2 && Math.abs(editor.right - innerWidth) < 2 &&
+      Math.abs(editor.bottom - innerHeight) < 2;
+  });
+  const canvasWidth = (await canvas.boundingBox()).width;
   await nodeForm.getByLabel('任务指令').fill('交付演示站的实现和验证步骤。');
+  await board.getByRole('button', { name: '收起节点设置', exact: true }).click();
+  await inspector.waitFor({ state: 'hidden' });
+  assert.ok((await canvas.boundingBox()).width > canvasWidth + 80);
+  await page.screenshot({ path: path.join(output, 'workflow-inspector-collapsed.png') });
+  await board.getByRole('button', { name: '展开节点设置', exact: true }).click();
+  assert.equal(await nodeForm.getByLabel('任务指令').inputValue(), '交付演示站的实现和验证步骤。');
   await nodeForm.getByRole('button', { name: '保存节点', exact: true }).click();
   const startFlow = board.getByRole('button', { name: '运行工作流', exact: true });
   await startFlow.click();

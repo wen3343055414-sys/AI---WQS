@@ -65,6 +65,7 @@ export class WorkflowsView {
     this.resize?.disconnect();
     this.root = null;
     this.selected = "";
+    this.inspectorOpen = true;
     this.from = "";
     this.drag = null;
     this.zoom = 1;
@@ -117,7 +118,7 @@ export class WorkflowsView {
           <div class="flow-run-action" data-flow-run-action></div>
         </div>
         <div class="flow-metrics" data-flow-metrics></div>
-        <div class="flow-workspace">
+        <div class="flow-workspace" data-inspector-open="${this.inspectorOpen}">
           <aside class="flow-palette" aria-label="添加节点">
             <h2>节点</h2>
             <div class="flow-stage-list">${Object.entries(WORKFLOW_STAGES).map(([key, stage]) =>
@@ -149,7 +150,12 @@ export class WorkflowsView {
               </div>
             </div>
           </section>
-          <aside class="flow-inspector" aria-label="节点设置" data-flow-inspector></aside>
+          <div class="flow-inspector-wrap">
+            ${this.btn("toggle-inspector", "", "chevron", "icon-button flow-inspector-toggle",
+              `aria-controls="flow-node-settings" aria-expanded="${this.inspectorOpen}" aria-label="${this.inspectorOpen ? "收起节点设置" : "展开节点设置"}"
+              title="${this.inspectorOpen ? "收起节点设置" : "展开节点设置"}"`)}
+            <aside class="flow-inspector" id="flow-node-settings" aria-label="节点设置" data-flow-inspector ${this.inspectorOpen ? "" : "hidden"}></aside>
+          </div>
         </div>
       </section>`;
   }
@@ -553,7 +559,16 @@ export class WorkflowsView {
     }
     const flow = this.graph();
     if (action === "new") this.editDialog();
-    else if (action === "edit-flow") this.editDialog(flow);
+    else if (action === "toggle-inspector") {
+      this.inspectorOpen = !this.inspectorOpen;
+      const panel = this.root.querySelector("[data-flow-inspector]");
+      panel.hidden = !this.inspectorOpen;
+      panel.closest(".flow-workspace").dataset.inspectorOpen = String(this.inspectorOpen);
+      const label = this.inspectorOpen ? "收起节点设置" : "展开节点设置";
+      button.setAttribute("aria-expanded", String(this.inspectorOpen));
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    } else if (action === "edit-flow") this.editDialog(flow);
     else if (action === "add") this.addNode(button.dataset.flowStage);
     else if (action === "select") this.select(button.dataset.flowDrag);
     else if (action === "output") {

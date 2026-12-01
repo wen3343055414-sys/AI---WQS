@@ -3291,7 +3291,7 @@ button.chat-member-row:hover { background: var(--surface); }
   max-width: none;
   padding: 0;
 }
-.main-new-chat:has(> .new-chat-thread) {
+.main-new-chat:has(.new-chat-thread) {
   height: var(--new-chat-height);
   min-height: 420px;
 }
