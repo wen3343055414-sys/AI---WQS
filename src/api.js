@@ -5,6 +5,8 @@ import { PluginAgent } from "./plugin-agent.js";
 import { Intelligence } from "./intelligence.js";
 import { MATERIAL_ID, previewMime } from "./materials.js";
 import { archiveChatReply } from "./material-assets.js";
+import { isWorkflowId } from "../public/workflow-core.js";
+import { WorkflowRunner } from "./workflows.js";
 
 const cookieToken = (request) => request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1] || "";
 const limit = 16 * 1024 * 1024;
@@ -54,7 +56,7 @@ function serveMaterial(request, response, file) {
 }
 
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
-  intelligence = new Intelligence(store, modelClient) } = {}) {
+  intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient) } = {}) {
   const attempts = new Map();
   const intelActions = {
     refresh: userId => intelligence.enqueue(userId, true),
@@ -120,6 +122,22 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       }
       if (pathname === "/api/logout" && method === "POST") { store.logout(token); setSession(""); json(200, { authenticated: false }); return true; }
       if (!authenticated) throw new HttpError(401, "authentication_required", "请先登录账号。");
+      const workflowRoute = pathname.match(/^\/api\/workflows\/([^/]+)\/run(?:\/(stop))?$/);
+      if (workflowRoute && isWorkflowId(workflowRoute[1])) {
+        const [, id, action] = workflowRoute;
+        if (!action && readOnly) {
+          json(200, { run: workflows.latest(user.id, id), userId: user.id });
+          return true;
+        }
+        if (method === "POST") {
+          const input = await readJson(request, 1024);
+          if (input.userId !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+          const run = action === "stop" ? workflows.stop(user.id, id, input.runId) :
+            await workflows.start(user.id, id, input.requestId, input.revision);
+          json(200, { run, userId: user.id });
+          return true;
+        }
+      }
       if (pathname === "/api/materials" && readOnly) {
         json(200, { items: store.listMaterials(user.id), userId: user.id });
         return true;

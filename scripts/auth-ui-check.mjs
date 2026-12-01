@@ -135,7 +135,7 @@ try {
     assert.deepEqual(await page.locator(".topbar > *").evaluateAll(children => children.map(child => child.dataset.action)),
       ["toggle-sidebar"]);
     assert.deepEqual(await page.locator("#sidebar nav .nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-      ["#todo", "#home", "#chat", "#projects", "#prompts", "#knowledge", "#plugins", "#tasks"]);
+      ["#todo", "#home", "#chat", "#projects", "#prompts", "#workflows", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "信息收集与分析");
@@ -245,7 +245,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
   assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
   const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
-  assert.equal(await railControls.count(), 10);
+  assert.equal(await railControls.count(), 11);
   assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
     control.title && control.title === control.getAttribute("aria-label") &&
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&

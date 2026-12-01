@@ -43,6 +43,7 @@ import {
 } from "./core.js";
 import { WorkspaceSync } from "./sync.js";
 import { IntelligenceView } from "./intel.js";
+import { WorkflowsView } from "./workflows.js";
 
 const paths = {
   spark:
@@ -129,6 +130,7 @@ const nav = [
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
   ["prompts", "提示词库", "layers"],
+  ["workflows", "工作流量化", "workflow"],
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件", "puzzle"],
   ["tasks", "历史对话", "history"],
@@ -197,6 +199,9 @@ const dialog = document.querySelector("#dialog");
 const app = document.querySelector("#app");
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
   icon, toast, openDialog, closeDialog, copy, download });
+const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
+  getSync: () => sync, getConfig: () => modelConfig, flush: () => flushWorkspace(chatAccountCycle),
+  heading, icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
 const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
@@ -294,6 +299,7 @@ function refreshModelConfig(force = false) {
           if (focusedClose) roster.querySelector(".chat-members-close")?.focus();
         }
         intel.update();
+        workflows.configChanged();
       }
       syncComposerState();
     } finally {
@@ -381,12 +387,12 @@ async function sendChat(content, draftKey) {
   go(from.page, result.sessionId);
   await (setup.mode === "single" ? performChat(result.taskId) : performChatPlan(result.taskId));
 }
-async function flushBeforeChat(accountCycle) {
+async function flushWorkspace(accountCycle) {
   const until = Date.now() + 15000;
   while (sync.pending || sync.busy) {
     if (accountCycle !== chatAccountCycle || !sync.authenticated) return false;
     if (sync.conflict) throw new Error('请先处理工作空间同步冲突，再重新请求。');
-    if (Date.now() > until) throw new Error('对话尚未保存到本机，请恢复连接后重新请求。');
+    if (Date.now() > until) throw new Error('工作空间尚未保存，请恢复连接后重试。');
     if (!sync.busy) await sync.flush();
     if (sync.pending || sync.busy) await new Promise(resolve => setTimeout(resolve, 150));
   }
@@ -406,7 +412,7 @@ async function performChat(taskId) {
   try {
     const session = state.sessions.find(item => item.id === task.sessionId);
     const input = { requestId: task.requestId, assistant: task.assistant || state.settings.model, messages: chatMessages(session, task.userMessageId, task.imageInput === true), ...(task.modelKey ? { modelKey: task.modelKey } : {}), ...(task.pluginIds?.length ? { pluginIds: task.pluginIds } : {}) };
-    if (!await flushBeforeChat(accountCycle)) return;
+    if (!await flushWorkspace(accountCycle)) return;
     let result = await requestChat(input);
     if (accountCycle !== chatAccountCycle || !sync.authenticated) return;
     if (task.pluginIds?.length) {
@@ -462,7 +468,7 @@ async function performChatPlan(taskId) {
     }
   };
   try {
-    if (!await flushBeforeChat(cycle)) return;
+    if (!await flushWorkspace(cycle)) return;
     const nextSteps = pendingChatSteps(read());
     let offset = 0;
     const worker = async () => {
@@ -470,7 +476,7 @@ async function performChatPlan(taskId) {
     };
     await Promise.all([worker(), worker()]);
     const summary = isCurrent() && pendingChatSteps(read()).find(index => read().chatPlan.steps[index].role === "summary");
-    if (Number.isInteger(summary) && !nextSteps.includes(summary) && await flushBeforeChat(cycle)) await run(summary);
+    if (Number.isInteger(summary) && !nextSteps.includes(summary) && await flushWorkspace(cycle)) await run(summary);
   } catch (error) {
     if (cycle === chatAccountCycle) toast(error.message, true);
   } finally {
@@ -1773,7 +1779,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-intel", todo: " main-todo" }[page] || "";
+  const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-intel", todo: " main-todo", workflows: " main-flow" }[page] || "";
   applyTheme();
   const title = page === "new-chat" ? "新对话" : nav.find((n) => n[0] === page)[1];
   const project = page === "projects" ? promptProject(current.id) : null;
@@ -1789,10 +1795,11 @@ function render() {
         ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
           'aria-label="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
       </header>
-      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, prompts: promptsPage, knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
+      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge" || page === "settings") refreshMaterials();
   syncSidebar();
+  workflows.mount();
   const messages = document.querySelector("#messages");
   if (messages) {
     const sameConversation = messages.dataset.sessionId === previousMessages?.dataset.sessionId;
@@ -3320,6 +3327,7 @@ render();
 if (initial.warning) toast(initial.warning, true);
 function clearAccountView() {
   intel.clear();
+  workflows.clear();
   chatAccountCycle++;
   uploadQueue = Promise.resolve();
   materialItems = []; materialRequest = null; materialChecked = 0; materialError = ""; materialType = "全部";
@@ -3359,8 +3367,8 @@ sync = new WorkspaceSync({
   onNotice: toast,
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action !== "add-account" || !chatPending),
   onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); },
-  canApply: () => !sidebarDrag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
-  canReload: () => !sidebarDrag && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
+  canApply: () => !sidebarDrag && !workflows.drag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
+  canReload: () => !sidebarDrag && !workflows.drag && !workflows.hasDrafts && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
   onVersion: showVersionNotice,
 });
 sync.connect();

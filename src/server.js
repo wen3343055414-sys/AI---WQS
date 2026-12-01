@@ -30,6 +30,9 @@ const assets = new Map([
   ["/auth.css", ["auth.css", "text/css; charset=utf-8"]],
   ["/intel.js", ["intel.js", "text/javascript; charset=utf-8"]],
   ["/intel.css", ["intel.css", "text/css; charset=utf-8"]],
+  ["/workflows.css", ["workflows.css", "text/css; charset=utf-8"]],
+  ["/workflow-core.js", ["workflow-core.js", "text/javascript; charset=utf-8"]],
+  ["/workflows.js", ["workflows.js", "text/javascript; charset=utf-8"]],
   ["/favicon.svg", ["favicon.svg", "image/svg+xml"]],
 ]);
 

@@ -1,3 +1,5 @@
+import { validateWorkflows } from "./workflow-core.js";
+
 export const STORAGE_KEY = "zhizuotai.workspace.v1";
 export const CATEGORIES = ["写作", "营销", "编程", "办公", "学习"];
 const MAX_PROMPT_PROJECTS = 100;
@@ -150,6 +152,7 @@ export function createInitialState() {
     version: 1,
     prompts: structuredClone(prompts),
     promptProjects: [],
+    workflows: [],
     sessions: [],
     documents: [],
     tasks: [],
@@ -232,6 +235,7 @@ export function validateState(value) {
     !value.settings.enabledTools.every(id => BUILTIN_TOOLS.some(tool => tool.id === id))
   )) return false;
   // Optional additive fields keep pre-feature workspaces and backups readable.
+  if (value.workflows !== undefined && !validateWorkflows(value.workflows)) return false;
   if (value.todos !== undefined && (
     !Array.isArray(value.todos) || value.todos.length > 1000 || !uniqueIds(value.todos) ||
     !value.todos.every(todo => isId(todo.id) && isText(todo.title, 100) && Boolean(todo.title.trim()) &&

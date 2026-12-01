@@ -13,6 +13,9 @@ for (const name of [
   "auth.css",
   "intel.js",
   "intel.css",
+  "workflows.css",
+  "workflow-core.js",
+  "workflows.js",
   "favicon.svg",
 ]) {
   await cp(

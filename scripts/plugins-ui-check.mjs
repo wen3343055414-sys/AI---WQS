@@ -20,8 +20,13 @@ const mcp = await mcpFixture({ sse: true, delayMs: 200, decorateResult(call, res
 } });
 const standInPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHQsAAAAASUVORK5CYII=';
 const fence = '\x60'.repeat(3);
-const bridge = await bridgeFixture({ images: true, decorateReply(input) {
+const bridge = await bridgeFixture({ images: true, async decorateReply(input) {
   const content = input.messages.at(-1).content;
+  if (content.includes('制作工作流联调演示站')) {
+    const stage = content.match(/\n\n任务 ([^\n]+)/)?.[1] || '项目';
+    if (stage === '界面设计' || stage === '功能开发') await new Promise(resolve => setTimeout(resolve, 2700));
+    return { content: stage + '联调结果', finishReason: 'stop' };
+  }
   if (content.includes('文件：需求.md')) return {
     content: ['归档附件联调', fence + 'markdown filename="联调计划.md"', '# 资料空间计划', fence].join('\n'),
     files: [{ name: '封面.png', mime: 'image/png', data: standInPng }],
@@ -363,7 +368,71 @@ try {
       'Material space must fit the ' + width + 'px viewport');
     await page.screenshot({ path: path.join(output, 'material-space-mobile-' + width + '.png') });
   }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator('#sidebar').getByRole('link', { name: '工作流量化', exact: true }).click();
+  await page.getByRole('heading', { name: '工作流量化', exact: true }).waitFor();
+  const board = page.locator('#workflow-board');
+  await board.getByRole('button', { name: '新建工作流', exact: true }).click();
+  const definition = page.locator('[data-flow-form="definition"]');
+  await definition.getByLabel('名称').fill('并行开发联调');
+  await definition.getByLabel('项目目标').fill('制作工作流联调演示站');
+  await definition.getByRole('button', { name: '创建工作流', exact: true }).click();
+  await page.waitForURL(url => url.hash.startsWith('#workflows/workflow-'));
+  await board.getByRole('combobox', { name: '切换工作流' }).waitFor();
+  const boardNodes = board.locator('.flow-node');
+  assert.equal(await boardNodes.count(), 5);
+  const designHandle = board.getByRole('button', { name: '选择节点 界面设计', exact: true });
+  await designHandle.scrollIntoViewIfNeeded();
+  const design = designHandle.locator('..'), handle = await designHandle.boundingBox();
+  assert.ok(handle);
+  const beforeMove = await design.evaluate(node => node.style.left);
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 40, handle.y + handle.height / 2 + 14, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(old => {
+    const node = document.querySelector('[aria-label="选择节点 界面设计"]')?.parentElement;
+    return node && node.style.left !== old;
+  }, beforeMove);
+  const moved = await design.evaluate(node => node.style.left);
+  await board.getByRole('button', { name: '添加测试审查', exact: true }).click();
+  assert.equal(await boardNodes.count(), 6);
+  const review = board.getByRole('button', { name: '选择节点 测试审查', exact: true }).last().locator('..');
+  await design.getByRole('button', { name: '从 界面设计 连线', exact: true }).click();
+  await review.getByRole('button', { name: '连接到 测试审查', exact: true }).click();
+  assert.equal(await board.locator('.flow-edge').count(), 6);
+  await board.getByRole('button', { name: '选择节点 功能开发', exact: true }).click();
+  const nodeForm = board.locator('[data-flow-form="node"]');
+  assert.equal(await nodeForm.getByLabel('模型', { exact: true }).inputValue(), 'model_fixture_text');
+  await nodeForm.getByLabel('任务指令').fill('交付演示站的实现和验证步骤。');
+  await nodeForm.getByRole('button', { name: '保存节点', exact: true }).click();
+  const startFlow = board.getByRole('button', { name: '运行工作流', exact: true });
+  await startFlow.click();
+  await page.waitForFunction(() => document.querySelectorAll('.flow-cursor:not([hidden])').length === 2);
+  const stageModels = await board.locator('.flow-cursor:not([hidden]) strong').allTextContents();
+  assert.ok(stageModels.includes('fixture-text') && stageModels.includes('fixture-model'));
+  await page.screenshot({ path: path.join(output, 'workflow-parallel-desktop.png') });
+  await page.waitForFunction(() => String(document.querySelector('.flow-run-status')?.dataset.status) === 'success');
+  const workflowCalls = bridge.state.calls.filter(call => call.messages.at(-1).content.includes('制作工作流联调演示站'));
+  assert.equal(workflowCalls.length, 6);
+  const reviewInput = workflowCalls.find(call => call.messages.at(-1).content.includes('界面设计联调结果') &&
+    call.messages.at(-1).content.includes('功能开发联调结果'));
+  assert.ok(reviewInput, 'The shared review gets the results of both upstream models');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => String(document.querySelector('.flow-run-status')?.dataset.status) === 'success');
+  assert.equal(await design.evaluate(node => node.style.left), moved);
+  assert.equal(await board.locator('.flow-edge').count(), 6);
+  await designHandle.click();
+  await board.getByRole('button', { name: '查看结果', exact: true }).click();
+  await page.getByText('界面设计联调结果', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '关闭弹窗', exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => Math.abs(document.querySelector('.workspace').getBoundingClientRect().left) < 0.5);
+  assert.ok(await board.evaluate(element => element.scrollWidth <= element.clientWidth));
+  await board.getByRole('button', { name: '适应画布', exact: true }).click();
+  await page.screenshot({ path: path.join(output, 'workflow-mobile.png'), fullPage: true });
   assert.deepEqual(errors, []);
+  console.log('Workflow passed: sidebar navigation, creation, drag, linking, model selection, concurrent cursors, downstream inputs, persistence, results, and mobile layout.');
   console.log('Material space passed: archived model files from both conversation modes, uploaded attachments, type filters, download, original conversation, reload, and responsive layout.');
   console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
   console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, isolation from AI chat, and mobile layout.');
