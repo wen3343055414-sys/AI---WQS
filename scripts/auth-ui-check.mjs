@@ -366,7 +366,7 @@ try {
   await page.locator("#message-input").fill("新对话的临时输入");
   await page.locator('#sidebar a[href="#chat"]').click();
   await page.locator(".chat-layout").waitFor();
-  assert.equal(await page.getByRole("button", { name: "总结文档", exact: true }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: "总结文档", exact: true }).count(), 0);
   assert.equal(await page.locator("#message-input").inputValue(), "");
   await page.locator("#message-input").fill("AI 对话的临时输入");
   await page.goto(base + "/#new-chat");
@@ -376,7 +376,8 @@ try {
   await page.waitForFunction(() => document.activeElement?.id === "message-input");
   assert.equal(await page.locator("#message-input").inputValue(), "");
   await page.locator('#sidebar a[href="#chat"]').click();
-  await page.locator(".chat-mode-switch").waitFor();
+  await page.locator(".chat-layout").waitFor();
+  assert.equal(await page.locator(".chat-mode-switch").count(), 0);
   assert.equal(await page.locator("#message-input").inputValue(), "AI 对话的临时输入");
   await page.locator("#message-input").fill("");
   await pinnedConversation.click();

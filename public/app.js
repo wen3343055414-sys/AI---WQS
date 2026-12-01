@@ -35,7 +35,6 @@ import {
   validateChatSetup,
   removeSession,
   searchWorkspace,
-  STARTERS,
   saveTodo,
   setTodoDone,
   removeTodo,
@@ -50,7 +49,7 @@ import { ModelUsageView } from "./usage.js";
 import { AccountSettingsView } from "./account-settings.js";
 import { ChatRuns, chatRunning } from "./chat-runs.js";
 import { AIChatLayout, ConversationSidebar, ConversationList, ChatHeader, AgentMemberPanel, AgentMemberCards,
-  CollaborationProgress, LiveAnswers, MessageList, AgentSelector, conversationFilters, roomMarkdown } from "./chat-center.js";
+  CollaborationProgress, LiveAnswers, MessageList, AgentSelector, NewChatSidebar, conversationFilters, roomMarkdown } from "./chat-center.js";
 
 const paths = {
   square: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
@@ -207,7 +206,7 @@ const chatMentions = new Map();
 const emptyChatSetup = { mode: "single", members: [], leadKey: "" };
 let newChatSetup = emptyChatSetup, chatQuery = "", chatPanel = "", mentionIndex = 0;
 let roomFilter = "all", roomMembersHidden = false;
-const roomTargets = new Map(), roomOptions = new Map();
+const roomTargets = new Map();
 const defaultRoomOptions = Object.freeze({ web: false, deep: false });
 const roomRendered = new WeakMap();
 let focusNewConversation = "";
@@ -237,12 +236,21 @@ const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
 const SIDEBAR_WIDTH_KEY = "zhizuotai.sidebar.width.v1";
 const SIDEBAR_MIN_WIDTH = 180;
 const SIDEBAR_MAX_WIDTH = 400;
-let sidebarCollapsed = false;
-let sidebarWidth = null, sidebarDrag = null;
+const THREADS_VIEW_KEY = "zhizuotai.new-chat.sidebar.hidden.v1";
+const THREADS_WIDTH_KEY = "zhizuotai.new-chat.sidebar.width.v1";
+const THREADS_MIN_WIDTH = 176;
+const THREADS_MAX_WIDTH = 420;
+let sidebarCollapsed = false, threadsHidden = false, threadsDrawerOpen = false;
+let sidebarWidth = null, threadsWidth = 232, sidebarDrag = null;
+const threadSections = new Set(["projects"]);
 try {
   sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true";
   const savedWidth = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
   if (Number.isInteger(savedWidth) && savedWidth >= SIDEBAR_MIN_WIDTH && savedWidth <= SIDEBAR_MAX_WIDTH) sidebarWidth = savedWidth;
+  threadsHidden = localStorage.getItem(THREADS_VIEW_KEY) === "true";
+  const savedThreadsWidth = Number(localStorage.getItem(THREADS_WIDTH_KEY));
+  if (Number.isInteger(savedThreadsWidth) && savedThreadsWidth >= THREADS_MIN_WIDTH && savedThreadsWidth <= THREADS_MAX_WIDTH)
+    threadsWidth = savedThreadsWidth;
 } catch { /* Layout remains usable when storage is unavailable. */ }
 
 function route() {
@@ -302,9 +310,14 @@ function aiModelOptions(key = state.settings.modelKey || "") {
     [...groups.values()].map(group => `<optgroup label="${e(group.provider)}">${group.models.map(model => `<option value="${e(model.key)}" ${key === model.key ? 'selected' : ''}>${e(model.name)}${model.name !== model.id ? ` · ${e(model.id)}` : ''}</option>`).join('')}</optgroup>`).join('');
 }
 function modelPrivacy() {
-  const setup = route().page === "chat" ? chatSetup() : emptyChatSetup;
-  if (route().page === "new-chat" && activeModel().ready) return `消息和附件会发送给 ${activeModel().provider}。`;
-  if (setup.mode === "single" && activeModel().ready) return `消息和选入的资料会发送给 ${activeModel().provider}。`;
+  if (route().page === "new-chat") {
+    const model = activeModel();
+    if (model.ready) return `消息和附件会发送给 ${model.provider}。`;
+  } else {
+    const setup = chatSetup();
+    const model = activeModel(roomModelKey(setup));
+    if (setup.mode === "single" && model.ready) return `消息和选入的资料会发送给 ${model.provider}。`;
+  }
   return '消息和选入的资料会发送给所选模型服务。';
 }
 function refreshModelConfig(force = false) {
@@ -321,9 +334,8 @@ function refreshModelConfig(force = false) {
       modelConfig = value;
       updateCatalog ||= changed;
       if (changed) {
-        const selector = document.querySelector('[data-setting="modelKey"], [data-setting="roomModelKey"]');
-        if (selector && document.activeElement !== selector)
-          selector.innerHTML = aiModelOptions(selector.dataset.setting === "roomModelKey" ? roomModelKey() : undefined);
+        const selector = document.querySelector('[data-setting="modelKey"]');
+        if (selector && document.activeElement !== selector) selector.innerHTML = aiModelOptions();
         const roster = document.querySelector('#chat-members-body');
         if (roster) {
           const focusedClose = roster.querySelector(".chat-members-close") === document.activeElement;
@@ -382,8 +394,7 @@ async function sendChat(content, draftKey) {
   const targets = !simple && setup.mode !== "single" ? respondingMembers(draftKey) : [];
   const individual = targets.length === 1 ? setup.members.find(member => member.modelKey === targets[0]) : null;
   const type = draftTypes.get(draftKey) || "AI 对话";
-  const options = roomOptions.get(draftKey) || defaultRoomOptions;
-  const pluginIds = setup.mode === "single" || individual ? [...selectedPluginIds] : [];
+  const pluginIds = simple ? [...selectedPluginIds] : [];
   const accountCycle = chatAccountCycle;
   await refreshModelConfig(true);
   if (accountCycle !== chatAccountCycle) return;
@@ -408,7 +419,7 @@ async function sendChat(content, draftKey) {
   }
   const text = content.trim() || (files.length ? "请帮我查看这些附件。" : "");
   const result = mutate(next => {
-    const plan = setup.mode !== "single" && !pluginIds.length;
+    const plan = setup.mode !== "single";
     const started = plan ? beginChatPlan(next, session?.id, text, type, setup, modelConfig.models, targets) :
       beginChat(next, session?.id, text, type, individual?.modelKey || modelKey, pluginIds);
     const saved = next.sessions.find(item => item.id === started.sessionId);
@@ -417,7 +428,7 @@ async function sendChat(content, draftKey) {
     if (!simple) {
       saved.chatSetup = setup;
       saved.chatSeen = saved.updatedAt;
-      task.roomOptions = { ...options };
+      task.roomOptions = { ...defaultRoomOptions };
       const member = plan ? null : individual || chatMembers(session, setup)[0];
       if (member?.modelKey) task.agent = { ...chatProfile(member), modelKey: member.modelKey,
         name: member.name || model.name || model.model, provider: member.provider || model.provider || "",
@@ -441,11 +452,11 @@ async function sendChat(content, draftKey) {
   if (!simple) {
     chatMentions.delete(draftKey);
     roomTargets.delete(draftKey);
-    if (!session) { roomOptions.set(result.sessionId, options); roomOptions.delete(draftKey); newChatSetup = emptyChatSetup; }
+    if (!session) newChatSetup = emptyChatSetup;
   }
   chatPanel = "";
   go(from.page, result.sessionId);
-  if (simple || pluginIds.length) await performChat(result.taskId);
+  if (simple) await performChat(result.taskId);
   else await roomRuns.start(result.taskId);
 }
 async function flushWorkspace(accountCycle) {
@@ -632,11 +643,11 @@ function modelOptions() {
     )
     .join("");
 }
-function composerModelControls(room = false) {
+function composerModelControls() {
   const plugins = selectedPluginIds.size ? `插件 ${selectedPluginIds.size}` : "插件";
   return `${button("plugin-picker", `<span data-plugin-choice-label>${plugins}</span>`, "puzzle", "composer-plugin" + (selectedPluginIds.size ? " active" : ""), sync?.authenticated ? "" : "disabled")}
     <select class="model-select" aria-label="选择助手" data-setting="model">${modelOptions()}</select>
-    <select class="model-select ai-model-select" aria-label="选择 AI 模型" data-setting="${room ? "roomModelKey" : "modelKey"}">${aiModelOptions(room ? roomModelKey() : undefined)}</select>`;
+    <select class="model-select ai-model-select" aria-label="选择 AI 模型" data-setting="modelKey">${aiModelOptions()}</select>`;
 }
 function chatComposerProblem(setup, targets, model = activeModel(), files = noChatFiles) {
   if (setup.mode === "single") {
@@ -779,7 +790,6 @@ function MessageComposer(session, simple) {
   const targets = single ? [] : respondingMembers(key);
   const readyMembers = single ? [] : chatMembers(session, setup).filter(item => item.ready);
   const selected = readyMembers.filter(member => targets.includes(member.modelKey));
-  const options = roomOptions.get(key) || defaultRoomOptions;
   const model = simple ? activeModel() : activeModel(roomModelKey());
   const problem = chatComposerProblem(setup, targets, model, files);
   const placeholder = simple && !session ? "输入你的问题，或描述你想完成的事…" :
@@ -788,8 +798,6 @@ function MessageComposer(session, simple) {
   const loadingFiles = chatFileLoads.has(key);
   const sending = chatPending || !simple && roomRuns.busy();
   const disabled = sending || problem || hasPluginApproval(session?.id) || loadingFiles || (!files.length && !draft.trim());
-  const hasTools = single || selected.length === 1;
-  const pluginText = selectedPluginIds.size ? "插件 " + selectedPluginIds.size : "插件";
   return `<form class="composer chat-input${simple ? " new-chat-input" : " room-composer"}" id="message-form" data-draft="${e(key)}">
     <label class="visually-hidden" for="message-input">输入消息</label>
     ${selected.length ? button("chat-clear-mention", `<span>${e(selected.map(member => "@" + member.name).join(" · "))}</span>${icon("close")}`,
@@ -800,16 +808,10 @@ function MessageComposer(session, simple) {
     <div class="composer-bottom"><div class="composer-controls">
       ${button("chat-upload", "", "plus", "icon-button new-chat-upload",
         `aria-label="上传图片或文件" title="上传图片或文件" ${loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS ? "disabled" : ""}`)}
-      ${simple ? "" : iconButton("attach", "从资料空间添加文本", "clip")}
-      ${single ? composerModelControls(!simple) : `
+      ${simple ? composerModelControls() : single ? "" : `
         ${AgentSelector(button, targets, readyMembers.length > 0)}
-        ${iconButton("chat-open-mention", "@ 指定成员", "at", `aria-expanded="false" aria-controls="chat-mention-menu" ${readyMembers.length ? "" : "disabled"}`)}
-        ${button("plugin-picker", `<span data-plugin-choice-label>${pluginText}</span>`, "puzzle", "composer-plugin",
-          hasTools && sync?.authenticated ? "" : 'disabled title="指定一位成员后可选择插件"')}`}
-      ${simple ? "" : button("room-option", "联网", "globe", "room-control",
-        `data-id="web" aria-label="联网搜索" title="从维基百科查找公开资料" aria-pressed="${options.web}"`)}
-      ${simple ? "" : button("room-option", "深度思考", "spark", "room-control",
-        `data-id="deep" aria-label="深度思考" aria-pressed="${options.deep}"`)}
+        ${iconButton("chat-open-mention", "@ 指定成员", "at",
+          `aria-expanded="false" aria-controls="chat-mention-menu" ${readyMembers.length ? "" : "disabled"}`)}`}
     </div><div class="composer-submit">
       ${iconButton("data-use", "查看消息如何处理", "shield")}
       ${simple ? "" : button("chat-stop", "", "square", "room-stop icon-button",
@@ -1602,10 +1604,11 @@ function chatModelAvatar(name = "", provider = "") {
   return `<span class="chat-model-avatar model-${color}" aria-hidden="true">${icon(shape)}</span>`;
 }
 function chatConversationRows(session) {
-  const sessions = sortedConversations(chatQuery).filter(item => conversationPage(item) === "chat" &&
+  const sessions = sortedConversations(chatQuery).filter(item => !item.simple &&
     Boolean(item.archived) === (roomFilter === "archived") &&
-    (["all", "archived"].includes(roomFilter) || (roomFilter === "favorite" ? item.favorite : (item.chatSetup?.mode || "single") === roomFilter)));
-  const draft = !session && !chatQuery.trim() && roomFilter === "all" ? [{ id: "", title: "新对话", chatSetup: newChatSetup }] : [];
+    (["all", "archived"].includes(roomFilter) || (item.chatSetup?.mode || "single") === roomFilter));
+  const draft = !session && !chatQuery.trim() && roomFilter !== "archived" &&
+    (roomFilter === "all" || newChatSetup.mode === roomFilter) ? [{ id: "", title: "新对话", chatSetup: newChatSetup }] : [];
   return ConversationList({ items: [...draft, ...sessions], session, pending: id => state.tasks.find(task => task.sessionId === id),
     avatar: chatModelAvatar, members: chatMembers, icon });
 }
@@ -1654,8 +1657,7 @@ function chatWelcome(mode) {
   return `<div class="chat-welcome"><div class="chat-hero" data-mode="${mode}" aria-hidden="true">
     <div class="chat-hero-orbit"></div><div class="chat-hero-node chat-hero-left">${icon("waves")}</div>
     <div class="chat-hero-node chat-hero-center">${icon(mode === "single" ? "spark" : chatModeIcon[mode])}</div><div class="chat-hero-node chat-hero-right">${icon("diamond")}</div>
-    </div><h2>${title}</h2><div class="chat-starters" role="group" aria-label="对话快捷方式">${STARTERS.map(starter =>
-      button("starter", `<span class="chat-starter-icon tone-${starter.tone}">${icon(starter.icon)}</span><span>${e(starter.title)}</span>`, "", "chat-starter", `data-id="${starter.id}"`)).join("")}</div></div>`;
+    </div><h2>${title}</h2></div>`;
 }
 function chatTranscript(session) {
   if (!session?.messages.length) return chatWelcome(chatSetup(session).mode);
@@ -1704,6 +1706,15 @@ function chatMessagePanel(session, showWelcome = true, room = false) {
 }
 function newChatPage() {
   const session = chatSession();
+  const list = NewChatSidebar({ currentId: session?.id, sessions: sortedConversations().filter(item => item.simple),
+    projects: state.promptProjects || [], folded: threadSections, icon });
+  return `<div class="new-chat-workspace">${list}
+    <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
+      aria-controls="new-chat-list" aria-label="调整对话侧栏宽度" aria-valuemin="${THREADS_MIN_WIDTH}" hidden></div>
+    <button type="button" class="new-chat-list-backdrop" data-action="close-new-chat-list" aria-label="关闭对话侧栏" tabindex="-1" hidden></button>
+    <div class="new-chat-pane">${newChatConversation(session)}</div></div>`;
+}
+function newChatConversation(session) {
   if (session) return `<section class="new-chat new-chat-thread" aria-labelledby="page-title">
     <header class="new-chat-thread-header"><h1 id="page-title" tabindex="-1" title="${e(session.title)}">${e(session.title)}</h1>${chatSessionActions(session)}</header>
     ${chatMessagePanel(session, false)}<div class="new-chat-followup">${MessageComposer(session, true)}</div>
@@ -1724,8 +1735,8 @@ function chatPage() {
   const memberExpanded = chatPanel === "members" || !roomMembersHidden;
   return AIChatLayout({
     panel: chatPanel, membersHidden: roomMembersHidden,
-    sidebar: ConversationSidebar({ filter: roomFilter, archived: roomFilter === "archived",
-      list: chatConversationRows(session), search: searchField("chat-search", "搜索会话", chatQuery), button, iconButton }),
+    sidebar: ConversationSidebar({ filter: roomFilter,
+      list: chatConversationRows(session), search: searchField("chat-search", "搜索聊天", chatQuery), button, iconButton }),
     header: ChatHeader({ title: session?.title || "新对话", mode, panel: chatPanel, memberExpanded, members, avatar, actions, button, icon }),
     messages: chatMessagePanel(session, true, true),
     composer: session?.archived ? '<div class="room-archived-notice">恢复会话后继续对话</div>' : MessageComposer(session, false),
@@ -1841,7 +1852,7 @@ async function regenerateRoom(session, userMessage, member, replace = "", retry 
   const taskId = mutate(next => {
     if (next.tasks.length >= 1000) throw new Error("对话请求记录已达上限。");
     const task = { id: uid("task"), requestId: uid("request"), assistant: next.settings.model, ...(key ? { modelKey: key } : {}),
-      roomOptions: { ...(roomOptions.get(session.id) || defaultRoomOptions), ...(retry ? { retry } : {}) }, userMessageId: userMessage.id,
+      roomOptions: { ...defaultRoomOptions, ...(retry ? { retry } : {}) }, userMessageId: userMessage.id,
       ...(replace ? { replaceMessageId: replace } : {}), ...(model.imageInput ? { imageInput: true } : {}),
       sessionId: session.id, title: userMessage.content.slice(0, 60), type: "重新生成",
       status: "pending", createdAt: new Date().toISOString() };
@@ -2072,12 +2083,14 @@ function render() {
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${SIDEBAR_MIN_WIDTH}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="关闭侧边栏" tabindex="-1"></button>
     <div class="workspace">
-      <header class="topbar"></header>
+      <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", "显示对话侧栏", "sidebar-open",
+        'aria-controls="new-chat-list" aria-expanded="false" data-new-chat-toggle') : ""}</header>
       <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge" || page === "settings") refreshMaterials();
   if (page === "settings") void accountView.load();
   syncSidebar();
+  syncNewChatList();
   workflows.mount();
   intel.mount();
   usage.mount();
@@ -2096,11 +2109,11 @@ function render() {
     freshInput.focus({ preventScroll: true });
     freshInput.setSelectionRange(...caret);
   }
-  if (focusNewConversation === page && !current.id) {
+  if (focusNewConversation === page) {
     focusNewConversation = "";
     requestAnimationFrame(() => {
       const current = route();
-      if (current.page === page && !current.id) document.querySelector("#message-input")?.focus();
+      if (current.page === page) document.querySelector("#message-input")?.focus();
     });
   }
   sync?.refreshStatus();
@@ -2415,37 +2428,88 @@ async function addFiles(files, cycle) {
     );
   else if (count) toast(`已添加 ${count} 份资料`);
 }
-function sidebarWidthLimit() {
-  return Math.min(SIDEBAR_MAX_WIDTH, Math.floor(innerWidth * 0.4));
+function sidebarWidthLimit(threads = false) {
+  if (!threads) return Math.min(SIDEBAR_MAX_WIDTH, Math.floor(innerWidth * 0.4));
+  const width = app.querySelector(".workspace")?.clientWidth || innerWidth;
+  return Math.max(THREADS_MIN_WIDTH, Math.min(THREADS_MAX_WIDTH, Math.floor(width * .42), width - 320));
+}
+function resizeValue(handle, limit, width) {
+  handle?.setAttribute("aria-valuemax", String(limit));
+  handle?.setAttribute("aria-valuenow", String(width));
+  handle?.setAttribute("aria-valuetext", `${width} 像素`);
 }
 function syncSidebarWidth() {
   if (mobile.matches) return;
   const root = document.documentElement;
-  const preferred = sidebarDrag?.width ?? sidebarWidth;
+  const preferred = (sidebarDrag && !sidebarDrag.threads ? sidebarDrag.width : null) ?? sidebarWidth;
   const limit = sidebarWidthLimit();
   const width = preferred === null
     ? Number.parseInt(getComputedStyle(root).getPropertyValue("--sidebar-default-width"), 10)
     : Math.min(limit, Math.max(SIDEBAR_MIN_WIDTH, preferred));
   if (preferred === null) root.style.removeProperty("--sidebar-expanded-width");
   else root.style.setProperty("--sidebar-expanded-width", `${width}px`);
-  const handle = app.querySelector("[data-sidebar-resize]");
-  handle?.setAttribute("aria-valuemax", String(limit));
-  handle?.setAttribute("aria-valuenow", String(width));
-  handle?.setAttribute("aria-valuetext", `${width} 像素`);
+  resizeValue(app.querySelector("[data-sidebar-resize]"), limit, width);
+  const workspace = app.querySelector(".new-chat-workspace");
+  if (workspace) {
+    const max = sidebarWidthLimit(true);
+    const proposed = (sidebarDrag?.threads ? sidebarDrag.width : null) ?? threadsWidth;
+    const width = Math.min(max, Math.max(THREADS_MIN_WIDTH, proposed));
+    workspace.style.setProperty("--threads-width", `${width}px`);
+    resizeValue(workspace.querySelector("[data-chat-list-resize]"), max, width);
+  }
 }
-function saveSidebarWidth(width) {
-  sidebarWidth = Math.min(sidebarWidthLimit(), Math.max(SIDEBAR_MIN_WIDTH, Math.round(width)));
-  try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth)); } catch { /* The in-memory width still applies. */ }
+function saveSidebarWidth(width, threads = false) {
+  const value = Math.min(sidebarWidthLimit(threads), Math.max(threads ? THREADS_MIN_WIDTH : SIDEBAR_MIN_WIDTH, Math.round(width)));
+  if (threads) threadsWidth = value; else sidebarWidth = value;
+  try { localStorage.setItem(threads ? THREADS_WIDTH_KEY : SIDEBAR_WIDTH_KEY, String(value)); } catch { /* The in-memory width still applies. */ }
   syncSidebarWidth();
 }
 function finishSidebarDrag(save = false) {
   if (!sidebarDrag) return;
-  const { handle, pointerId, width, startWidth } = sidebarDrag;
+  const { handle, pointerId, width, startWidth, threads } = sidebarDrag;
   sidebarDrag = null;
   if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
-  if (save && width !== null && width !== startWidth) saveSidebarWidth(width);
+  if (save && width !== null && width !== startWidth) saveSidebarWidth(width, threads);
   else syncSidebarWidth();
   document.body.classList.remove("sidebar-resizing");
+}
+function syncNewChatList() {
+  const workspace = app.querySelector(".new-chat-workspace");
+  if (!workspace) return;
+  const drawer = mobile.matches && threadsDrawerOpen;
+  const visible = mobile.matches ? drawer : !threadsHidden;
+  const panel = workspace.querySelector("#new-chat-list");
+  panel.hidden = !visible;
+  workspace.dataset.listVisible = String(visible);
+  workspace.querySelector(".new-chat-pane").inert = drawer;
+  workspace.querySelector(".new-chat-list-backdrop").hidden = !drawer;
+  workspace.querySelector("[data-chat-list-resize]").hidden = mobile.matches || !visible;
+  const toggle = app.querySelector("[data-new-chat-toggle]");
+  const label = visible ? "隐藏对话侧栏" : "显示对话侧栏";
+  toggle.setAttribute("aria-expanded", String(visible));
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+  toggle.innerHTML = icon(visible ? "sidebar-close" : "sidebar-open");
+  syncSidebarWidth();
+}
+function closeNewChatList(focus = true) {
+  if (!threadsDrawerOpen) return;
+  threadsDrawerOpen = false;
+  syncNewChatList();
+  if (focus) app.querySelector("[data-new-chat-toggle]")?.focus();
+}
+function toggleNewChatList() {
+  if (mobile.matches) {
+    if (threadsDrawerOpen) { closeNewChatList(); return; }
+    setMenu(false, false);
+    threadsDrawerOpen = true;
+  } else {
+    finishSidebarDrag();
+    threadsHidden = !threadsHidden;
+    try { localStorage.setItem(THREADS_VIEW_KEY, String(threadsHidden)); } catch { /* The current layout still applies. */ }
+  }
+  syncNewChatList();
+  if (threadsDrawerOpen) app.querySelector("#new-chat-list summary")?.focus();
 }
 function syncSidebar() {
   const drawerOpen = mobile.matches && document.body.classList.contains("sidebar-open");
@@ -2460,7 +2524,7 @@ function syncSidebar() {
   const toggleHost = hidden ? app.querySelector(".topbar") : sidebar.querySelector(".sidebar-header");
   const moved = toggle.parentElement !== toggleHost;
   if (moved) toggleHost.append(toggle);
-  if (compact || mobile.matches) finishSidebarDrag();
+  if (mobile.matches || compact && !sidebarDrag?.threads) finishSidebarDrag();
   handle.hidden = compact || mobile.matches;
   syncSidebarWidth();
   sidebar.inert = hidden;
@@ -2475,6 +2539,7 @@ function syncSidebar() {
 }
 function setMenu(open, restoreFocus = true) {
   if (open && mobile.matches) {
+    closeNewChatList(false);
     if (chatPanel) setChatPanel("", false);
     app.querySelector(".row-actions[open]")?.removeAttribute("open");
   }
@@ -2522,6 +2587,12 @@ async function handleAction(target) {
     case "close-menu":
       setMenu(false);
       break;
+    case "toggle-new-chat-list":
+      toggleNewChatList();
+      break;
+    case "close-new-chat-list":
+      closeNewChatList();
+      break;
     case "close-dialog":
       closeDialog();
       break;
@@ -2557,6 +2628,9 @@ async function handleAction(target) {
       if (route().page === "tasks") {
         app.querySelector("#history-results").innerHTML = historyResults();
         conversationMenuFocus(id);
+      } else if (route().page === "new-chat") {
+        render();
+        app.querySelector(".new-chat-thread-header .row-actions summary")?.focus({ preventScroll: true });
       } else {
         const list = app.querySelector("#chat-session-list");
         if (list) list.innerHTML = chatConversationRows(chatSession());
@@ -2599,7 +2673,7 @@ async function handleAction(target) {
       break;
     case "chat-filter":
       if (!Object.hasOwn(conversationFilters, id) && id !== "archived") break;
-      roomFilter = id;
+      roomFilter = roomFilter === id ? "all" : id;
       render();
       document.querySelector(`[data-action="chat-filter"][data-id="${id}"]`)?.focus({ preventScroll: true });
       break;
@@ -2638,14 +2712,6 @@ async function handleAction(target) {
     case "chat-targets":
       roomTargetsDialog();
       break;
-    case "room-option": {
-      if (!Object.hasOwn(defaultRoomOptions, id)) break;
-      const key = chatDraftKey(session), options = roomOptions.get(key) || defaultRoomOptions;
-      const enabled = !options[id];
-      roomOptions.set(key, { ...options, [id]: enabled });
-      target.setAttribute("aria-pressed", String(enabled));
-      break;
-    }
     case "chat-stop": {
       const run = roomRun(session);
       if (!chatRunning(run)) break;
@@ -2711,16 +2777,6 @@ async function handleAction(target) {
         });
         render();
       });
-      break;
-    }
-    case "chat-mode": {
-      if (roomRuns.busy() || chatPending) throw new Error("请先完成当前回复。");
-      const setup = chatSetup(session);
-      if (!Object.hasOwn(CHAT_MODES, id) || setup.mode === id) break;
-      saveChatSetup(session, { ...setup, mode: id });
-      render();
-      document.querySelector(`[data-action="chat-mode"][data-id="${id}"]`)?.focus();
-      if (id !== "single" && !setup.members.length && (modelConfig.models?.length || modelConfigPending)) await showChatTeam();
       break;
     }
     case "chat-team":
@@ -2889,11 +2945,6 @@ async function handleAction(target) {
       closeDialog();
       go("knowledge");
       break;
-    case "starter": {
-      const s = STARTERS.find((s) => s.id === id);
-      if (s) draftChat(s.text, s.title, "chat");
-      break;
-    }
     case "favorite": {
       const p = state.prompts.find((p) => p.id === id);
       if (!p) break;
@@ -3040,7 +3091,6 @@ async function handleAction(target) {
           chatFileLoads.delete(id);
           chatMentions.delete(id);
           roomTargets.delete(id);
-          roomOptions.delete(id);
           const input = document.querySelector("#message-input");
           if (input?.form.dataset.draft === id) input.value = "";
           go(route().page === "new-chat" ? "new-chat" : "chat");
@@ -3308,13 +3358,23 @@ async function handleAction(target) {
   }
 }
 
+const resizeSelector = "[data-sidebar-resize], [data-chat-list-resize]";
+app.addEventListener("toggle", event => {
+  const section = event.target.dataset?.newChatSection;
+  if (!section || !event.target.isConnected) return;
+  if (event.target.open) threadSections.delete(section);
+  else threadSections.add(section);
+}, true);
 app.addEventListener("pointerdown", event => {
-  const handle = event.target.closest("[data-sidebar-resize]");
+  const handle = event.target.closest(resizeSelector);
   if (!handle || handle.hidden || event.button !== 0 || !event.isPrimary || sidebarDrag) return;
   event.preventDefault();
-  const startWidth = Math.round(app.querySelector("#sidebar").getBoundingClientRect().width);
+  const threads = handle.matches("[data-chat-list-resize]");
+  const panel = document.getElementById(handle.getAttribute("aria-controls"));
+  const startWidth = Math.round(panel.getBoundingClientRect().width);
+  handle.focus({ preventScroll: true });
   handle.setPointerCapture(event.pointerId);
-  sidebarDrag = { handle, pointerId: event.pointerId, x: event.clientX, startWidth, width: null };
+  sidebarDrag = { handle, threads, pointerId: event.pointerId, x: event.clientX, startWidth, width: null };
   document.body.classList.add("sidebar-resizing");
 });
 app.addEventListener("pointermove", event => {
@@ -3330,22 +3390,24 @@ app.addEventListener("pointercancel", endSidebarPointer);
 app.addEventListener("lostpointercapture", endSidebarPointer);
 app.addEventListener("keydown", event => {
   const handle = event.target;
-  if (!handle.matches("[data-sidebar-resize]") || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!handle.matches(resizeSelector) || event.ctrlKey || event.metaKey || event.altKey) return;
+  const threads = handle.matches("[data-chat-list-resize]");
   const current = Number(handle.getAttribute("aria-valuenow"));
   let width;
   switch (event.key) {
     case "ArrowLeft": width = current - 10; break;
     case "ArrowRight": width = current + 10; break;
-    case "Home": width = SIDEBAR_MIN_WIDTH; break;
-    case "End": width = sidebarWidthLimit(); break;
+    case "Home": width = threads ? THREADS_MIN_WIDTH : SIDEBAR_MIN_WIDTH; break;
+    case "End": width = sidebarWidthLimit(threads); break;
     default: return;
   }
   event.preventDefault();
-  saveSidebarWidth(width);
+  saveSidebarWidth(width, threads);
 });
 
 document.addEventListener("click", (event) => {
   const target = event.target.closest("[data-action]");
+  if (event.target.closest("#new-chat-list a")) closeNewChatList(false);
   if (!event.target.closest("#chat-mention-menu, #message-input, [data-action='chat-open-mention']")) updateMentionMenu(undefined);
   if (event.target.closest(".chat-session-list a") && chatPanel) setChatPanel("", false);
   document.querySelectorAll(".row-actions[open]").forEach(menu => {
@@ -3634,12 +3696,6 @@ document.addEventListener("change", async (event) => {
       document.querySelector("#plugin-token-label").hidden = !token.required;
       if (!token.required) token.value = "";
     }
-    if (target.dataset.setting === "roomModelKey") {
-      if (target.value && !modelEntry(target.value)) throw new Error("此模型当前不可用。");
-      saveChatSetup(chatSession(), { ...chatSetup(), singleKey: target.value });
-      render();
-      app.querySelector('[data-setting="roomModelKey"]')?.focus({ preventScroll: true });
-    }
     if (target.dataset.setting === 'modelKey') {
       if (target.value && !(modelConfig.models || []).some(model => model.key === target.value)) throw new Error('此模型不可用，请刷新后重新选择。');
       mutate(next => { next.settings.modelKey = target.value; });
@@ -3737,6 +3793,20 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     closeDialog();
     return;
+  }
+  if (threadsDrawerOpen && event.key === "Escape") {
+    event.preventDefault();
+    closeNewChatList();
+    return;
+  }
+  if (threadsDrawerOpen && event.key === "Tab") {
+    const controls = [...app.querySelectorAll("[data-new-chat-toggle], #new-chat-list summary, #new-chat-list a")]
+      .filter(node => node.getClientRects().length);
+    const current = controls.indexOf(document.activeElement);
+    if (current < 0 || event.shiftKey && current === 0 || !event.shiftKey && current === controls.length - 1) {
+      event.preventDefault();
+      (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+    }
   }
   const menu = document.querySelector(".row-actions[open]");
   if (event.key === "Escape" && menu) {
@@ -3870,6 +3940,7 @@ dialog.addEventListener("click", (event) => {
 window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
   document.body.classList.remove("sidebar-open");
+  threadsDrawerOpen = false;
   chatPanel = "";
   projectPromptQuery = "";
   render();
@@ -3878,7 +3949,11 @@ window.addEventListener("hashchange", () => {
   (document.querySelector("#prompt-project-title") || document.querySelector("#page-title"))?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
-mobile.addEventListener("change", () => setMenu(false, false));
+mobile.addEventListener("change", () => {
+  threadsDrawerOpen = false;
+  setMenu(false, false);
+  syncNewChatList();
+});
 window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); });
 window.addEventListener("blur", () => finishSidebarDrag());
 render();
@@ -3909,7 +3984,6 @@ function clearAccountView() {
   chatFileLoads.clear();
   chatMentions.clear();
   roomTargets.clear();
-  roomOptions.clear();
   roomRuns.clear();
   roomFilter = "all";
   roomMembersHidden = false;

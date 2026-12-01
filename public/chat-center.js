@@ -1,8 +1,6 @@
 import { CHAT_MODES, CHAT_ROLES, escapeHtml as e, markdown } from "./core.js";
 
-export const conversationFilters = {
-  all: "全部会话", single: "我的单聊", group: "AI 群聊", collaborate: "协作任务", favorite: "收藏会话",
-};
+export const conversationFilters = { single: "我的单聊", group: "AI 群聊", collaborate: "协作任务" };
 const statusLabels = { queued: "等待", running: "运行中", success: "已完成", failed: "失败", cancelled: "已停止", interrupted: "已中断" };
 const day = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeZone: "Asia/Shanghai" });
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Shanghai" });
@@ -47,24 +45,37 @@ export function ConversationList({ items, session, pending, avatar, members, ico
   return (pinned.length ? `<section class="chat-pinned-group"><h3>置顶</h3>${pinned.map(row).join("")}</section>` : "") + rest.map(row).join("");
 }
 
-export function ConversationSidebar({ filter, list, search, button, iconButton, archived }) {
-  return `<aside class="chat-sidebar" id="chat-session-panel" aria-label="会话">
-    <div class="chat-panel-title"><h2>会话</h2><div>
-      ${iconButton("chat-filter", archived ? "返回会话" : "已归档", "folder", `data-id="${archived ? "all" : "archived"}" aria-pressed="${archived}"`)}
+export function ConversationSidebar({ filter, list, search, button, iconButton }) {
+  return `<aside class="chat-sidebar" id="chat-session-panel" aria-label="聊天">
+    <div class="chat-panel-title"><h2>聊天</h2><div>
+      ${iconButton("chat-filter", filter === "archived" ? "返回聊天" : "已归档", "folder", `data-id="archived" aria-pressed="${filter === "archived"}"`)}
       ${iconButton("room-create", "新建会话", "plus")}
       ${button("chat-close-panel", "", "close", "icon-button chat-sessions-close", 'aria-label="关闭会话列表" title="关闭会话列表"')}
     </div></div>
     ${search}
-    <div class="room-filters" role="group" aria-label="会话分类">
+    <div class="room-filters" role="group" aria-label="聊天分类">
       ${Object.entries(conversationFilters).map(([value, name]) =>
         button("chat-filter", name, "", "room-filter", `data-id="${value}" aria-pressed="${filter === value}"`)).join("")}</div>
-    ${archived ? '<h3 class="room-archived-title">已归档</h3>' : ""}
+    ${filter === "archived" ? '<h3 class="room-archived-title">已归档</h3>' : ""}
     <div class="chat-session-list" id="chat-session-list">${list}</div></aside>`;
 }
 
-export function ChatModeSwitcher(mode, button) {
-  return `<div class="chat-mode-switch" role="group" aria-label="对话模式">${Object.entries(CHAT_MODES).map(([key, label]) =>
-    button("chat-mode", label, modes[key], "chat-mode-button", `data-id="${key}" aria-pressed="${mode === key}"`)).join("")}</div>`;
+export function NewChatSidebar({ currentId, sessions, projects, folded, icon }) {
+  const item = (href, title, glyph, selected = false) =>
+    `<li><a href="${e(href)}" class="new-chat-list-link" title="${e(title)}" ${selected ? 'aria-current="page"' : ""}>
+      ${icon(glyph)}<span>${e(title)}</span></a></li>`;
+  const threads = (choices, glyph) => choices.map(session =>
+    item("#new-chat/" + encodeURIComponent(session.id), session.title, glyph, session.id === currentId)).join("");
+  const section = (id, label, list, empty = "") =>
+    `<details data-new-chat-section="${id}" ${folded.has(id) ? "" : "open"}>
+      <summary>${icon("chevron")}<span>${label}</span></summary>${list ? `<ul>${list}</ul>` : empty}
+    </details>`;
+  return `<aside class="new-chat-list" id="new-chat-list" aria-label="新对话列表">
+    ${section("pinned", "置顶", threads(sessions.filter(session => session.pinned), "pin"))}
+    ${section("projects", "项目", projects.map(project => item("#projects/" + encodeURIComponent(project.id), project.name, "folder")).join(""))}
+    ${section("recent", "最近", threads(sessions.filter(session => !session.pinned), "chat"),
+      sessions.length ? "" : '<p class="new-chat-list-empty">暂无对话</p>')}
+  </aside>`;
 }
 
 export function ChatHeader({ title, mode, panel, memberExpanded, members, avatar, actions, button, icon }) {
@@ -75,7 +86,6 @@ export function ChatHeader({ title, mode, panel, memberExpanded, members, avatar
       <div class="chat-room-copy"><h1 id="page-title" tabindex="-1" title="${e(title)}">${e(title)}</h1>
         ${members.length ? `<div class="room-title-members">${avatarStack(members, avatar)}<span>${e(mode === "single" ? members[0].name : members.length + " 位成员")}</span></div>` : ""}</div>
     </div>
-    ${ChatModeSwitcher(mode, button)}
     <div class="chat-header-tools">${actions}
       ${button("chat-open-panel", "", "users", "icon-button chat-members-toggle",
         `data-id="members" aria-label="成员" title="成员" aria-controls="chat-members-panel" aria-expanded="${memberExpanded}"`)}
