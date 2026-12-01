@@ -187,6 +187,14 @@ try {
   await firstThread.waitFor();
   await page.locator('#sidebar .sidebar-new-chat').click();
   await page.locator('.new-chat-start #message-form[data-draft="new"]').waitFor();
+  assert.ok(await recent.locator('ul').evaluate(list => {
+    const extra = Array.from({ length: 60 }, () => list.firstElementChild.cloneNode(true));
+    list.append(...extra);
+    const rail = list.closest('#new-chat-list');
+    const scrolls = rail.scrollHeight > rail.clientHeight && rail.getBoundingClientRect().bottom <= innerHeight + 1;
+    extra.forEach(row => row.remove());
+    return scrolls;
+  }), 'A long history must scroll inside the rail and fit in the workspace');
   await send('新对话列表联调乙');
   await page.getByRole('heading', { name: '新对话列表联调乙', exact: true }).waitFor();
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
