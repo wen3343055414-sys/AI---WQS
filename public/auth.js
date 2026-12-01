@@ -141,6 +141,17 @@ export class AuthDialog {
     this.switchingAccount = false;
     this.cancelState = null;
   }
+  forgetUser(user) {
+    const matches = (field, value) => Boolean(user[field] && value?.toLowerCase() === user[field].toLowerCase());
+    const remembered = readRemembered();
+    if (remembered && matches(remembered.method, remembered[remembered.method])) {
+      try { localStorage.removeItem(rememberedKey); } catch {}
+      this.remember = false;
+    }
+    for (const fields of [this.drafts, this.registrationDrafts]) {
+      for (const field of ["account", "email"]) if (matches(field, fields[field])) delete fields[field];
+    }
+  }
   cancel() {
     if (!this.cancellable || this.busy) return;
     if (this.cancelState) Object.assign(this, this.cancelState);

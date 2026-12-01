@@ -235,7 +235,10 @@ export class WorkspaceSync {
     if (this.switchingAccount || this.accountActionBusy) return false;
     if (this.mode !== "server" || !this.authenticated) { this.callbacks.onNotice?.("请先连接并登录工作台。", true); return false; }
     if (this.callbacks.canChangeAccount?.(action) === false) {
-      this.callbacks.onNotice?.(action === "add-account" ? "还有未发送内容或正在进行的对话，请先完成后再添加账号。" : "还有未发送内容，请先保存或清空后再退出账号。", true);
+      const message = action === "add-account" ? "还有未发送内容或正在进行的对话，请先完成后再添加账号。"
+        : action === "delete-account" ? "请先处理未发送内容或等待对话完成，再注销账号。"
+          : "还有未发送内容，请先保存或清空后再退出账号。";
+      this.callbacks.onNotice?.(message, true);
       return false;
     }
     if (this.pending || this.conflict) { this.callbacks.onNotice?.("还有未同步修改，请等待保存完成或先处理冲突。", true); return false; }
@@ -270,5 +273,31 @@ export class WorkspaceSync {
       if (this.authenticated) this.timer = setInterval(() => this.poll(), 8000);
       throw error;
     } finally { this.accountActionBusy = false; }
+  }
+  async deleteAccount(input) {
+    if (!this.authenticated || input.userId !== this.user?.id) throw new Error("账号已切换，请重新登录。");
+    if (this.accountActionBusy || this.switchingAccount || this.connecting || this.busy || this.pending || this.conflict)
+      throw new Error("正在同步账号数据，请稍后重试。");
+    this.accountActionBusy = true;
+    clearInterval(this.timer);
+    this.authCycle++;
+    try {
+      const result = await this.request("/api/account", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+      this.clearPending();
+      this.auth.forgetUser(this.user);
+      this.lastStatus = { ...this.lastStatus, authenticated: false, user: null, setupRequired: result.setupRequired,
+        legacyAccount: this.user.legacy ? "" : this.lastStatus.legacyAccount };
+      this.authenticated = false;
+      this.user = null;
+      this.identity = "";
+      document.body.classList.add("server-locked");
+      this.callbacks.onSignedOut?.();
+      this.showLogin(result.setupRequired);
+      this.status("账号已注销");
+      this.callbacks.onNotice?.("账号已注销");
+    } finally {
+      this.accountActionBusy = false;
+      if (this.authenticated) this.timer = setInterval(() => this.poll(), 8000);
+    }
   }
 }

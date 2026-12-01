@@ -11,6 +11,7 @@ for (const name of [
   "sync.js",
   "auth.js",
   "auth.css",
+  "account-settings.js",
   "intel.js",
   "intel.css",
   "usage.css",

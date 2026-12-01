@@ -12,10 +12,23 @@ export class HttpError extends Error {
     Object.assign(this, { status, code, extra });
   }
 }
-const digest = value => createHash("sha256").update(value).digest("hex");
+export const sessionHash = value => createHash("sha256").update(value).digest("hex");
+export const SESSION_LIFETIME = 7 * 86400_000;
+export const LOGIN_HISTORY_LIMIT = 100;
 const passwordValid = value => typeof value === "string" && value.length >= 10 && value.length <= 128;
 const accountValid = value => /^[a-zA-Z0-9_-]{3,32}$/.test(value);
-const emailValid = value => typeof value === "string" && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+export const emailValid = value => typeof value === "string" && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+export function passwordRecord(password) {
+  if (!passwordValid(password)) throw new HttpError(400, "invalid_password", "密码需要 10–128 个字符。");
+  const salt = randomBytes(16).toString("hex");
+  return { salt, hash: scryptSync(password, salt, 64).toString("hex") };
+}
+function matchesPassword(row, password) {
+  if (!row || typeof password !== "string" || password.length > 128) return false;
+  const expected = Buffer.from(row.hash, "hex");
+  return expected.length === 64 && timingSafeEqual(scryptSync(password, row.salt, 64), expected);
+}
 
 export class WorkspaceStore {
   constructor(directory) {
@@ -33,7 +46,16 @@ export class WorkspaceStore {
       "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL COLLATE NOCASE UNIQUE, email TEXT COLLATE NOCASE UNIQUE, salt TEXT NOT NULL, hash TEXT NOT NULL, created_at TEXT NOT NULL);",
       "CREATE TABLE IF NOT EXISTS user_workspaces (user_id INTEGER PRIMARY KEY REFERENCES users(id), body TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL);",
       "CREATE TABLE IF NOT EXISTS user_sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires_at INTEGER NOT NULL);",
-      "CREATE TABLE IF NOT EXISTS auth_legacy (id INTEGER PRIMARY KEY CHECK(id=1), user_id INTEGER NOT NULL REFERENCES users(id));"
+      "CREATE TABLE IF NOT EXISTS auth_legacy (id INTEGER PRIMARY KEY CHECK(id=1), user_id INTEGER NOT NULL REFERENCES users(id));",
+      `CREATE TABLE IF NOT EXISTS account_profiles (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        display_name TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '', avatar TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT ''
+      );`,
+      `CREATE TABLE IF NOT EXISTS account_logins (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_hash TEXT NOT NULL UNIQUE, signed_in_at INTEGER NOT NULL, method TEXT NOT NULL, device TEXT NOT NULL
+      );`,
+      "CREATE INDEX IF NOT EXISTS account_logins_by_user ON account_logins(user_id,id DESC);"
     ].join("\n"));
     this.db.prepare("INSERT OR IGNORE INTO workspace VALUES (1, ?, 0, ?)").run(JSON.stringify(createInitialState()), new Date().toISOString());
     this.db.prepare("INSERT OR IGNORE INTO instance VALUES (1, ?)").run(randomBytes(16).toString("hex"));
@@ -77,9 +99,7 @@ export class WorkspaceStore {
     email = typeof email === "string" ? email.trim().toLowerCase() : "";
     if (!accountValid(account)) throw new HttpError(400, "invalid_account", "账号需为 3–32 位字母、数字、下划线或短横线。");
     if (!emailValid(email) && !(allowEmptyEmail && !email)) throw new HttpError(400, "invalid_email", "请输入有效的邮箱地址。");
-    if (!passwordValid(password)) throw new HttpError(400, "invalid_password", "密码需要 10–128 个字符。");
-    const salt = randomBytes(16).toString("hex");
-    const hash = scryptSync(password, salt, 64).toString("hex");
+    const { salt, hash } = passwordRecord(password);
     try {
       return this.transaction(() => {
         const first = !this.hasOwner();
@@ -112,28 +132,35 @@ export class WorkspaceStore {
       const field = method === "email" ? "email" : "username";
       row = this.db.prepare("SELECT * FROM users WHERE " + field + "=? COLLATE NOCASE").get(identifier.trim().toLowerCase());
     }
-    if (!row) return null;
-    const expected = Buffer.from(row.hash, "hex");
-    if (expected.length !== 64 || !timingSafeEqual(scryptSync(password, row.salt, 64), expected)) return null;
-    return this.publicUser(row);
+    return matchesPassword(row, password) ? this.publicUser(row) : null;
   }
   checkPassword(password) { return Boolean(this.authenticateUser(undefined, password)); }
-  createSession(userId = this.legacyId()) {
+  verifyUserPassword(userId, password) {
+    return matchesPassword(this.db.prepare("SELECT salt,hash FROM users WHERE id=?").get(userId), password);
+  }
+  createSession(userId = this.legacyId(), login) {
     if (!this.db.prepare("SELECT 1 FROM users WHERE id=?").get(userId)) throw new HttpError(401, "authentication_required", "请先登录账号。");
     const token = randomBytes(32).toString("hex");
-    const hash = digest(token);
-    const expires = Date.now() + 7 * 86400_000;
+    const hash = sessionHash(token);
+    const now = Date.now(), expires = now + SESSION_LIFETIME;
     this.transaction(() => {
-      this.db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now());
-      this.db.prepare("DELETE FROM user_sessions WHERE expires_at < ?").run(Date.now());
+      this.db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(now);
+      this.db.prepare("DELETE FROM user_sessions WHERE expires_at < ?").run(now);
       this.db.prepare("INSERT INTO user_sessions VALUES (?,?,?)").run(hash, userId, expires);
       if (userId === this.legacyId()) this.db.prepare("INSERT INTO sessions VALUES (?,?)").run(hash, expires);
+      if (login) {
+        this.db.prepare("INSERT INTO account_logins(user_id,token_hash,signed_in_at,method,device) VALUES (?,?,?,?,?)")
+          .run(userId, hash, now, login.method, login.device);
+        this.db.prepare(`DELETE FROM account_logins WHERE id IN (
+          SELECT id FROM account_logins WHERE user_id=? ORDER BY id DESC LIMIT -1 OFFSET ?
+        )`).run(userId, LOGIN_HISTORY_LIMIT);
+      }
     });
     return token;
   }
   sessionUser(token) {
     if (!/^[a-f0-9]{64}$/.test(token || "")) return null;
-    const hash = digest(token);
+    const hash = sessionHash(token);
     let row = this.db.prepare("SELECT users.* FROM user_sessions JOIN users ON users.id=user_sessions.user_id WHERE token_hash=? AND expires_at>?").get(hash, Date.now());
     if (!row && this.db.prepare("SELECT 1 FROM sessions WHERE token_hash=? AND expires_at>?").get(hash, Date.now())) {
       row = this.db.prepare("SELECT * FROM users WHERE id=?").get(this.legacyId());
@@ -143,9 +170,10 @@ export class WorkspaceStore {
   authenticated(token) { return Boolean(this.sessionUser(token)); }
   logout(token) {
     if (!token) return;
+    const hash = sessionHash(token);
     this.transaction(() => {
-      this.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(digest(token));
-      this.db.prepare("DELETE FROM user_sessions WHERE token_hash=?").run(digest(token));
+      this.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(hash);
+      this.db.prepare("DELETE FROM user_sessions WHERE token_hash=?").run(hash);
     });
   }
   read(userId = this.legacyId()) {

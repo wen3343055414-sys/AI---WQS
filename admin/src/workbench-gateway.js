@@ -3,19 +3,21 @@ import { Transform } from 'node:stream';
 import { MAX_MODEL_CHAT_BYTES } from './model-protocols.js';
 
 const LOOPBACKS = new Set(['127.0.0.1', 'localhost', '[::1]']);
-const ASSETS = ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/favicon.svg'];
+const ASSETS = ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/favicon.svg'];
 const ROUTES = new Map([
   ...ASSETS.map(name => [name, ['GET', 'HEAD']]),
   ['/api/health', ['GET', 'HEAD']], ['/api/status', ['GET', 'HEAD']],
   ['/api/login', ['POST']], ['/api/logout', ['POST']],
   ['/api/register', ['POST']], ['/api/sms/send', ['POST']], ['/api/login/sms', ['POST']],
+  ['/api/account', ['GET', 'HEAD', 'DELETE']], ['/api/account/sessions', ['GET', 'HEAD']], ['/api/account/login-history', ['GET', 'HEAD']],
+  ...['profile', 'password', 'email', 'phone'].map(section => ['/api/account/' + section, ['PUT']]),
   ['/api/workspace', ['GET', 'HEAD', 'PUT']], ['/api/model-config', ['GET']], ['/api/chat', ['POST']],
   ['/api/plugins', ['GET', 'HEAD']], ['/api/plugins/connect', ['POST']],
 ]);
 const RESPONSE_HEADERS = new Set(['content-type', 'content-length', 'content-encoding', 'cache-control',
   'content-security-policy', 'referrer-policy', 'x-content-type-options', 'x-frame-options',
   'permissions-policy', 'etag', 'last-modified', 'vary', 'allow', 'retry-after', 'content-language']);
-const REQUEST_HEADERS = ['content-type', 'content-length', 'accept', 'accept-language',
+const REQUEST_HEADERS = ['content-type', 'content-length', 'accept', 'accept-language', 'user-agent',
   'origin', 'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'if-none-match', 'if-modified-since'];
 
 function upstreamAddress(value) {

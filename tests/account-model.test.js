@@ -63,4 +63,20 @@ test('authenticated model calls bind accounts, isolate reply caches and preserve
   assert.equal(report.userId, bob.id);
   assert.equal(report.total.requests, 1);
   assert.equal(report.recent[0].totalTokens, null);
+
+  const remove = (user, currentPassword) => fetch(base + '/api/account', { method: 'DELETE', headers: {
+    Origin: base, Cookie: cookies.get(user.id), 'Content-Type': 'application/json',
+  }, body: JSON.stringify({ userId: user.id, confirmation: '注销', currentPassword }) });
+  assert.equal((await remove(bob, 'fixture-bob-password')).status, 200);
+  assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM model_replies').get().n, 2);
+  assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM workbench_model_usage WHERE user_id=?').get(bob.id).n, 0);
+  assert.equal((await remove(legacy, 'fixture-legacy-password')).status, 200);
+  assert.deepEqual((await (await post(carol, { ...input, userId: carol.id })).json()), c);
+  assert.equal(calls.length, 3);
+  assert.equal((await remove(carol, 'fixture-carol-password')).status, 200);
+  assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM model_replies').get().n, 0);
+  const nextOwner = store.setup('fixture-reopened-workbench');
+  cookies.set(nextOwner.id, `wqs_session=${store.createSession(nextOwner.id)}`);
+  assert.equal((await post(nextOwner, { ...input, userId: nextOwner.id })).status, 200);
+  assert.notEqual(calls[3].requestId, input.requestId);
 });

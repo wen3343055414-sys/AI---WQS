@@ -60,7 +60,7 @@ test('gateway serves the actual workbench and two independent public logins shar
   const f = await actualWorkbench(t);
   assert.equal((await request(f.base, '/api/setup', { method: 'POST', body: { password: PASSWORD }, headers: { Host: PUBLIC, Origin: `https://${PUBLIC}` } })).status, 404);
   assert.equal((await request(f.upstreamOrigin, '/api/setup', { method: 'POST', body: { password: PASSWORD } })).status, 200);
-  for (const target of ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/favicon.svg']) {
+  for (const target of ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/favicon.svg']) {
     const external = await request(f.base, target, { headers: { Host: PUBLIC } });
     const local = await request(f.upstreamOrigin, target === '/index.html' ? '/' : target);
     assert.equal(external.status, 200, target); assert.equal(external.text, local.text, target);
@@ -83,6 +83,13 @@ test('gateway serves the actual workbench and two independent public logins shar
     assert.equal(status.data.serverId, initialStatus.data.serverId); assert.equal(status.data.authenticated, true);
   }
   const snapshot = (await request(f.base, '/api/workspace', { headers: headers(first) })).data;
+  const account = await request(f.base, '/api/account', { headers: headers(first) });
+  assert.equal(account.data.user.id, snapshot.userId);
+  const profile = await request(f.base, '/api/account/profile', { method: 'PUT', headers: headers(first),
+    body: { userId: snapshot.userId, displayName: '网关联调', bio: '' } });
+  assert.equal(profile.data.profile.displayName, '网关联调');
+  assert.equal((await request(f.base, '/api/account/sessions', { headers: headers(first) })).data.entries.length, 3);
+  assert.equal((await request(f.base, '/api/account/login-history', { headers: headers(second) })).data.entries.length, 3);
   snapshot.state.prompts[0].title = 'Shared through the actual workbench';
   const saved = await request(f.base, '/api/workspace', { method: 'PUT', body: { state: snapshot.state, baseRevision: snapshot.revision }, headers: headers(first) });
   assert.equal(saved.status, 200); assert.equal(saved.data.revision, snapshot.revision + 1);
