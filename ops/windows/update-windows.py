@@ -208,11 +208,14 @@ class Deployment:
         setting = lambda key: document.findtext('t:Settings/t:' + key, namespaces=ns)
         actions = document.findall('t:Actions/t:Exec', ns)
         expected = str(admin / 'scripts/launcher.py')
+        canonical = lambda path: os.path.normcase(os.path.realpath(path))
+        command = actions[0].findtext('t:Command', default='', namespaces=ns) if len(actions) == 1 else ''
+        arguments = actions[0].findtext('t:Arguments', default='', namespaces=ns).strip().strip('"') if len(actions) == 1 else ''
         if setting('Enabled') == 'false':
             raise RuntimeError('Native admin startup task is disabled; it was not enabled automatically')
         if len(actions) != 1 or setting('MultipleInstancesPolicy') != 'IgnoreNew' \
-                or actions[0].findtext('t:Command', default='', namespaces=ns).casefold() != str(config.get('pythonw', '')).casefold() \
-                or actions[0].findtext('t:Arguments', default='', namespaces=ns).strip().strip('"').casefold() != expected.casefold():
+                or not command or not config.get('pythonw') \
+                or canonical(command) != canonical(config['pythonw']) or canonical(arguments) != canonical(expected):
             raise RuntimeError('Native admin task belongs to a different installation or has an unsafe start policy')
         run([executable, '/Run', '/TN', task])
         print('Requested recovery of the existing native admin task.', flush=True)

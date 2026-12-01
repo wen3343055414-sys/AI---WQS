@@ -24,7 +24,7 @@ def successful(sha):
 class WindowsDeploymentTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
-        self.root = Path(self.temporary.name) / 'AI-WQS-local'
+        self.root = (Path(self.temporary.name) / 'AI-WQS-local').resolve()
         module.write_json(self.root / "config.json", {"repository": "example/workbench", "branch": "development"})
         self.deployment = module.Deployment(self.root)
         self.deployment.docker = Mock()
@@ -218,7 +218,8 @@ class WindowsDeploymentTests(unittest.TestCase):
         template = ('<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
                     '<Settings><Enabled>{enabled}</Enabled><MultipleInstancesPolicy>{policy}</MultipleInstancesPolicy></Settings>'
                     '<Actions><Exec><Command>fixture-pythonw.exe</Command><Arguments>{arguments}</Arguments></Exec></Actions></Task>')
-        args = '"' + str(admin / 'scripts/launcher.py') + '"'
+        # Windows runners may use an 8.3 temp path alias for the same install.
+        args = '"' + str(Path(self.temporary.name) / 'AI-WQS-admin/scripts/launcher.py') + '"'
         for encoding in ('utf-8', 'utf-16'):
             xml = template.format(enabled='true', policy='IgnoreNew', arguments=args).encode(encoding)
             result = Mock(returncode=0, stdout=xml)
