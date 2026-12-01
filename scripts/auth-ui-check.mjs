@@ -131,9 +131,20 @@ try {
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".server-access").open);
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.auth.preferences.v1")), null);
+  const assertSidebarHeaderToggle = async () => {
+    const toggle = page.locator("#sidebar .sidebar-header > [data-menu-button]");
+    assert.equal(await page.locator("[data-menu-button]").count(), 1);
+    assert.equal(await page.locator(".topbar [data-menu-button]").count(), 0);
+    assert.ok(await toggle.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const brand = element.previousElementSibling.getBoundingClientRect();
+      const sidebar = element.closest("#sidebar").getBoundingClientRect();
+      return brand.right <= bounds.left && Math.abs(brand.top + brand.height / 2 - bounds.top - bounds.height / 2) < 1 &&
+        bounds.right <= sidebar.right && bounds.left >= sidebar.left;
+    }), "The toggle must sit to the right of the brand inside the sidebar");
+  };
   const assertNavigation = async () => {
-    assert.deepEqual(await page.locator(".topbar > *").evaluateAll(children => children.map(child => child.dataset.action)),
-      ["toggle-sidebar"]);
+    await assertSidebarHeaderToggle();
     assert.deepEqual(await page.locator("#sidebar nav .nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
       ["#todo", "#home", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
@@ -156,6 +167,8 @@ try {
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), String(expanded));
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-label"), expanded ? "收起侧边栏" : "展开侧边栏");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("title"), null);
+    assert.equal(await page.locator("#sidebar .sidebar-header [data-menu-button]").count(), 1);
+    if (expanded) await assertSidebarHeaderToggle();
   };
   const sidebarToggle = page.locator("[data-menu-button]");
   const quickInput = page.getByRole("combobox", { name: "搜索任务、提示词、对话与资料" });
@@ -235,6 +248,11 @@ try {
   await sidebarToggle.hover();
   await sidebarHint.waitFor();
   assert.equal(await sidebarHint.innerText(), "展开侧边栏");
+  assert.ok(await sidebarHint.evaluate(element => {
+    const sidebar = element.closest("#sidebar");
+    return getComputedStyle(sidebar).overflow === "visible" &&
+      element.getBoundingClientRect().left >= sidebar.getBoundingClientRect().right;
+  }), "The icon rail should leave room for the hover label");
   await page.mouse.move(0, 0);
   await sidebarHint.waitFor({ state: "hidden" });
   assert.ok(await page.locator(".workspace").evaluate(element => element.clientWidth) > expandedWidth,
@@ -251,6 +269,8 @@ try {
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
     [...control.querySelectorAll(".icon")].filter(icon => icon.getClientRects().length).length === 1)));
   await page.locator("#sidebar .brand").focus();
+  await page.keyboard.press("Tab");
+  assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
   assert.ok(await page.locator("#sidebar .sidebar-new-chat").evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
@@ -797,6 +817,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(base + "/#home");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "false");
+    assert.equal(await page.locator(".topbar [data-menu-button]").count(), 1);
     await openQuickSearch();
     await quickInput.fill("整理");
     await quickResults.getByRole("option", { name: /整理产品方案/ }).waitFor();
@@ -814,19 +835,24 @@ try {
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "true");
     assert.equal(await page.locator(".workspace").evaluate(element => element.inert), false);
     assert.equal(await page.locator(".main").evaluate(element => element.inert), true);
-    assert.ok(await page.evaluate(() => {
-      const toggle = document.querySelector("[data-menu-button]").getBoundingClientRect();
-      const sidebar = document.querySelector("#sidebar").getBoundingClientRect();
-      return toggle.bottom <= sidebar.top && toggle.left >= 0;
-    }), "The mobile toggle must remain above the expanded drawer");
-    await page.locator("[data-menu-button]").focus();
+    await assertSidebarHeaderToggle();
+    const drawerBrand = page.locator("#sidebar .brand");
+    const drawerSettings = page.locator('#sidebar a[href="#settings"]');
+    await drawerBrand.focus();
     await page.keyboard.press("Tab");
-    assert.equal(await page.locator("#sidebar .brand").evaluate(element => element === document.activeElement), true);
+    assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
+    await page.keyboard.press("Tab");
+    assert.ok(await page.locator("#sidebar .sidebar-new-chat").evaluate(element => element === document.activeElement));
+    await drawerSettings.focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await drawerBrand.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Shift+Tab");
-    assert.equal(await page.locator("[data-menu-button]").evaluate(element => element === document.activeElement), true);
+    assert.ok(await drawerSettings.evaluate(element => element === document.activeElement));
     await page.getByRole("button", { name: "收起侧边栏", exact: true }).click();
     await page.waitForFunction(() => document.querySelector("#sidebar").inert);
     assert.equal(await page.locator(".main").evaluate(element => element.inert), false);
+    assert.equal(await page.locator(".topbar [data-menu-button]").count(), 1);
+    assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("[data-menu-button]").evaluate(element => element === document.activeElement), true);
@@ -1033,7 +1059,7 @@ try {
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar resize passed: live pointer movement, width limits, keyboard and Escape, retained draft, reload and responsive preferences.");
-  console.log("Sidebar verification passed: slim topbar, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
+  console.log("Sidebar verification passed: brand-side toggle, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Settings account management passed: bottom settings entry, workspace relocation, failed/cancelled login, account and registration switching, draft protection and mobile layouts. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {

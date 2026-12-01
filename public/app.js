@@ -1835,9 +1835,13 @@ function showVersionNotice(version) {
 }
 function workspaceSidebar(page) {
   return `<aside class="sidebar" id="sidebar" aria-label="主导航">
-    <a class="brand" href="#home" aria-label="智作台首页" title="智作台首页">
-      <span class="brand-mark">${icon("spark")}</span><span class="brand-name">智作台</span>
-    </a>
+    <div class="sidebar-header">
+      <a class="brand" href="#home" aria-label="智作台首页" title="智作台首页">
+        <span class="brand-mark">${icon("spark")}</span><span class="brand-name">智作台</span>
+      </a>
+      ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
+        'aria-label="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
+    </div>
     <nav aria-label="工作空间导航">
       ${button("new-chat", '<span class="sidebar-nav-label">新对话</span>', "plus", "btn btn-primary sidebar-new-chat",
         `aria-label="新对话" title="新对话" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
@@ -1881,10 +1885,7 @@ function render() {
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${SIDEBAR_MIN_WIDTH}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="关闭侧边栏" tabindex="-1"></button>
     <div class="workspace">
-      <header class="topbar">
-        ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
-          'aria-label="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
-      </header>
+      <header class="topbar"></header>
       <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge" || page === "settings") refreshMaterials();
@@ -2259,14 +2260,16 @@ function syncSidebar() {
   const sidebar = document.querySelector("#sidebar");
   const toggle = document.querySelector("[data-menu-button]");
   const handle = app.querySelector("[data-sidebar-resize]");
-  if (compact || mobile.matches) {
-    finishSidebarDrag();
-    if (document.activeElement === handle) toggle.focus();
-  }
+  const focused = document.activeElement;
+  const toggleHost = hidden ? app.querySelector(".topbar") : sidebar.querySelector(".sidebar-header");
+  const moved = toggle.parentElement !== toggleHost;
+  if (moved) toggleHost.append(toggle);
+  if (compact || mobile.matches) finishSidebarDrag();
   handle.hidden = compact || mobile.matches;
   syncSidebarWidth();
-  if (hidden && sidebar.contains(document.activeElement)) toggle.focus();
   sidebar.inert = hidden;
+  if ((moved && focused === toggle) || (hidden && sidebar.contains(focused)) || (handle.hidden && focused === handle))
+    toggle.focus({ preventScroll: true });
   sidebar.setAttribute("aria-hidden", String(hidden));
   document.querySelector(".main").inert = drawerOpen;
   const label = expanded ? "收起侧边栏" : "展开侧边栏";
@@ -3391,7 +3394,7 @@ document.addEventListener("keydown", (event) => {
   )
     setMenu(false);
   if (event.key === "Tab" && !dialog.open && document.body.classList.contains("sidebar-open")) {
-    const focusable = [...document.querySelectorAll(".sidebar a, .sidebar button:not(:disabled)"), document.querySelector("[data-menu-button]")];
+    const focusable = [...document.querySelectorAll("#sidebar a[href], #sidebar button:not(:disabled)")];
     const first = focusable[0],
       last = focusable.at(-1);
     if (event.shiftKey && document.activeElement === first) {
