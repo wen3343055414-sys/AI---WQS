@@ -950,10 +950,17 @@ try {
   const resizeHandle = page.getByRole("separator", { name: "调整侧边栏宽度", exact: true });
   const storedSidebarWidth = () => page.evaluate(() => localStorage.getItem("zhizuotai.sidebar.width.v1"));
   const dragSidebarTo = async (x, release = true) => {
+    await page.waitForFunction(() => {
+      const handle = document.querySelector("[data-sidebar-resize]");
+      const sidebar = document.querySelector("#sidebar");
+      return [handle, sidebar].every(element =>
+        element && !element.getAnimations().some(animation => animation.pending || animation.playState === "running"));
+    });
     const box = await resizeHandle.boundingBox();
     const y = box.y + box.height / 2;
-    await page.mouse.move(box.x + box.width / 2, y);
+    await page.mouse.move(Math.round(box.x + box.width / 2), y);
     await page.mouse.down();
+    assert.ok(await page.locator("body").evaluate(element => element.classList.contains("sidebar-resizing")), "Pointer must start on the resize handle");
     await page.mouse.move(x, y, { steps: 5 });
     if (release) await page.mouse.up();
   };
