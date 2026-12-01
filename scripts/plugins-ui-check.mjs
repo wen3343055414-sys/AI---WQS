@@ -356,9 +356,13 @@ try {
   await page.screenshot({ path: path.join(output, 'material-space-desktop.png') });
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: '联调报告.pdf', exact: true }).waitFor();
-  await page.setViewportSize({ width: 320, height: 844 });
-  assert.ok(await page.locator('#main').evaluate(element => element.scrollWidth <= element.clientWidth));
-  await page.screenshot({ path: path.join(output, 'material-space-mobile.png') });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(() => Math.abs(document.querySelector('.workspace').getBoundingClientRect().left) < 0.5);
+    assert.ok(await page.locator('#main').evaluate(element => element.scrollWidth <= element.clientWidth),
+      'Material space must fit the ' + width + 'px viewport');
+    await page.screenshot({ path: path.join(output, 'material-space-mobile-' + width + '.png') });
+  }
   assert.deepEqual(errors, []);
   console.log('Material space passed: archived model files from both conversation modes, uploaded attachments, type filters, download, original conversation, reload, and responsive layout.');
   console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
