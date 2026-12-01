@@ -4,6 +4,9 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './store.js';
 import { modelRequestKey } from './model-usage.js';
 
+// Account IDs are never reused. A new account registered after closure must get a fresh model cache namespace.
+export const retainsLegacyModelIds = user => user.legacy && user.id === 1;
+
 export class ModelClient {
   constructor(store, { baseUrl = process.env.MODEL_GATEWAY_URL, tokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE } = {}) {
     this.store = store; this.baseUrl = baseUrl; this.tokenFile = tokenFile; this.active = new Map();
@@ -55,6 +58,15 @@ export class ModelClient {
     const model = config?.models?.find(item => item.key === modelKey);
     return { modelKey, model: model?.id || model?.name || (key ? key : config?.model), provider: model?.provider || (key ? '' : config?.provider) };
   }
+  clearRepliesForAccount(user) {
+    const remove = this.store.db.prepare('DELETE FROM model_replies WHERE request_id=?');
+    // Existing reply rows contain their original client IDs in the response, so they can be attributed without changing the rollback schema.
+    const rows = this.store.db.prepare(`SELECT request_id,json_extract(response,'$.requestId') AS client_id FROM model_replies WHERE json_valid(response)`).all();
+    for (const row of rows) {
+      if (row.request_id === modelRequestKey(user.id, row.client_id) || (retainsLegacyModelIds(user) && row.request_id === row.client_id))
+        remove.run(row.request_id);
+    }
+  }
   async chat(input, userId, source = 'chat') {
     if (!input || typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{12,100}$/.test(input.requestId)) throw new HttpError(400, 'invalid_chat', '对话请求编号无效。');
     if (userId !== undefined && (!Number.isSafeInteger(userId) || userId < 1)) throw new HttpError(400, 'invalid_chat', '对话账号无效。');
@@ -78,6 +90,8 @@ export class ModelClient {
     const requested = this.requestedModel(input.modelKey);
     if (account !== null) this.store.modelUsage.start(account, requestId, source, requested, started);
     const promise = this.request('/chat', { ...input, requestId }).then(result => this.store.transaction(() => {
+      if (account !== null && !this.store.db.prepare('SELECT 1 FROM users WHERE id=?').get(account))
+        throw new HttpError(401, 'authentication_required', '账号已注销。');
       const reply = { ...result, requestId: input.requestId };
       this.store.db.prepare('INSERT OR IGNORE INTO model_replies VALUES (?,?,?,?)').run(requestId, fingerprint, Date.now(), JSON.stringify(reply));
       this.store.db.prepare('DELETE FROM model_replies WHERE created_at<?').run(Date.now() - 7 * 86400_000);

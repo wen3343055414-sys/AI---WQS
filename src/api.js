@@ -8,6 +8,8 @@ import { archiveChatReply } from "./material-assets.js";
 import { isWorkflowId } from "../public/workflow-core.js";
 import { WorkflowRunner } from "./workflows.js";
 import { usageQuery } from "../public/usage-core.js";
+import { Accounts, loginDevice, PROFILE_REQUEST_LIMIT } from "./accounts.js";
+import { retainsLegacyModelIds } from "./model-client.js";
 
 const cookieToken = (request) => request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1] || "";
 const limit = 16 * 1024 * 1024;
@@ -58,7 +60,17 @@ function serveMaterial(request, response, file) {
 
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
   intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient) } = {}) {
+  const accounts = new Accounts(store);
   const attempts = new Map();
+  function checkAttempts(key) {
+    const attempt = attempts.get(key);
+    if (attempt?.until <= Date.now()) attempts.delete(key);
+    else if (attempt?.count >= 10) throw new HttpError(429, "rate_limited", "尝试次数过多，请 15 分钟后重试。");
+  }
+  function recordAttempt(key) {
+    const current = attempts.get(key);
+    attempts.set(key, { count: (current?.count || 0) + 1, until: Date.now() + 15 * 60_000 });
+  }
   const intelActions = {
     refresh: userId => intelligence.enqueue(userId, true),
     sources: (userId, data) => intelligence.addSource(userId, data),
@@ -97,32 +109,60 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       }
       if (["/api/setup", "/api/register", "/api/login"].includes(pathname) && method === "POST") {
         const key = (request.socket.remoteAddress || "local") + (pathname === "/api/register" ? ":register" : ":login");
-        const attempt = attempts.get(key);
-        if (attempt?.count >= 10 && attempt.until > Date.now()) throw new HttpError(429, "rate_limited", "尝试次数过多，请 15 分钟后重试。");
+        checkAttempts(key);
         const body = await readJson(request);
-        let signedIn;
+        let signedIn, methodLabel = "register";
         if (pathname === "/api/setup") signedIn = store.setup(body.password);
         else if (pathname === "/api/register") {
-          attempts.set(key, { count: attempt?.until > Date.now() ? attempt.count + 1 : 1, until: Date.now() + 15 * 60_000 });
+          recordAttempt(key);
           signedIn = store.register(body);
         } else {
           if (body.method && !["account", "email"].includes(body.method)) throw new HttpError(400, "invalid_method", "请选择可用的登录方式。");
           const loginMethod = body.method === "email" || body.email !== undefined ? "email" : "account";
           const identifier = loginMethod === "email" ? body.email : body.account;
+          methodLabel = loginMethod;
           if (body.method && typeof identifier !== "string") throw new HttpError(400, "missing_identifier", "请输入账号或邮箱。");
           signedIn = store.authenticateUser(identifier, body.password, loginMethod);
           if (!signedIn) {
-            attempts.set(key, { count: attempt?.until > Date.now() ? attempt.count + 1 : 1, until: Date.now() + 15 * 60_000 });
+            recordAttempt(key);
             throw new HttpError(401, "invalid_credentials", "账号或密码不正确。");
           }
         }
         if (pathname !== "/api/register") attempts.delete(key);
-        setSession(store.createSession(signedIn.id));
+        setSession(store.createSession(signedIn.id, { method: methodLabel, device: loginDevice(request.headers["user-agent"]) }));
         json(pathname === "/api/register" ? 201 : 200, { authenticated: true, user: signedIn });
         return true;
       }
       if (pathname === "/api/logout" && method === "POST") { store.logout(token); setSession(""); json(200, { authenticated: false }); return true; }
       if (!authenticated) throw new HttpError(401, "authentication_required", "请先登录账号。");
+      if (readOnly && pathname === "/api/account") { json(200, accounts.details(user)); return true; }
+      if (readOnly && ["/api/account/sessions", "/api/account/login-history"].includes(pathname)) {
+        json(200, accounts.loginRecords(user, token, pathname.endsWith("/login-history"))); return true;
+      }
+      const accountChange = method === "PUT" && /^\/api\/account\/(profile|password|email|phone)$/.exec(pathname)?.[1];
+      const closingAccount = method === "DELETE" && pathname === "/api/account";
+      if (accountChange || closingAccount) {
+        const input = await readJson(request, accountChange === "profile" ? PROFILE_REQUEST_LIMIT : 4096);
+        if (input.userId !== user.id || store.sessionUser(token)?.id !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+        if (accountChange === "profile") { json(200, accounts.saveProfile(user, input)); return true; }
+        const key = "account-security:" + user.id;
+        checkAttempts(key);
+        try {
+          if (accountChange === "password") json(200, accounts.changePassword(user, token, input));
+          else if (accountChange === "email") json(200, accounts.changeEmail(user, input));
+          else if (accountChange === "phone") json(200, accounts.changePhone(user, input));
+          else {
+            accounts.deleteAccount(user, input, () => modelClient?.clearRepliesForAccount?.(user));
+            setSession("");
+            json(200, { deleted: true, setupRequired: !store.hasOwner() });
+          }
+          attempts.delete(key);
+        } catch (error) {
+          if (error.code === "wrong_current_password") recordAttempt(key);
+          throw error;
+        }
+        return true;
+      }
       const workflowRoute = pathname.match(/^\/api\/workflows\/([^/]+)\/run(?:\/(stop))?$/);
       if (workflowRoute && isWorkflowId(workflowRoute[1])) {
         const [, id, action] = workflowRoute;
@@ -239,7 +279,7 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           ...(input.pluginIds?.length ? { pluginIds: input.pluginIds } : {}) };
         const source = store.chatMaterialSource(user.id, chat.requestId);
         const result = chat.pluginIds?.length ? await agent.start(user.id, chat, source) :
-          await archiveChatReply(store, user.id, source, await modelClient.chat(chat, user.legacy ? undefined : user.id, source?.simple ? "new-chat" : "chat"));
+          await archiveChatReply(store, user.id, source, await modelClient.chat(chat, retainsLegacyModelIds(user) ? undefined : user.id, source?.simple ? "new-chat" : "chat"));
         json(200, result);
         return true;
       }

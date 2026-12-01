@@ -178,7 +178,9 @@ export class Intelligence {
         .run(this.now(), error instanceof HttpError ? error.message : '暂时无法连接信源。', this.now() + (error.extra?.retryMs || 0), source.id);
       return;
     }
-    if (this.stopped || this.db.prepare('SELECT archived FROM intel_sources WHERE id=?').get(source.id)?.archived) return;
+    if (this.stopped) return;
+    const current = this.db.prepare('SELECT archived FROM intel_sources WHERE id=?').get(source.id);
+    if (!current || current.archived) return;
     const now = this.now();
     this.store.transaction(() => {
       if (value.unchanged) this.db.prepare('UPDATE intel_sources SET checked=?,collected=?,retry_at=0,error=NULL WHERE id=?').run(now, now, source.id);

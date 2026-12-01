@@ -701,7 +701,8 @@ try {
   assert.equal(await page.locator('#sidebar a[href="#settings"]').count(), 1);
   assert.equal(await page.locator("#sidebar a").last().getAttribute("href"), "#settings");
   await page.locator('#sidebar a[href="#settings"]').click();
-  await page.getByRole("heading", { name: "账号管理", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
   await page.getByRole("heading", { name: "我的工作空间", exact: true }).waitFor();
   assert.equal(await page.locator("[data-current-account]").innerText(), "admin");
   assert.equal(await page.getByRole("heading", { name: "使用帮助", exact: true }).count(), 1);
@@ -781,7 +782,75 @@ try {
   assert.ok(!JSON.stringify(charlieState.state).includes("原有工作空间记录"));
   assert.equal(charlieState.state.todos.length, 0);
   assert.ok(charlieState.state.settings.enabledTools.includes("text-stats"));
-  await addAccount();
+
+  const editor = page.locator("#account-settings-form");
+  const saveAccount = async label => {
+    await editor.getByRole("button", { name: label, exact: true }).click();
+    await editor.waitFor({ state: "hidden" });
+  };
+  await page.getByRole("button", { name: "编辑资料", exact: true }).click();
+  await editor.getByLabel("用户名", { exact: true }).fill("林小舟");
+  await editor.getByLabel("自我介绍", { exact: true }).fill("专注产品设计与工作流自动化。\n喜欢把复杂流程做轻。");
+  const profilePng = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 108; canvas.height = 72;
+    const context = canvas.getContext("2d");
+    const sky = context.createLinearGradient(0, 0, 108, 72);
+    sky.addColorStop(0, "#589cff"); sky.addColorStop(1, "#6c5bde");
+    context.fillStyle = sky; context.fillRect(0, 0, 108, 72);
+    context.fillStyle = "#e9f4ff"; context.beginPath(); context.arc(54, 29, 11, 0, 2 * Math.PI); context.fill();
+    context.beginPath(); context.ellipse(54, 60, 21, 17, 0, 0, 2 * Math.PI); context.fill();
+    return canvas.toDataURL().split(",")[1];
+  });
+  const chooser = page.waitForEvent("filechooser");
+  await editor.getByRole("button", { name: "上传头像", exact: true }).click();
+  await (await chooser).setFiles({ name: "fixture-avatar.png", mimeType: "image/png", buffer: Buffer.from(profilePng, "base64") });
+  await editor.locator("[data-avatar-preview] img").waitFor();
+  await saveAccount("保存");
+  await page.locator("[data-profile-name]").filter({ hasText: "林小舟" }).waitFor();
+  await page.reload();
+  await page.locator("[data-profile-name]").filter({ hasText: "林小舟" }).waitFor();
+  assert.equal(await page.locator("[data-current-account]").innerText(), "charlie");
+  await page.waitForFunction(() => document.querySelector(".profile-settings img")?.naturalWidth === 320);
+  assert.match(await page.locator("[data-profile-bio]").innerText(), /产品设计与工作流自动化/);
+
+  await page.getByRole("button", { name: /^更改邮箱/ }).click();
+  await editor.getByLabel("新邮箱").fill("charlie-updated@example.test");
+  await editor.getByLabel("当前密码").fill(bobPassword);
+  await saveAccount("保存");
+  assert.equal(await page.locator("[data-current-email]").innerText(), "charlie-updated@example.test");
+  await page.getByRole("button", { name: /^更改手机号/ }).click();
+  await editor.getByLabel("新手机号").fill("+86 138-0000-0000");
+  await editor.getByLabel("当前密码").fill(bobPassword);
+  await saveAccount("保存");
+  assert.equal(await page.locator("[data-current-phone]").innerText(), "+8613800000000");
+  const newPassword = randomBytes(18).toString("hex");
+  await page.getByRole("button", { name: "更改密码", exact: true }).click();
+  await editor.getByLabel("当前密码").fill(bobPassword);
+  await editor.getByLabel("新密码", { exact: true }).fill(newPassword);
+  await editor.getByLabel("确认新密码").fill("different-fixture-password");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await editor.getByRole("alert").filter({ hasText: "两次输入的新密码不一致" }).waitFor();
+  await editor.getByLabel("确认新密码").fill(newPassword);
+  await saveAccount("保存");
+  await page.getByRole("button", { name: "登录记录", exact: true }).click();
+  await page.locator("[data-login-records]").getByText("当前会话", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "历史登录记录", exact: true }).click();
+  await page.locator("[data-login-records]").getByText(/注册登录/).waitFor();
+  await page.keyboard.press("Escape");
+  const themeSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
+  await page.getByRole("button", { name: "深色", exact: true }).click();
+  assert.ok((await themeSaved).ok());
+  await page.locator("#toast").waitFor({ state: "hidden" });
+  await page.screenshot({ path: path.join(output, "settings-profile-dark.png") });
+  await page.getByRole("button", { name: "注销账号", exact: true }).click();
+  await editor.getByLabel("当前密码").fill(newPassword);
+  await editor.getByLabel("输入「注销」确认").fill("注销");
+  await editor.getByRole("button", { name: "确认注销", exact: true }).click();
+  await page.locator(".server-access[open]").waitFor();
+  assert.equal((await status()).authenticated, false);
+  await page.getByRole("tab", { name: "账号密码", exact: true }).click();
   await page.locator("#auth-account").fill("admin");
   await page.locator("#auth-password").fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
@@ -874,7 +943,8 @@ try {
     assert.equal(await page.locator("#sidebar a").last().getAttribute("href"), "#settings");
     await page.screenshot({ path: path.join(output, "navigation-menu-mobile-" + width + ".png") });
     await page.locator('#sidebar a[href="#settings"]').click();
-    await page.getByRole("heading", { name: "账号管理", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
     await page.getByRole("heading", { name: "我的工作空间", exact: true }).waitFor();
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Settings must fit mobile width");
     await page.screenshot({ path: path.join(output, "settings-account-mobile-" + width + ".png") });
@@ -1061,7 +1131,8 @@ try {
   console.log("Sidebar resize passed: live pointer movement, width limits, keyboard and Escape, retained draft, reload and responsive preferences.");
   console.log("Sidebar verification passed: brand-side toggle, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
-  console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Settings account management passed: bottom settings entry, workspace relocation, failed/cancelled login, account and registration switching, draft protection and mobile layouts. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
+  console.log("Personal profile and account security passed: avatar chooser, saved photo and bio after reload, email and phone changes, password confirmation, session and history dialogs, account closure, account switching and responsive settings.");
+  console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();
   if (child.exitCode === null && child.signalCode === null) { const stopped = once(child, "exit"); child.kill(); await stopped; }

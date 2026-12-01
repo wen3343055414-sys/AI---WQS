@@ -45,6 +45,7 @@ import { WorkspaceSync } from "./sync.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
 import { ModelUsageView } from "./usage.js";
+import { AccountSettingsView } from "./account-settings.js";
 
 const paths = {
   spark:
@@ -103,6 +104,10 @@ const paths = {
   folder: '<path d="M3 5h7l2 3h9v12H3V5Z"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M16 3.2a4 4 0 0 1 0 7.6"/><circle cx="9" cy="7" r="4"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/>',
   workflow: '<rect x="9" y="2.5" width="6" height="6" rx="1.5"/><rect x="3" y="15.5" width="6" height="6" rx="1.5"/><rect x="15" y="15.5" width="6" height="6" rx="1.5"/><path d="M12 8.5V12M6 15.5V12h12v3.5"/>',
   at: '<circle cx="11" cy="12" r="3.3"/><path d="M14.3 8.7v4.5a2.3 2.3 0 0 0 4.5.6 8 8 0 1 0-3.5 5.1"/>',
   "arrow-up": '<path d="M12 19V5m-6 6 6-6 6 6"/>',
@@ -206,6 +211,7 @@ const materialLabels = { image: "图片", video: "视频", document: "文档", f
 const dialog = document.querySelector("#dialog");
 const app = document.querySelector("#app");
 const usage = new ModelUsageView({ host: app, getSync: () => sync, getConfig: () => modelConfig, heading, icon, download });
+const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, icon, button, openDialog, closeDialog, toast });
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
   icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
@@ -1766,8 +1772,9 @@ function settingsPage() {
     `data-id="${id}" aria-pressed="${state.settings.theme === id}"`)).join("");
   return heading("设置") +
     `<div class="settings-grid">
-      ${accountSettings()}
-      <section class="settings-card">
+      ${accountView.profileCard()}
+      ${accountView.securityCard()}
+      <section class="settings-card settings-appearance">
         <h2>${icon("sun")}外观与偏好</h2>
         <div class="setting-row"><strong>界面主题</strong><div class="segmented" role="group" aria-label="界面主题">${themePicker}</div></div>
       </section>
@@ -1790,22 +1797,6 @@ function settingsPage() {
       </section>
     </div>`;
 }
-function accountSettings() {
-  const user = sync?.authenticated ? sync.user : null;
-  const enabled = sync?.mode === "server" && Boolean(user);
-  const account = user?.account || (sync?.mode === "local" ? "浏览器模式" : "未登录");
-  return `<section class="settings-card account-settings" data-account-management aria-labelledby="account-settings-title">
-    <h2 id="account-settings-title">${icon("shield")}账号管理</h2>
-    <div class="account-summary">
-      <span class="account-avatar" aria-hidden="true">${e(user?.account?.slice(0, 1).toUpperCase() || "我")}</span>
-      <div class="account-identity"><strong data-current-account>${e(account)}</strong>${user?.email ? `<small data-current-email>${e(user.email)}</small>` : ""}</div>
-    </div>
-    <div class="settings-actions">
-      <button type="button" class="btn btn-tinted" data-sync="add-account" ${enabled ? "" : "disabled"}>${icon("plus")}添加其他账号登录</button>
-      <button type="button" class="btn btn-quiet" data-sync="logout" ${enabled ? "" : "disabled"}>退出当前账号</button>
-    </div>
-  </section>`;
-}
 function workspaceSettings() {
   return `<section class="settings-card settings-workspace" data-settings-workspace aria-labelledby="workspace-settings-title">
     <h2 id="workspace-settings-title">${icon("layers")}我的工作空间</h2>
@@ -1823,7 +1814,7 @@ function localAdminUrl(page) {
 }
 function versionSettings() {
   const updateUrl = localAdminUrl("deployment");
-  return `<section class="settings-card" aria-labelledby="version-settings-title">
+  return `<section class="settings-card settings-version" aria-labelledby="version-settings-title">
     <h2 id="version-settings-title">${icon("refresh")}版本与更新</h2>
     <div class="setting-row"><strong>当前版本</strong><code data-server-version>${e(sync?.versionText ?? "—")}</code></div>
     <div class="setting-row"><strong>更新版本</strong>
@@ -1893,6 +1884,7 @@ function render() {
       <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge" || page === "settings") refreshMaterials();
+  if (page === "settings") void accountView.load();
   syncSidebar();
   workflows.mount();
   intel.mount();
@@ -1926,9 +1918,10 @@ function openDialog(title, content, className = "") {
 }
 function closeDialog() {
   const wasSearch = dialog.classList.contains("search-dialog");
+  const wasAccount = dialog.querySelector(".account-editor, [data-login-records]");
   dialog.querySelectorAll("[data-plugin-secret]").forEach(input => { input.value = ""; });
   dialog.close();
-  if (wasSearch) dialog.replaceChildren();
+  if (wasSearch || wasAccount) dialog.replaceChildren();
   confirmAction = null;
   if (pluginViewDirty && route().page === "plugins") {
     pluginViewDirty = false;
@@ -2334,6 +2327,9 @@ async function handleAction(target) {
       break;
     case "close-dialog":
       closeDialog();
+      break;
+    case "account-settings":
+      await accountView.open(id);
       break;
     case "confirm": {
       const fn = confirmAction;
@@ -3028,6 +3024,11 @@ document.addEventListener("click", (event) => {
 });
 document.addEventListener("submit", async (event) => {
   const form = event.target;
+  if (form.id === "account-settings-form") {
+    event.preventDefault();
+    await accountView.save(form);
+    return;
+  }
   if (!["message-form", "chat-team-form", "session-name-form", "prompt-form", "project-form", "project-prompts-form", "tag-form", "todo-form", "plugin-connect-form", "plugin-tools-form", "plugin-picker-form", "plugin-call-form"].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
@@ -3450,6 +3451,7 @@ window.addEventListener("hashchange", () => {
   projectPromptQuery = "";
   render();
   if (route().page === "models") refreshModelConfig(true);
+  if (route().page === "settings") void accountView.load(true);
   (document.querySelector("#prompt-project-title") || document.querySelector("#page-title"))?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
@@ -3462,6 +3464,7 @@ function clearAccountView() {
   intel.clear();
   usage.clear();
   workflows.clear();
+  accountView.clear();
   chatAccountCycle++;
   uploadQueue = Promise.resolve();
   materialItems = []; materialRequest = null; materialChecked = 0; materialError = ""; materialType = "全部";
@@ -3501,7 +3504,7 @@ sync = new WorkspaceSync({
     render();
   },
   onNotice: toast,
-  canChangeAccount: action => !dialog.open && !hasDraftContent() && (action !== "add-account" || !chatPending),
+  canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); },
   canApply: () => !sidebarDrag && !workflows.drag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
   canReload: () => !sidebarDrag && !workflows.drag && !workflows.hasDrafts && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),

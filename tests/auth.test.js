@@ -62,7 +62,7 @@ test("旧密码、会话和工作空间迁移为 admin，保留回退兼容", as
   store.close();
 });
 
-test("账号注册、邮箱登录与工作空间隔离，拒绝过期页面跨账号写入", { timeout: 20000 }, async t => {
+async function startAuthServer(t) {
   const directory = await mkdtemp(path.join(tmpdir(), "wqs-account-api-"));
   const child = spawn(process.execPath, ["src/server.js"], { env: { ...process.env, HOST: "127.0.0.1", PORT: "0", DATA_DIR: directory }, stdio: ["ignore", "pipe", "pipe"] });
   t.after(async () => {
@@ -75,6 +75,11 @@ test("账号注册、邮箱登录与工作空间隔离，拒绝过期页面跨�
     child.once("error", reject);
     child.once("exit", code => { clearTimeout(timer); if (code) reject(new Error("Startup failed")); });
   });
+  return { base, directory };
+}
+
+test("账号注册、邮箱登录与工作空间隔离，拒绝过期页面跨账号写入", { timeout: 20000 }, async t => {
+  const { base } = await startAuthServer(t);
   const api = (url, body, cookie, headers = {}) => fetch(base + url, { method: body === undefined ? "GET" : "POST", headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(cookie ? { Cookie: cookie } : {}), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(5000) });
   const cookieOf = response => response.headers.get("set-cookie").split(";")[0];
   const aliceDetails = { account: "Alice", email: "alice@example.test", password: "alice-password-testing" };
@@ -126,4 +131,81 @@ test("账号注册、邮箱登录与工作空间隔离，拒绝过期页面跨�
   await api("/api/logout", {}, bobCookie);
   assert.equal((await api("/api/workspace", undefined, bobCookie)).status, 401);
   assert.equal((await api("/api/workspace", undefined, aliceCookie)).status, 200);
+});
+
+test("资料、登录记录和凭据按账号隔离，注销清理当前账号并保留其他账号", { timeout: 20000 }, async t => {
+  const { base, directory } = await startAuthServer(t);
+  const request = async (url, { method = "GET", body, cookie, agent, origin } = {}) => {
+    const response = await fetch(base + "/api/" + url, { method, signal: AbortSignal.timeout(5000), headers: {
+      ...(body && { "Content-Type": "application/json" }), ...(cookie && { Cookie: cookie }),
+      ...(agent && { "User-Agent": agent }), ...(origin && { Origin: origin }),
+    }, ...(body && { body: JSON.stringify(body) }) });
+    return { status: response.status, data: await response.json(), cookie: response.headers.get("set-cookie")?.split(";")[0] };
+  };
+  const password = "fixture-settings-password", newPassword = "fixture-settings-replacement";
+  const register = name => request("register", { method: "POST", body: { account: name, email: name + "@example.test", password } });
+  const alice = await register("profile-one"), bob = await register("profile-two");
+  assert.equal(alice.status, 201); assert.equal(bob.status, 201);
+  const userId = alice.data.user.id, cookie = alice.cookie;
+  const read = (url, key = cookie) => request(url, { cookie: key });
+  const change = (section, body, key = cookie) => request("account/" + section, { method: "PUT", cookie: key, body: { userId, ...body } });
+  const login = (email, pass) => request("login", { method: "POST", body: { method: "email", email, password: pass }, agent: "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0.0.0" });
+  assert.equal((await request("account")).status, 401);
+  assert.deepEqual((await read("account")).data.profile, { displayName: "", bio: "", avatar: "", phone: "" });
+  const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAO+Xo2EAAAAAC0lEQVR42mP8/x8AAwMCAO+aHQsAAAAASUVORK5CYII=";
+  const profile = { displayName: "资料测试", bio: "第一行\n第二行", avatar };
+  assert.equal((await change("profile", profile, bob.cookie)).status, 401);
+  assert.equal((await change("profile", { ...profile, avatar: "data:image/svg+xml;base64,PHN2Zy8+" })).status, 400);
+  assert.equal((await change("profile", profile)).status, 200);
+  assert.equal((await read("account")).data.user.account, "profile-one");
+  assert.deepEqual((await read("account")).data.profile, { ...profile, phone: "" });
+  assert.equal((await read("account", bob.cookie)).data.profile.avatar, "");
+  assert.equal((await change("phone", { phone: "bad", currentPassword: password })).status, 400);
+  assert.equal((await change("phone", { phone: "+86 138-0000-0000", currentPassword: "incorrect" })).status, 403);
+  assert.equal((await change("phone", { phone: "+86 138-0000-0000", currentPassword: password })).data.profile.phone, "+8613800000000");
+  assert.equal((await change("email", { email: "PROFILE-TWO@EXAMPLE.TEST", currentPassword: password })).status, 409);
+  const changedEmail = await change("email", { email: " REPLACEMENT@EXAMPLE.TEST ", currentPassword: password });
+  assert.equal(changedEmail.data.user.email, "replacement@example.test");
+  assert.equal(changedEmail.data.profile.avatar, avatar);
+  assert.equal((await login("profile-one@example.test", password)).status, 401);
+
+  const other = await login("replacement@example.test", password);
+  assert.equal(other.status, 200);
+  const live = (await read("account/sessions")).data.entries;
+  assert.equal(live.length, 2);
+  assert.equal(live[0].current, 1);
+  assert.equal(live[1].device, "Chrome · Windows");
+  assert.equal(live[1].method, "email");
+  assert.ok(live.every(entry => entry.expiresAt > entry.signedInAt));
+  assert.ok(live.every(entry => Object.keys(entry).every(key => !/token|hash|password/i.test(key))));
+  assert.equal((await read("account/login-history", bob.cookie)).data.entries.length, 1);
+  assert.equal((await change("password", { currentPassword: "incorrect", password: newPassword })).status, 403);
+  assert.equal((await change("password", { currentPassword: password, password: newPassword })).status, 200);
+  assert.equal((await read("account", other.cookie)).status, 401);
+  assert.equal((await read("account/sessions")).data.entries.length, 1);
+  assert.equal((await read("account/login-history")).data.entries.length, 2);
+  assert.equal((await login("replacement@example.test", password)).status, 401);
+  assert.equal((await login("replacement@example.test", newPassword)).status, 200);
+
+  const work = (await read("workspace")).data;
+  work.state.prompts[0].title = "注销前的私有工作空间";
+  assert.equal((await request("workspace", { method: "PUT", cookie, body: { userId, baseRevision: work.revision, state: work.state } })).status, 200);
+  const close = (confirmation, currentPassword, origin) => request("account", { method: "DELETE", cookie, origin, body: { userId, confirmation, currentPassword } });
+  assert.equal((await close("取消", newPassword)).status, 400);
+  assert.equal((await close("注销", password)).status, 403);
+  assert.equal((await close("注销", newPassword, "https://other.example.test")).status, 403);
+  const closed = await close("注销", newPassword);
+  assert.equal(closed.status, 200);
+  assert.equal(closed.cookie, "wqs_session=");
+  assert.equal((await read("account")).status, 401);
+  assert.equal((await read("workspace", bob.cookie)).status, 200);
+  assert.equal((await login("replacement@example.test", newPassword)).status, 401);
+  const db = new DatabaseSync(path.join(directory, "workspace.sqlite"), { readOnly: true });
+  try {
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM account_profiles WHERE user_id=?").get(userId).n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM account_logins WHERE user_id=?").get(userId).n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM owner").get().n, 0);
+    assert.doesNotMatch(db.prepare("SELECT body FROM workspace WHERE id=1").get().body, /注销前的私有工作空间/);
+    assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  } finally { db.close(); }
 });

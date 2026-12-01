@@ -1759,13 +1759,6 @@ dialog::backdrop {
 .sidebar-settings > .icon:last-child { width: 16px; height: 16px; margin-left: auto; flex-shrink: 0; }
 .sidebar-settings.active::after { content: none; }
 .settings-grid > .settings-card { margin-bottom: 0; }
-.account-summary { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); margin: 0 0 20px; }
-.account-avatar { display: grid; place-items: center; flex-shrink: 0; width: 43px; height: 43px; border-radius: 13px; background: var(--tint); color: var(--primary); font-size: 19px; font-weight: 650; }
-.account-identity { min-width: 0; flex: 1; }
-.account-identity strong { display: block; color: var(--text); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.account-identity small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
-.account-current-badge { align-self: flex-start; flex-shrink: 0; padding: 4px 7px; border-radius: 5px; background: var(--tint); color: var(--primary); font-size: 10px; line-height: 1.6; }
-.settings-card > .account-help, .settings-card > .workspace-settings-note { margin: 15px 0 0; font-size: 10px; line-height: 1.9; }
 .settings-workspace-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 5px 0 18px; }
 .settings-workspace-stats > div { display: flex; flex-direction: column; gap: 9px; align-items: center; padding: 18px 6px 15px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); text-align: center; }
 .settings-workspace-stats strong { color: var(--text); font-size: 24px; font-weight: 650; line-height: 1.1; }
@@ -1774,11 +1767,6 @@ dialog::backdrop {
   .side-panel { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .account-settings .settings-actions { flex-direction: column; }
-  .account-settings .settings-actions .btn { width: 100%; justify-content: center; }
-  .account-summary { gap: 9px; padding: 12px; flex-wrap: wrap; }
-  .account-identity { flex-basis: calc(100% - 55px); }
-  .account-current-badge { margin-left: 52px; }
   .settings-workspace-stats { gap: 7px; }
   .settings-workspace-stats strong { font-size: 22px; }
 }
@@ -2280,17 +2268,87 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 .inline-alert .notice { flex: 1 1 240px; margin: 0; }
 .loading-line { margin: 10px 0 16px; color: var(--muted); }
 
-/* Settings retain short values with details near their controls. */
-.settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.settings-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "profile security" "appearance security" "workspace backups" "version help";
+  gap: 14px;
+  align-items: stretch;
+}
 .settings-card { min-width: 0; padding: 20px; overflow-wrap: anywhere; }
 .settings-card h2 { margin-bottom: 12px; }
 .settings-card .setting-row { margin-top: 0; padding-block: 11px; border-top: 1px solid var(--line); }
 .settings-card .setting-row > :last-child { text-align: end; min-width: 0; }
 .settings-card .setting-row select { text-align: start; }
 .settings-card .settings-actions { margin-top: 10px; }
-.account-summary { margin-bottom: 8px; border: 0; padding: 8px 0; background: transparent; }
-.account-settings .settings-actions { flex-flow: row wrap; }
-.account-settings .settings-actions .btn { width: auto; }
+.settings-appearance { grid-area: appearance; }
+.settings-workspace { grid-area: workspace; }
+.data-settings { grid-area: backups; }
+.settings-version { grid-area: version; }
+.help-settings { grid-area: help; }
+.profile-settings {
+  grid-area: profile;
+  background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--primary) 14%, transparent), transparent 72%), var(--surface);
+}
+.profile-card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.profile-card-heading h2 { margin: 0; }
+.profile-identity { display: flex; align-items: flex-start; gap: 16px; padding-block: 23px 13px; }
+.account-avatar {
+  width: 68px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--primary) 36%, var(--line));
+  border-radius: 19px;
+  background: linear-gradient(140deg, var(--tint), var(--soft));
+  color: var(--primary);
+  font-size: 27px;
+  font-weight: 650;
+}
+.account-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-identity-copy { min-width: 0; padding-top: 3px; }
+.profile-identity-copy strong { font-size: 21px; line-height: 1.4; }
+.profile-identity-copy p { margin-top: 6px; color: var(--muted); font-size: 13px; line-height: 1.65; white-space: pre-wrap; }
+.profile-load-error { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.account-settings { grid-area: security; }
+.security-account { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 2px 0 12px; font-size: 12px; color: var(--muted); }
+.security-account strong { color: var(--text); font-size: 13px; font-weight: 650; }
+.account-setting {
+  display: grid;
+  grid-template-columns: 17px auto minmax(0, 1fr) 15px;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 5px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+}
+.account-setting:first-child { border-top: 1px solid var(--line); }
+.account-setting:hover:not(:disabled) { background: var(--soft); }
+.account-setting > .icon { width: 16px; height: 16px; color: var(--muted); }
+.account-setting > .icon:last-child { grid-column: 4; }
+.account-setting-value { min-width: 0; overflow-wrap: anywhere; color: var(--muted); text-align: right; font-size: 12px; }
+.account-settings .settings-actions { flex-flow: row wrap; gap: 7px; }
+.account-settings .account-delete { margin-inline-start: auto; color: var(--danger); }
+.profile-edit-photo { display: flex; align-items: center; gap: 13px; margin-bottom: 20px; }
+.profile-edit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.account-editor textarea { min-height: 86px; }
+.account-editor .account-delete-note { color: var(--danger); }
+.account-records { font-size: 13px; color: var(--muted); }
+.account-records ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.account-records li { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.account-records li strong, .account-records li small { display: block; }
+.account-records li strong { color: var(--text); line-height: 1.5; }
+.account-records li small { margin-top: 3px; font-size: 11px; }
+.account-record-icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; background: var(--soft); }
+.account-record-icon .icon { width: 16px; height: 16px; }
+.account-current-session { margin-inline-start: auto; padding: 3px 6px; border-radius: 5px; background: var(--tint); color: var(--primary); font-size: 11px; text-align: center; }
 .settings-workspace-stats { margin: 0; gap: 6px; }
 .settings-workspace-stats > a {
   display: grid;
@@ -2308,7 +2366,10 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   .plugin-catalog { grid-template-columns: 1fr; }
 }
 @media (max-width: 850px) {
-  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "profile" "security" "appearance" "workspace" "backups" "version" "help";
+  }
 }
 @media (max-width: 760px) {
   .main { padding-block: 24px 36px; }
@@ -2328,6 +2389,9 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   .plugin-catalog-card > .btn { grid-column: 2; justify-self: start; }
   .plugin-catalog-card > .tile-icon { width: 34px; height: 34px; }
   .settings-card { padding: 15px; }
+  .profile-identity { gap: 12px; padding-block: 18px 8px; }
+  .account-avatar { width: 56px; border-radius: 15px; font-size: 23px; }
+  .account-settings .account-delete { margin-inline-start: 0; }
 }
 
 /* Tasks */

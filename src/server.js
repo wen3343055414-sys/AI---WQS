@@ -28,6 +28,7 @@ const assets = new Map([
   ["/sync.js", ["sync.js", "text/javascript; charset=utf-8"]],
   ["/auth.js", ["auth.js", "text/javascript; charset=utf-8"]],
   ["/auth.css", ["auth.css", "text/css; charset=utf-8"]],
+  ["/account-settings.js", ["account-settings.js", "text/javascript; charset=utf-8"]],
   ["/intel.js", ["intel.js", "text/javascript; charset=utf-8"]],
   ["/intel.css", ["intel.css", "text/css; charset=utf-8"]],
   ["/usage.js", ["usage.js", "text/javascript; charset=utf-8"]],
