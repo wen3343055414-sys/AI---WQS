@@ -7,6 +7,7 @@ import {
 const running = run => ["running", "stopping"].includes(run?.status);
 const privateStageType = "application/x-wqs-workflow-stage";
 const plane = WORKFLOW_PLANE;
+const modelTones = ["blue", "green", "purple", "orange", "cyan"];
 const timeText = ms => {
   const secs = Math.max(0, Math.floor(ms / 1000));
   const format = value => String(value).padStart(2, "0");
@@ -242,6 +243,10 @@ export class WorkflowsView {
       card.dataset.status = step?.status || "pending";
       const cursor = card.querySelector("[data-flow-cursor]");
       cursor.hidden = step?.status !== "running";
+      if (!cursor.hidden) {
+        const modelIndex = this.getConfig().models?.findIndex(model => model.key === step.modelKey) ?? -1;
+        cursor.className = "flow-cursor flow-tone-" + modelTones[Math.max(0, modelIndex) % modelTones.length];
+      }
       cursor.lastElementChild.textContent = step?.model || this.modelName(node.modelKey);
       cursor.title = cursor.lastElementChild.textContent;
       card.querySelector("[data-flow-model]").textContent = this.modelName(node.modelKey);
@@ -338,7 +343,7 @@ export class WorkflowsView {
       ${flow === this.preview ? "" : this.iconButton("remove-node", "删除节点", "trash", "data-flow-edit " + disabled)}</div>
       <form data-flow-form="node" data-flow-id="${e(node.id)}" class="flow-node-form">
         <label>名称<input name="title" class="input" required maxlength="60" value="${e(draft.title)}" data-flow-edit ${disabled}></label>
-        <label>模型<select name="modelKey" class="input" data-flow-edit ${disabled}>${this.modelOptions(draft.modelKey)}</select></label>
+        <label>模型<select name="modelKey" aria-label="模型" class="input" data-flow-edit ${disabled}>${this.modelOptions(draft.modelKey)}</select></label>
         <label>任务指令<textarea name="prompt" class="input" required maxlength="4000" rows="4" data-flow-edit ${disabled}>${e(draft.prompt)}</textarea></label>
         ${flow === this.preview ? "" : '<button class="btn btn-tinted" type="submit" data-flow-edit ' + disabled + '>保存节点</button>'}
       </form>

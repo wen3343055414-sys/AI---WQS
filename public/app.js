@@ -484,7 +484,7 @@ async function performChatPlan(taskId) {
   }
 }
 window.addEventListener('beforeunload', event => {
-  if (chatPending || chatDraftFiles.size || chatFileLoads.size) { event.preventDefault(); event.returnValue = ''; }
+  if (chatPending || chatDraftFiles.size || chatFileLoads.size || workflows.hasDrafts) { event.preventDefault(); event.returnValue = ''; }
 });
 setInterval(() => {
   if (document.hidden) return;
