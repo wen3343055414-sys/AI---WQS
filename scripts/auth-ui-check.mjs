@@ -145,14 +145,14 @@ try {
       return start.bottom <= home.top;
     }), "New conversation must appear above Home");
   };
-  const waitDesktopSidebar = async expanded => {
-    await page.waitForFunction(expanded => {
+  const waitDesktopSidebar = async (expanded, width) => {
+    await page.waitForFunction(({ expanded, width }) => {
       const sidebar = document.querySelector("#sidebar"), workspace = document.querySelector(".workspace");
       const bounds = sidebar.getBoundingClientRect(), left = workspace.getBoundingClientRect().left;
-      const expectedWidth = expanded ? (innerWidth > 1250 ? 232 : 210) : 68;
+      const expectedWidth = expanded ? (width ?? (innerWidth > 1250 ? 232 : 210)) : 68;
       return Math.abs(bounds.left) < 1 && Math.abs(left - bounds.right) < 1 &&
         Math.abs(bounds.width - expectedWidth) < 1 && !sidebar.inert;
-    }, expanded);
+    }, { expanded, width });
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), String(expanded));
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-label"), expanded ? "收起侧边栏" : "展开侧边栏");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("title"), null);
@@ -944,6 +944,68 @@ try {
   await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).waitFor();
   await page.screenshot({ path: path.join(output, "quick-search-dark.png") });
   await quickInput.press("Escape");
+
+  await page.locator("#sidebar .sidebar-new-chat").click();
+  await page.locator(".new-chat-start").waitFor();
+  const resizeHandle = page.getByRole("separator", { name: "调整侧边栏宽度", exact: true });
+  const storedSidebarWidth = () => page.evaluate(() => localStorage.getItem("zhizuotai.sidebar.width.v1"));
+  const dragSidebarTo = async (x, release = true) => {
+    await page.waitForFunction(() => {
+      const handle = document.querySelector("[data-sidebar-resize]");
+      const sidebar = document.querySelector("#sidebar");
+      return [handle, sidebar].every(element =>
+        element && !element.getAnimations().some(animation => animation.pending || animation.playState === "running"));
+    });
+    const box = await resizeHandle.boundingBox();
+    const y = box.y + box.height / 2;
+    await page.mouse.move(Math.round(box.x + box.width / 2), y);
+    await page.mouse.down();
+    assert.ok(await page.locator("body").evaluate(element => element.classList.contains("sidebar-resizing")), "Pointer must start on the resize handle");
+    await page.mouse.move(x, y, { steps: 5 });
+    if (release) await page.mouse.up();
+  };
+  assert.equal(await resizeHandle.evaluate(element => getComputedStyle(element).cursor), "col-resize");
+  await page.locator("#message-input").fill("拖动侧栏时保留的草稿");
+  await dragSidebarTo(700);
+  await waitDesktopSidebar(true, 400);
+  await dragSidebarTo(120);
+  await waitDesktopSidebar(true, 180);
+  await dragSidebarTo(285, false);
+  await waitDesktopSidebar(true, 285);
+  assert.equal(await storedSidebarWidth(), "180");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await waitDesktopSidebar(true, 180);
+  await resizeHandle.press("ArrowRight");
+  await waitDesktopSidebar(true, 190);
+  assert.equal(await resizeHandle.getAttribute("aria-valuenow"), "190");
+  await dragSidebarTo(335, false);
+  await waitDesktopSidebar(true, 335);
+  assert.equal(await page.locator("#message-input").inputValue(), "拖动侧栏时保留的草稿");
+  assert.equal(await page.locator(".workspace").evaluate(element => getComputedStyle(element).transitionDuration), "0s");
+  await page.mouse.up();
+  assert.equal(await storedSidebarWidth(), "335");
+  await page.locator("#message-input").fill("");
+  await resizeHandle.hover();
+  await page.screenshot({ path: path.join(output, "sidebar-resized-dark.png") });
+
+  await sidebarToggle.click();
+  await waitDesktopSidebar(false);
+  await resizeHandle.waitFor({ state: "hidden" });
+  await sidebarToggle.click();
+  await waitDesktopSidebar(true, 335);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator(".new-chat-start").waitFor();
+  await waitDesktopSidebar(true, 335);
+  await page.setViewportSize({ width: 800, height: 900 });
+  await waitDesktopSidebar(true, 320);
+  assert.equal(await storedSidebarWidth(), "335");
+  assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeHandle.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await waitDesktopSidebar(true, 335);
+
   await selectTheme("浅色");
   await page.goto(base + "/#chat/" + olderSessionId);
   await page.locator("#messages .message").nth(3).waitFor();
@@ -970,6 +1032,7 @@ try {
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
+  console.log("Sidebar resize passed: live pointer movement, width limits, keyboard and Escape, retained draft, reload and responsive preferences.");
   console.log("Sidebar verification passed: slim topbar, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Settings account management passed: bottom settings entry, workspace relocation, failed/cancelled login, account and registration switching, draft protection and mobile layouts. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
