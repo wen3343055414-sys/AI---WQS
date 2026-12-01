@@ -186,7 +186,9 @@ try {
   const firstThread = recent.getByRole('link', { name: '新对话列表联调甲', exact: true });
   await firstThread.waitFor();
   await page.locator('#sidebar .sidebar-new-chat').click();
+  await page.locator('.new-chat-start #message-form[data-draft="new"]').waitFor();
   await send('新对话列表联调乙');
+  await page.getByRole('heading', { name: '新对话列表联调乙', exact: true }).waitFor();
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
   await page.locator('.new-chat-thread-header summary[aria-label="会话操作"]').click();
   await page.getByRole('button', { name: '置顶会话', exact: true }).click();
