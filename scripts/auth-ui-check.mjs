@@ -135,7 +135,7 @@ try {
     assert.deepEqual(await page.locator(".topbar > *").evaluateAll(children => children.map(child => child.dataset.action)),
       ["toggle-sidebar"]);
     assert.deepEqual(await page.locator("#sidebar nav .nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-      ["#todo", "#home", "#chat", "#projects", "#prompts", "#workflows", "#knowledge", "#plugins", "#tasks"]);
+      ["#todo", "#home", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "信息收集与分析");
@@ -615,7 +615,7 @@ try {
   const releaseProject = await createProject("产品发布", "整理发布公告与产品介绍");
   assert.match(releaseProject, /^#projects\/project-/);
   assert.equal(await projectsLink.getAttribute("aria-current"), "page");
-  assert.equal(await page.locator("#sidebar a[href='#prompts']").getAttribute("aria-current"), null);
+  assert.equal(await page.locator("#sidebar a[href='#prompts']").count(), 0);
   await page.getByRole("button", { name: "管理提示词", exact: true }).click();
   const picker = page.locator("#project-prompts-form");
   const originalPrompt = picker.getByRole("checkbox", { name: /原有工作空间记录/ });
@@ -896,7 +896,7 @@ try {
     assert.equal(await page.locator(".plugin-catalog-card").count(), 2);
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Plugins must fit mobile width");
     await page.screenshot({ path: path.join(output, "features-plugins-mobile-" + width + ".png") });
-    for (const [route, heading] of [["home", "信息收集与分析"], ["prompts", "提示词库"], ["knowledge", "资料空间"]]) {
+    for (const [route, heading] of [["home", "信息收集与分析"], ["models", "模型广场"], ["prompts", "提示词库"], ["knowledge", "资料空间"]]) {
       await page.goto(base + "/#" + route);
       await page.getByRole("heading", { name: heading, exact: true }).waitFor();
       assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), route + " must fit mobile width " + width);

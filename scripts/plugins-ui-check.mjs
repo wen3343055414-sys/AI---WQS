@@ -20,7 +20,19 @@ const mcp = await mcpFixture({ sse: true, delayMs: 200, decorateResult(call, res
 } });
 const standInPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHQsAAAAASUVORK5CYII=';
 const fence = '\x60'.repeat(3);
-const bridge = await bridgeFixture({ images: true, async decorateReply(input) {
+let exposeCatalog = false;
+const bridge = await bridgeFixture({ images: true, decorateConfig(config) {
+  const [vision, text] = config.models;
+  const models = [{ ...vision, name: 'Atlas Vision' },
+    { ...text, name: 'Harbor Text', providerId: 'text-fixture', provider: '联调文本服务' }];
+  if (!exposeCatalog) return { models };
+  const catalog = models.map(model => ({ ...model, availability: 'available' }));
+  catalog.push(
+    { ...models[1], key: 'model_fixture_paused', id: 'fixture-writer', name: 'Draft Writer', availability: 'disabled' },
+    { ...models[0], key: 'model_fixture_setup', id: 'fixture-vision-pro', name: 'Atlas Vision Pro', availability: 'needs-setup' },
+  );
+  return { models, catalog };
+}, async decorateReply(input) {
   const content = input.messages.at(-1).content;
   if (content.includes('制作工作流联调演示站')) {
     const stage = content.match(/\n\n任务 ([^\n]+)/)?.[1] || '项目';
@@ -65,6 +77,69 @@ try {
   assert.equal(await update.getAttribute('href'), 'http://127.0.0.1:3100/#deployment');
   assert.equal(await update.getAttribute('target'), '_blank');
   assert.equal(await versions.locator('[data-server-version]').getAttribute('title'), 'plugin-preview-models-v1');
+
+  const squareLink = page.locator('#sidebar').getByRole('link', { name: '模型广场', exact: true });
+  await squareLink.click();
+  await page.getByRole('heading', { name: '模型广场', exact: true }).waitFor();
+  const modelCards = page.locator('.model-square-card');
+  await modelCards.nth(1).waitFor();
+  assert.equal(await modelCards.count(), 2, 'An older bridge can supply the list of usable models');
+  assert.equal(await squareLink.getAttribute('aria-current'), 'page');
+  assert.equal(await page.getByRole('link', { name: '接入设置', exact: true }).getAttribute('href'), 'http://127.0.0.1:3100/#api-settings');
+
+  exposeCatalog = true;
+  await page.goto(base + '/#settings');
+  await squareLink.click();
+  await modelCards.nth(3).waitFor();
+  const textModels = page.getByRole('region', { name: '文本对话', exact: true });
+  const visionModels = page.getByRole('region', { name: '图文对话', exact: true });
+  assert.equal(await textModels.locator('.model-square-card').count(), 2);
+  assert.equal(await visionModels.locator('.model-square-card').count(), 2);
+  assert.equal(await textModels.getByText('已停用', { exact: true }).count(), 1);
+  assert.equal(await visionModels.getByText('待配置', { exact: true }).count(), 1);
+  assert.equal(await visionModels.getByText('默认', { exact: true }).count(), 1);
+  assert.equal(await modelCards.getByRole('button', { name: /开始对话/ }).count(), 2);
+
+  const providerFilter = page.getByRole('combobox', { name: '筛选服务商', exact: true });
+  await providerFilter.selectOption('联调文本服务');
+  assert.equal(await modelCards.count(), 2);
+  await page.getByRole('button', { name: '图文对话', exact: true }).click();
+  await page.getByRole('heading', { name: '没有匹配的模型', exact: true }).waitFor();
+  await page.getByRole('button', { name: '清除筛选', exact: true }).click();
+  assert.equal(await modelCards.count(), 4);
+  await page.locator('#model-square-search').fill('hArBoR');
+  assert.equal(await modelCards.count(), 1);
+  await page.locator('#model-square-search').fill('fixture-text');
+  assert.equal(await modelCards.count(), 1);
+  await page.getByRole('button', { name: '与 Harbor Text 开始对话', exact: true }).click();
+  await page.waitForURL('**/#new-chat');
+  const selectedModel = page.getByRole('combobox', { name: '选择 AI 模型', exact: true });
+  await selectedModel.waitFor();
+  assert.equal(await selectedModel.inputValue(), 'model_fixture_text');
+  assert.equal(bridge.state.calls.length, 0);
+  await selectedModel.selectOption('');
+  await squareLink.click();
+  await page.locator('#model-square-search').fill('');
+  await page.locator('#toast').waitFor({ state: 'hidden' });
+  await page.screenshot({ path: path.join(output, 'model-square-desktop.png') });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.waitForFunction(() => Math.abs(document.querySelector('.workspace').getBoundingClientRect().left) < 0.5);
+  assert.ok(await page.locator('#main').evaluate(element => element.scrollWidth <= element.clientWidth));
+  await page.screenshot({ path: path.join(output, 'model-square-mobile-320.png') });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.waitForFunction(() => !document.querySelector('#sidebar').inert);
+  await page.goto(base + '/#settings');
+  const darkSaved = page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().method() === 'PUT');
+  await page.getByRole('button', { name: '深色', exact: true }).click();
+  assert.ok((await darkSaved).ok());
+  await squareLink.click();
+  await modelCards.nth(3).waitFor();
+  await page.screenshot({ path: path.join(output, 'model-square-dark.png') });
+
+  await page.goto(base + '/#settings');
+  const lightSaved = page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().method() === 'PUT');
+  await page.getByRole('button', { name: '浅色', exact: true }).click();
+  assert.ok((await lightSaved).ok());
   await page.goto(base + '/#plugins');
   await page.locator('[data-action="plugin-connect-github"]:enabled').waitFor();
   assert.equal(await page.getByText('内置工具', { exact: true }).count(), 0);
@@ -410,7 +485,7 @@ try {
   await startFlow.click();
   await page.waitForFunction(() => document.querySelectorAll('.flow-cursor:not([hidden])').length === 2);
   const stageModels = await board.locator('.flow-cursor:not([hidden]) strong').allTextContents();
-  assert.ok(stageModels.includes('fixture-text') && stageModels.includes('fixture-model'));
+  assert.ok(stageModels.includes('Harbor Text') && stageModels.includes('Atlas Vision'));
   await page.screenshot({ path: path.join(output, 'workflow-parallel-desktop.png') });
   await page.waitForFunction(() => String(document.querySelector('.flow-run-status')?.dataset.status) === 'success');
   const workflowCalls = bridge.state.calls.filter(call => call.messages.at(-1).content.includes('制作工作流联调演示站'));
@@ -433,6 +508,7 @@ try {
   await page.screenshot({ path: path.join(output, 'workflow-mobile.png'), fullPage: true });
   assert.deepEqual(errors, []);
   console.log('Workflow passed: sidebar navigation, creation, drag, linking, model selection, concurrent cursors, downstream inputs, persistence, results, and mobile layout.');
+  console.log('Model square passed: bridge catalog updates, fallback, categories, provider filter, model name and ID search, availability, chat selection, and mobile layout.');
   console.log('Material space passed: archived model files from both conversation modes, uploaded attachments, type filters, download, original conversation, reload, and responsive layout.');
   console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
   console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, isolation from AI chat, and mobile layout.');

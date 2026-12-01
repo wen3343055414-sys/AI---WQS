@@ -72,13 +72,13 @@ export async function bridgeFixture(options = {}) {
     if (request.headers['x-model-bridge'] !== token) { response.writeHead(403); response.end(); return; }
     if (request.url === '/internal/model/config') {
       response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ ready: true, toolCalling: true, model: 'fixture-model', provider: '联调模型服务', defaultModelKey: 'model_fixture',
-
+      const config = { ready: true, toolCalling: true, model: 'fixture-model', provider: '联调模型服务', defaultModelKey: 'model_fixture',
         ...(options.images ? { imageInput: true } : {}),
         models: [
           { key: 'model_fixture', id: 'fixture-model', name: 'fixture-model', providerId: 'fixture', provider: '联调模型服务', ...(options.images ? { imageInput: true } : {}) },
           ...(options.images ? [{ key: 'model_fixture_text', id: 'fixture-text', name: 'fixture-text', providerId: 'fixture', provider: '联调模型服务', imageInput: false }] : []),
-        ] })); return;
+        ] };
+      response.end(JSON.stringify({ ...config, ...options.decorateConfig?.(config) })); return;
     }
     if (request.url !== '/internal/model/chat') { response.writeHead(404); response.end(); return; }
     let raw = ''; for await (const chunk of request) raw += chunk;
