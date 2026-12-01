@@ -76,7 +76,25 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
         if (pathname === '/internal/model/chat' && request.method === 'POST') {
           const input = await body(request, MAX_MODEL_CHAT_BYTES);
           if (draining) throw new HttpError(503, '管理服务正在切换已验收版本，请稍后重新发送。');
-          return send(200, await modelGateway.chat(input));
+          if (request.headers.accept !== 'application/x-ndjson') return send(200, await modelGateway.chat(input));
+          const controller = new AbortController();
+          response.once('close', () => { if (!response.writableEnded) controller.abort(); });
+          const frame = value => {
+            if (response.destroyed) return;
+            if (!response.headersSent) response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' });
+            response.write(JSON.stringify(value) + '\n');
+          };
+          try {
+            const result = await modelGateway.chat(input, 'workbench', {
+              signal: controller.signal, onDelta: delta => frame({ delta }),
+            });
+            frame({ result });
+          } catch (error) {
+            if (!response.headersSent && !response.destroyed) throw error;
+            if (!response.destroyed) frame({ error: { status: error.status || 502, code: error.code, message: error.message } });
+          }
+          if (!response.destroyed) response.end();
+          return;
         }
         throw new HttpError(404, '接口不存在。');
       }

@@ -94,7 +94,17 @@ export async function bridgeFixture(options = {}) {
     } else result = { content: input.tools?.length ? '已读取插件返回结果：' + input.messages.at(-1).content : '普通对话联调回复', finishReason: 'stop' };
     response.setHeader('Content-Type', 'application/json');
     const decorations = await options.decorateReply?.(input, result);
-    response.end(JSON.stringify({ ...result, ...(decorations || {}), requestId: input.requestId, model: 'fixture-model', usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 } }));
+    const reply = { ...result, ...(decorations || {}), requestId: input.requestId, model: 'fixture-model',
+      usage: { promptTokens: 2, completionTokens: 1, totalTokens: 3 } };
+    if (options.stream && request.headers.accept === 'application/x-ndjson' && reply.content) {
+      response.setHeader('Content-Type', 'application/x-ndjson');
+      response.write(JSON.stringify({ delta: reply.content.slice(0, 12) }) + '\n');
+      const timer = setTimeout(() => {
+        response.write(JSON.stringify({ delta: reply.content.slice(12) }) + '\n');
+        response.end(JSON.stringify({ result: reply }) + '\n');
+      }, options.stream(input));
+      response.once('close', () => clearTimeout(timer));
+    } else response.end(JSON.stringify(reply));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return { token, state, origin: 'http://127.0.0.1:' + server.address().port,

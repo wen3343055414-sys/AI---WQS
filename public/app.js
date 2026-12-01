@@ -3,6 +3,8 @@ import {
   MODELS,
   CHAT_MODES,
   CHAT_ROLES,
+  chatProfile,
+  roomHistory,
   MAX_CHAT_MEMBERS,
   MAX_FILE_SIZE,
   MAX_DOCUMENT_CHARS,
@@ -46,8 +48,12 @@ import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
 import { ModelUsageView } from "./usage.js";
 import { AccountSettingsView } from "./account-settings.js";
+import { ChatRuns, chatRunning } from "./chat-runs.js";
+import { AIChatLayout, ConversationSidebar, ConversationList, ChatHeader, AgentMemberPanel, AgentMemberCards,
+  CollaborationProgress, LiveAnswers, MessageList, AgentSelector, conversationFilters, roomMarkdown } from "./chat-center.js";
 
 const paths = {
+  square: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   spark:
     '<path d="m14 3 2.5 6.5L23 12l-6.5 2.5L14 21l-2.5-6.5L5 12l6.5-2.5L14 3Z"/><path d="m4 2 .8 2.2L7 5l-2.2.8L4 8l-.8-2.2L1 5l2.2-.8L4 2Z"/>',
   puzzle: '<path d="M8 3H3v5a3 3 0 1 1 0 6v7h7a3 3 0 1 1 6 0h5v-7a3 3 0 1 0 0-6V3h-7a3 3 0 1 1-6 0Z"/>',
@@ -200,6 +206,10 @@ const hasDraftContent = () => chatDraftFiles.size > 0 || chatFileLoads.size > 0 
 const chatMentions = new Map();
 const emptyChatSetup = { mode: "single", members: [], leadKey: "" };
 let newChatSetup = emptyChatSetup, chatQuery = "", chatPanel = "", mentionIndex = 0;
+let roomFilter = "all", roomMembersHidden = false;
+const roomTargets = new Map(), roomOptions = new Map();
+const defaultRoomOptions = Object.freeze({ web: false, deep: false });
+const roomRendered = new WeakMap();
 let focusNewConversation = "";
 let toastTimer;
 let dialogOrigin;
@@ -211,6 +221,10 @@ const materialLabels = { image: "图片", video: "视频", document: "文档", f
 const dialog = document.querySelector("#dialog");
 const app = document.querySelector("#app");
 const usage = new ModelUsageView({ host: app, getSync: () => sync, getConfig: () => modelConfig, heading, icon, download });
+const roomRuns = new ChatRuns({ getSync: () => sync, flush: () => flushWorkspace(chatAccountCycle),
+  apply: applyRoomRun, update() {
+    if (route().page === "chat") refreshChatActivity(chatSession()?.id || "");
+  }, notice: toast });
 const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, icon, button, openDialog, closeDialog, toast });
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
   icon, toast, openDialog, closeDialog, copy, download });
@@ -279,8 +293,8 @@ function activeModel(key = state.settings.modelKey) {
   return model ? { ...model, model: model.id, ready: true, message: '已选择服务端提供的模型。' }
     : { ready: false, provider: '', model: '', message: '所选模型已停用或不再可用，请重新选择模型。' };
 }
-function aiModelOptions() {
-  const key = state.settings.modelKey || '', models = modelConfig.models || [];
+function aiModelOptions(key = state.settings.modelKey || "") {
+  const models = modelConfig.models || [];
   const groups = new Map();
   for (const model of models) { if (!groups.has(model.providerId)) groups.set(model.providerId, { provider: model.provider, models: [] }); groups.get(model.providerId).models.push(model); }
   return `<option value="" ${!key ? 'selected' : ''}>默认${modelConfig.model ? ` · ${e(modelConfig.model)}` : ''}</option>` +
@@ -307,8 +321,9 @@ function refreshModelConfig(force = false) {
       modelConfig = value;
       updateCatalog ||= changed;
       if (changed) {
-        const selector = document.querySelector('[data-setting="modelKey"]');
-        if (selector && document.activeElement !== selector) selector.innerHTML = aiModelOptions();
+        const selector = document.querySelector('[data-setting="modelKey"], [data-setting="roomModelKey"]');
+        if (selector && document.activeElement !== selector)
+          selector.innerHTML = aiModelOptions(selector.dataset.setting === "roomModelKey" ? roomModelKey() : undefined);
         const roster = document.querySelector('#chat-members-body');
         if (roster) {
           const focusedClose = roster.querySelector(".chat-members-close") === document.activeElement;
@@ -336,6 +351,13 @@ function hasPluginApproval(sessionId = route().id) {
 function chatRequestNotice(session) {
   if (!session) return "";
   const task = latestChatTask(session);
+  if (task?.roomOptions && !task.pluginIds?.length && route().page === "chat") {
+    const run = roomRuns.get(task.id);
+    if (run?.status === "running") return '<div class="model-request-status" role="status"><span class="model-spinner"></span>本轮正在运行</div>';
+    if (run || task.status !== "pending") return "";
+    if (roomRuns.pending.get(task.id) === "start") return '<div class="model-request-status" role="status">正在提交本轮任务…</div>';
+    return `<div class="model-request-status">${button("chat-run-resume", "恢复回复", "refresh", "btn", `data-id="${e(task.id)}"`)}</div>`;
+  }
   if (task?.chatPlan) return chatPlanFeedback(task);
   if (chatPending?.sessionId === session.id && !chatPending.steps) return `<div class="model-request-status" role="status"><span class="model-spinner"></span>${chatPending.pluginPhase === "executing" ? "正在执行已确认的插件操作并整理结果…" : chatPending.pluginPhase ? "正在处理插件协作，请稍候…" : "模型正在回复，请稍候…"}</div>`;
   if (!task || !["pending", "failed"].includes(task.status) || !task.requestId) return "";
@@ -345,20 +367,23 @@ function chatRequestNotice(session) {
     button(task.status === "pending" ? "resume-chat" : "retry-chat", task.status === "pending" ? "恢复回复" : "重新请求", "", "btn", `data-id="${task.id}"`)}</div>`;
 }
 async function sendChat(content, draftKey) {
-  if (chatPending) throw new Error('请等待当前回复完成。');
   const from = route();
   const simple = from.page === "new-chat";
+  if (chatPending || !simple && roomRuns.busy()) throw new Error("请等待当前回复完成。");
   if (!simple && from.page !== "chat") return;
   const session = chatSession();
   if (draftKey !== chatDraftKey(session, simple)) return;
   if (hasPluginApproval(session?.id)) throw new Error('请先确认或取消当前插件操作。');
+  if (!simple && session?.archived) throw new Error("恢复会话后可以继续对话。");
   const setup = simple ? emptyChatSetup : chatSetup(session);
-  const files = simple ? draftFiles(draftKey) : noChatFiles;
-  if (simple && chatFileLoads.has(draftKey)) throw new Error("请等附件读取完成。");
-  const modelKey = state.settings.modelKey || "";
-  const mentionKey = simple ? "" : chatMentions.get(draftKey) || "";
+  const files = draftFiles(draftKey);
+  if (chatFileLoads.has(draftKey)) throw new Error("请等附件读取完成。");
+  const modelKey = simple ? state.settings.modelKey || "" : roomModelKey(setup);
+  const targets = !simple && setup.mode !== "single" ? respondingMembers(draftKey) : [];
+  const individual = targets.length === 1 ? setup.members.find(member => member.modelKey === targets[0]) : null;
   const type = draftTypes.get(draftKey) || "AI 对话";
-  const pluginIds = setup.mode === "single" ? [...selectedPluginIds] : [];
+  const options = roomOptions.get(draftKey) || defaultRoomOptions;
+  const pluginIds = setup.mode === "single" || individual ? [...selectedPluginIds] : [];
   const accountCycle = chatAccountCycle;
   await refreshModelConfig(true);
   if (accountCycle !== chatAccountCycle) return;
@@ -370,11 +395,11 @@ async function sendChat(content, draftKey) {
       throw new Error("所选插件已不可用，请重新选择。");
   }
   if (accountCycle !== chatAccountCycle || route().page !== from.page || route().id !== from.id) return;
-  if (chatPending) throw new Error('请等待当前回复完成。');
-  const model = activeModel(modelKey);
-  const problem = chatComposerProblem(setup, mentionKey, model, files);
+  if (chatPending || !simple && roomRuns.busy()) throw new Error("请等待当前回复完成。");
+  const model = activeModel(individual?.modelKey || modelKey);
+  const problem = chatComposerProblem(setup, targets, model, files);
   if (!sync?.authenticated || problem) throw new Error(problem?.text || '请先登录并配置模型。');
-  if (simple && (files !== draftFiles(draftKey) || chatFileLoads.has(draftKey)))
+  if (files !== draftFiles(draftKey) || chatFileLoads.has(draftKey))
     throw new Error("附件已变更，请确认后再发送。");
   if (files.length) {
     const savedSize = state.sessions.reduce((sum, item) =>
@@ -383,19 +408,31 @@ async function sendChat(content, draftKey) {
   }
   const text = content.trim() || (files.length ? "请帮我查看这些附件。" : "");
   const result = mutate(next => {
-    if (setup.mode !== "single") return beginChatPlan(next, session?.id, text, type, setup, modelConfig.models, mentionKey);
-    const started = beginChat(next, session?.id, text, type, modelKey, pluginIds);
+    const plan = setup.mode !== "single" && !pluginIds.length;
+    const started = plan ? beginChatPlan(next, session?.id, text, type, setup, modelConfig.models, targets) :
+      beginChat(next, session?.id, text, type, individual?.modelKey || modelKey, pluginIds);
     const saved = next.sessions.find(item => item.id === started.sessionId);
     if (simple && !session) saved.simple = true;
-    if (!simple && (session?.chatSetup || setup.members.length)) saved.chatSetup = setup;
+    const task = next.tasks.find(item => item.id === started.taskId);
+    if (!simple) {
+      saved.chatSetup = setup;
+      saved.chatSeen = saved.updatedAt;
+      task.roomOptions = { ...options };
+      const member = plan ? null : individual || chatMembers(session, setup)[0];
+      if (member?.modelKey) task.agent = { ...chatProfile(member), modelKey: member.modelKey,
+        name: member.name || model.name || model.model, provider: member.provider || model.provider || "",
+        role: individual?.role || "" };
+      if (individual && !plan) saved.messages.at(-1).mention = memberLabel(individual);
+    }
     if (files.length) {
       saved.messages.at(-1).attachments = files;
       if (!session && !content.trim()) saved.title = files[0].name.slice(0, 32);
     }
-    if (model.imageInput) next.tasks.find(task => task.id === started.taskId).imageInput = true;
+    if (!plan && model.imageInput) task.imageInput = true;
     return started;
   });
   if (files.length) chatDraftFiles.delete(draftKey);
+  drafts.delete(draftKey);
   const input = document.querySelector('#message-input');
   if (input?.form.dataset.draft === draftKey && input.value === content) {
     input.value = "";
@@ -403,11 +440,13 @@ async function sendChat(content, draftKey) {
   }
   if (!simple) {
     chatMentions.delete(draftKey);
-    if (!session) newChatSetup = emptyChatSetup;
+    roomTargets.delete(draftKey);
+    if (!session) { roomOptions.set(result.sessionId, options); roomOptions.delete(draftKey); newChatSetup = emptyChatSetup; }
   }
   chatPanel = "";
   go(from.page, result.sessionId);
-  await (setup.mode === "single" ? performChat(result.taskId) : performChatPlan(result.taskId));
+  if (simple || pluginIds.length) await performChat(result.taskId);
+  else await roomRuns.start(result.taskId);
 }
 async function flushWorkspace(accountCycle) {
   const until = Date.now() + 15000;
@@ -433,7 +472,11 @@ async function performChat(taskId) {
   render();
   try {
     const session = state.sessions.find(item => item.id === task.sessionId);
-    const input = { requestId: task.requestId, assistant: task.assistant || state.settings.model, messages: chatMessages(session, task.userMessageId, task.imageInput === true), ...(task.modelKey ? { modelKey: task.modelKey } : {}), ...(task.pluginIds?.length ? { pluginIds: task.pluginIds } : {}) };
+    const messages = task.roomOptions ? roomHistory(session, task.userMessageId, task.agent, { images: task.imageInput === true }) :
+      chatMessages(session, task.userMessageId, task.imageInput === true);
+    const input = { requestId: task.requestId, assistant: task.assistant || state.settings.model, messages,
+      ...(task.modelKey ? { modelKey: task.modelKey } : {}), ...(task.pluginIds?.length ? { pluginIds: task.pluginIds } : {}),
+      ...(task.roomOptions?.deep ? { deep: true } : {}), ...(task.roomOptions?.web ? { web: true } : {}) };
     if (!await flushWorkspace(accountCycle)) return;
     let result = await requestChat(input);
     if (accountCycle !== chatAccountCycle || !sync.authenticated) return;
@@ -451,6 +494,33 @@ async function performChat(taskId) {
     mutate(next => { const item = next.tasks.find(item => item.id === taskId); if (item) { item.status = item.pluginIds?.length && ![400, 403, 404, 409, 413, 422].includes(error.status) ? 'pending' : 'failed'; item.error = message.slice(0, 500); } });
     toast(message, true);
   } finally { if (accountCycle === chatAccountCycle) { chatPending = null; render(); } }
+}
+function applyRoomRun(run) {
+  const task = state.tasks.find(item => item.id === run.id);
+  if (!task || task.status !== "pending" || !sync?.authenticated || sync.conflict || run.userId !== sync.user?.id) return;
+  if (!state.sessions.some(session => session.id === task.sessionId && session.messages.some(message => message.id === task.userMessageId))) return;
+  try {
+    mutate(next => {
+      const record = next.tasks.find(item => item.id === run.id);
+      const session = next.sessions.find(item => item.id === run.sessionId);
+      for (const step of run.steps) {
+        if (step.status === "success") {
+          if (record.chatPlan) finishChatPlanStep(next, run.id, step.index, step.result);
+          else finishChat(next, run.id, step.result);
+        } else if (record.chatPlan?.steps[step.index]?.status === "pending") {
+          failChatPlanStep(next, run.id, step.index, step.error || "本轮回复未完成。", false);
+        } else if (!record.chatPlan) {
+          record.status = "failed"; record.error = (step.error || run.error || "本轮回复未完成。").slice(0, 500);
+        }
+      }
+      if (route().id === session.id && !document.hidden) session.chatSeen = session.updatedAt;
+    });
+    if (route().page === "chat") {
+      const rows = document.querySelector("#chat-session-list");
+      if (rows) rows.innerHTML = chatConversationRows(chatSession());
+      refreshChatActivity(run.sessionId, true);
+    }
+  } catch (error) { toast(error.message, true); }
 }
 async function performChatPlan(taskId) {
   if (chatPending) throw new Error("请等待当前回复完成。");
@@ -562,13 +632,13 @@ function modelOptions() {
     )
     .join("");
 }
-function composerModelControls() {
+function composerModelControls(room = false) {
   const plugins = selectedPluginIds.size ? `插件 ${selectedPluginIds.size}` : "插件";
   return `${button("plugin-picker", `<span data-plugin-choice-label>${plugins}</span>`, "puzzle", "composer-plugin" + (selectedPluginIds.size ? " active" : ""), sync?.authenticated ? "" : "disabled")}
     <select class="model-select" aria-label="选择助手" data-setting="model">${modelOptions()}</select>
-    <select class="model-select ai-model-select" aria-label="选择 AI 模型" data-setting="modelKey">${aiModelOptions()}</select>`;
+    <select class="model-select ai-model-select" aria-label="选择 AI 模型" data-setting="${room ? "roomModelKey" : "modelKey"}">${aiModelOptions(room ? roomModelKey() : undefined)}</select>`;
 }
-function chatComposerProblem(setup, mentionKey, model = activeModel(), files = noChatFiles) {
+function chatComposerProblem(setup, targets, model = activeModel(), files = noChatFiles) {
   if (setup.mode === "single") {
     if (!model.ready) return { text: model.message, action: "settings" };
     if (hasImage(files) && model.imageInput !== true) return { text: "发送图片需要支持识图的模型。",
@@ -577,10 +647,13 @@ function chatComposerProblem(setup, mentionKey, model = activeModel(), files = n
   }
   const models = modelConfig.models || [];
   if (!models.length) return { text: "请先连接模型", action: "settings" };
-  const selected = mentionKey ? setup.members.filter(member => member.modelKey === mentionKey) : setup.members;
+  const selected = targets.length ? setup.members.filter(member => targets.includes(member.modelKey)) : setup.members;
   if (selected.some(member => !models.some(item => item.key === member.modelKey)))
     return { text: "部分成员已停用", action: "team" };
-  if (selected.length < (mentionKey ? 1 : 2)) return { text: "请选择至少两个模型", action: "team" };
+  if (selected.length < (targets.length ? 1 : 2) || targets.length && selected.length !== targets.length)
+    return { text: "请选择至少两个模型，或指定回复成员", action: "team" };
+  if (hasImage(files) && selected.some(member => !models.find(model => model.key === member.modelKey)?.imageInput))
+    return { text: "请为图片选择支持识图的成员", action: "team" };
   return null;
 }
 function syncComposerState() {
@@ -588,9 +661,10 @@ function syncComposerState() {
   if (!form) return;
   const simple = form.classList.contains("new-chat-input");
   const session = chatSession();
-  const key = form.dataset.draft, files = simple ? draftFiles(key) : noChatFiles;
-  const loadingFiles = simple && chatFileLoads.has(key);
-  const problem = chatComposerProblem(simple ? emptyChatSetup : chatSetup(session), chatMentions.get(key), activeModel(), files);
+  const key = form.dataset.draft, files = draftFiles(key);
+  const loadingFiles = chatFileLoads.has(key);
+  const problem = chatComposerProblem(simple ? emptyChatSetup : chatSetup(session), simple ? [] : respondingMembers(key),
+    simple ? activeModel() : activeModel(roomModelKey()), files);
   const attach = form.querySelector('[data-action="chat-upload"]');
   if (attach) attach.disabled = loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS;
   const status = form.querySelector("[data-model-problem]");
@@ -599,10 +673,12 @@ function syncComposerState() {
   const team = status.querySelector("[data-chat-team-problem]");
   if (team) team.hidden = problem?.action !== "team";
   status.querySelector('[data-action="connection-help"]').hidden = problem?.action !== "settings";
-  const sending = Boolean(chatPending);
+  const sending = Boolean(chatPending || !simple && roomRuns.busy());
   const send = form.querySelector("button[type=submit]");
   send.disabled = sending || Boolean(problem) || hasPluginApproval(session?.id) ||
-    (simple && (loadingFiles || (!files.length && !form.elements.message.value.trim())));
+    loadingFiles || (!files.length && !form.elements.message.value.trim());
+  const stop = form.querySelector('[data-action="chat-stop"]');
+  if (stop) stop.hidden = !chatRunning(roomRun(session));
   const mentionToggle = form.querySelector('[data-action="chat-open-mention"]');
   if (mentionToggle) mentionToggle.disabled = !chatMembers(session).some(member => member.ready);
   send.setAttribute("aria-label", sending ? "等待回复" : "发送");
@@ -695,33 +771,50 @@ async function addChatFiles(key, files) {
     }
   }
 }
-function chatComposer(session, simple = false) {
+function MessageComposer(session, simple) {
   const setup = simple ? emptyChatSetup : chatSetup(session);
   const key = chatDraftKey(session, simple);
-  const draft = drafts.get(key) || "";
-  const files = simple ? draftFiles(key) : noChatFiles;
+  const draft = drafts.get(key) || "", files = draftFiles(key);
   const single = setup.mode === "single";
-  const mentionKey = single ? "" : chatMentions.get(key);
-  const member = mentionKey && chatMembers(session, setup).find(item => item.modelKey === mentionKey);
-  const problem = chatComposerProblem(setup, mentionKey, activeModel(), files);
+  const targets = single ? [] : respondingMembers(key);
+  const readyMembers = single ? [] : chatMembers(session, setup).filter(item => item.ready);
+  const selected = readyMembers.filter(member => targets.includes(member.modelKey));
+  const options = roomOptions.get(key) || defaultRoomOptions;
+  const model = simple ? activeModel() : activeModel(roomModelKey());
+  const problem = chatComposerProblem(setup, targets, model, files);
   const placeholder = simple && !session ? "输入你的问题，或描述你想完成的事…" :
-    setup.mode === "collaborate" && !member ? "输入协作任务…" : setup.mode === "group" && !member ? "发给群聊成员…" : "输入消息…";
-  const loadingFiles = simple && chatFileLoads.has(key);
-  const disabled = chatPending || problem || hasPluginApproval(session?.id) || (simple && (loadingFiles || (!files.length && !draft.trim())));
-  return `<form class="composer chat-input${simple ? " new-chat-input" : ""}" id="message-form" data-draft="${e(key)}">
+    setup.mode === "collaborate" && !targets.length ? "描述要协作完成的任务…" :
+      setup.mode === "group" ? "发给群聊成员…" : "输入消息…";
+  const loadingFiles = chatFileLoads.has(key);
+  const sending = chatPending || !simple && roomRuns.busy();
+  const disabled = sending || problem || hasPluginApproval(session?.id) || loadingFiles || (!files.length && !draft.trim());
+  const hasTools = single || selected.length === 1;
+  const pluginText = selectedPluginIds.size ? "插件 " + selectedPluginIds.size : "插件";
+  return `<form class="composer chat-input${simple ? " new-chat-input" : " room-composer"}" id="message-form" data-draft="${e(key)}">
     <label class="visually-hidden" for="message-input">输入消息</label>
-    ${member ? button("chat-clear-mention", `<span>@${e(member.name)}</span>${icon("close")}`, "", "chat-mention-chip", `aria-label="取消指定 ${e(member.name)}"`) : ""}
-    ${simple ? `<div class="chat-files" id="chat-draft-files" role="group" aria-label="待发送附件" ${files.length || loadingFiles ? "" : "hidden"}>${chatFileDraftMarkup(key)}</div>
-    <input type="file" id="chat-upload-input" accept="${chatFileAccept}" multiple hidden>` : ""}
-    <textarea id="message-input" name="message" ${single ? "" : 'aria-controls="chat-mention-menu"'} maxlength="20000" ${simple ? "" : "required"} placeholder="${placeholder}">${e(draft)}</textarea>
+    ${selected.length ? button("chat-clear-mention", `<span>${e(selected.map(member => "@" + member.name).join(" · "))}</span>${icon("close")}`,
+      "", "chat-mention-chip", 'aria-label="取消指定成员"') : ""}
+    <div class="chat-files" id="chat-draft-files" role="group" aria-label="待发送附件" ${files.length || loadingFiles ? "" : "hidden"}>${chatFileDraftMarkup(key)}</div>
+    <input type="file" id="chat-upload-input" accept="${chatFileAccept}" multiple hidden>
+    <textarea id="message-input" name="message" ${single ? "" : 'aria-controls="chat-mention-menu"'} maxlength="20000" placeholder="${placeholder}">${e(draft)}</textarea>
     <div class="composer-bottom"><div class="composer-controls">
-      ${simple ? button("chat-upload", "", "plus", "icon-button new-chat-upload", `aria-label="上传图片或文件" title="上传图片或文件" ${loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS ? "disabled" : ""}`) :
-        iconButton("attach", "从资料空间添加文本", "clip")}
-      ${single ? composerModelControls() :
-      iconButton("chat-open-mention", "@ 指定成员", "at", `aria-expanded="false" aria-controls="chat-mention-menu" ${chatMembers(session, setup).some(item => item.ready) ? "" : "disabled"}`)}
+      ${button("chat-upload", "", "plus", "icon-button new-chat-upload",
+        `aria-label="上传图片或文件" title="上传图片或文件" ${loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS ? "disabled" : ""}`)}
+      ${simple ? "" : iconButton("attach", "从资料空间添加文本", "clip")}
+      ${single ? composerModelControls(!simple) : `
+        ${AgentSelector(button, targets, readyMembers.length > 0)}
+        ${iconButton("chat-open-mention", "@ 指定成员", "at", `aria-expanded="false" aria-controls="chat-mention-menu" ${readyMembers.length ? "" : "disabled"}`)}
+        ${button("plugin-picker", `<span data-plugin-choice-label>${pluginText}</span>`, "puzzle", "composer-plugin",
+          hasTools && sync?.authenticated ? "" : 'disabled title="指定一位成员后可选择插件"')}`}
+      ${simple ? "" : button("room-option", "联网", "globe", "room-control",
+        `data-id="web" aria-label="联网搜索" title="从维基百科查找公开资料" aria-pressed="${options.web}"`)}
+      ${simple ? "" : button("room-option", "深度思考", "spark", "room-control",
+        `data-id="deep" aria-label="深度思考" aria-pressed="${options.deep}"`)}
     </div><div class="composer-submit">
       ${iconButton("data-use", "查看消息如何处理", "shield")}
-      <button type="submit" class="chat-send" aria-label="${chatPending ? "等待回复" : "发送"}" title="${chatPending ? "等待回复" : "发送（Enter）"}" ${disabled ? "disabled" : ""}>${chatPending ? '<span class="chat-send-spinner"></span>' : icon("arrow-up")}</button>
+      ${simple ? "" : button("chat-stop", "", "square", "room-stop icon-button",
+        `aria-label="停止生成" title="停止生成" ${chatRunning(roomRun(session)) ? "" : "hidden"}`)}
+      <button type="submit" class="chat-send" aria-label="${sending ? "等待回复" : "发送"}" title="${sending ? "等待回复" : "发送（Enter）"}" ${disabled ? "disabled" : ""}>${sending ? '<span class="chat-send-spinner"></span>' : icon("arrow-up")}</button>
     </div></div>
     ${single ? "" : '<div id="chat-mention-menu" class="chat-mention-menu" role="listbox" aria-label="指定回复成员" hidden></div>'}
     <div class="composer-problem chat-composer-problem" data-model-problem ${problem ? "" : "hidden"} role="status"><span data-model-summary>${e(problem?.text || "")}</span>
@@ -1447,7 +1540,6 @@ function historyPage() {
 const chatModeIcon = { single: "chat", group: "users", collaborate: "workflow" };
 const chatClock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Shanghai" });
 const chatDay = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeZone: "Asia/Shanghai" });
-const chatShortDate = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai" });
 
 function chatSession() {
   return state.sessions.find(session => session.id === route().id);
@@ -1461,6 +1553,8 @@ function saveChatSetup(session, setup) {
   else newChatSetup = setup;
   const key = chatDraftKey(session);
   if (setup.mode === "single" || !setup.members.some(member => member.modelKey === chatMentions.get(key))) chatMentions.delete(key);
+  const selected = (roomTargets.get(key) || []).filter(value => setup.mode !== "single" && setup.members.some(member => member.modelKey === value));
+  if (selected.length) roomTargets.set(key, selected); else roomTargets.delete(key);
 }
 function latestChatTask(session) {
   if (!session) return;
@@ -1470,17 +1564,25 @@ function latestChatTask(session) {
   }
   return state.tasks.find(item => item.sessionId === session.id);
 }
+function roomModelKey(setup = chatSetup()) { return setup.singleKey ?? (state.settings.modelKey || ""); }
+function respondingMembers(key) { return roomTargets.get(key) || (chatMentions.has(key) ? [chatMentions.get(key)] : []); }
+function modelEntry(key) { return (modelConfig.models || []).find(model => model.key === key); }
+function memberLabel(member) { return member.alias || modelEntry(member.modelKey)?.name || member.name || "模型"; }
+function roomRun(session) { return roomRuns.get(latestChatTask(session)?.id); }
+function chatMemberTools() { return { avatar: chatModelAvatar, button, iconButton, filePills: chatFilePills }; }
 function chatMembers(session, setup = chatSetup(session)) {
   if (setup.mode === "single") {
-    const model = activeModel();
-    const selected = (modelConfig.models || []).find(item => item.key === (state.settings.modelKey || modelConfig.defaultModelKey));
-    return model.ready ? [{ ...model, ...selected, name: selected?.name || model.model, ready: true }] : [];
+    const key = roomModelKey(setup), model = activeModel(key);
+    const selected = modelEntry(key || modelConfig.defaultModelKey);
+    if (!model.ready && !key) return [];
+    const name = selected?.name || model.model || session?.messages.findLast(message => message.author?.modelKey === key)?.author?.name || "已停用模型";
+    return [{ ...model, ...selected, modelKey: selected?.key || key, name, version: selected?.id || model.model, ready: model.ready }];
   }
   return setup.members.map(member => {
     const model = (modelConfig.models || []).find(item => item.key === member.modelKey);
     const previous = session?.messages.findLast(message => message.author?.modelKey === member.modelKey)?.author;
-    return { ...member, name: model?.name || model?.id || previous?.name || "已停用模型",
-      provider: model?.provider || previous?.provider || "", ready: Boolean(model) };
+    return { ...member, name: member.alias || model?.name || model?.id || previous?.name || "已停用模型",
+      provider: model?.provider || previous?.provider || "", version: model?.id || "", ready: Boolean(model) };
   });
 }
 function chatModelAvatar(name = "", provider = "") {
@@ -1500,26 +1602,12 @@ function chatModelAvatar(name = "", provider = "") {
   return `<span class="chat-model-avatar model-${color}" aria-hidden="true">${icon(shape)}</span>`;
 }
 function chatConversationRows(session) {
-  const sessions = sortedConversations(chatQuery).filter(item => conversationPage(item) === "chat");
-  const draft = !session && !chatQuery.trim() ? [{ id: "", title: "新对话", chatSetup: newChatSetup }] : [];
-  const today = chatDay.format(new Date());
-  const row = item => {
-    const active = (session?.id || "") === item.id;
-    const mode = item.chatSetup?.mode || "single";
-    const last = item.messages?.at(-1);
-    const preview = last?.demo ? item.messages.findLast(message => message.role === "user") : last;
-    const excerpt = preview?.content.replace(/^#+\s+/, "").replace(/\s+/g, " ").trim();
-    const date = item.updatedAt && new Date(item.updatedAt);
-    return `<a class="session-link${active ? " active" : ""}" href="#chat${item.id ? `/${e(item.id)}` : ""}" ${active ? 'aria-current="page"' : ""} title="${e(item.title)}">
-      <span class="chat-session-icon mode-${mode}">${icon(chatModeIcon[mode])}</span><span class="chat-session-copy"><strong>${e(item.title)}</strong>
-      ${excerpt && excerpt !== item.title ? `<small>${e((preview.author ? `${preview.author.name} · ` : "") + excerpt.slice(0, 95))}</small>` : ""}</span>
-      ${date ? `<time datetime="${e(item.updatedAt)}">${chatDay.format(date) === today ? chatClock.format(date) : chatShortDate.format(date)}</time>` : ""}</a>`;
-  };
-  const pinned = sessions.filter(item => item.pinned);
-  const recent = [...draft, ...sessions.filter(item => !item.pinned)];
-  if (!pinned.length && !recent.length) return '<p class="chat-list-empty">没有匹配的会话</p>';
-  return (pinned.length ? `<section class="chat-pinned-group"><h3>置顶</h3>${pinned.map(row).join("")}</section>` : "") +
-    recent.map(row).join("");
+  const sessions = sortedConversations(chatQuery).filter(item => conversationPage(item) === "chat" &&
+    Boolean(item.archived) === (roomFilter === "archived") &&
+    (["all", "archived"].includes(roomFilter) || (roomFilter === "favorite" ? item.favorite : (item.chatSetup?.mode || "single") === roomFilter)));
+  const draft = !session && !chatQuery.trim() && roomFilter === "all" ? [{ id: "", title: "新对话", chatSetup: newChatSetup }] : [];
+  return ConversationList({ items: [...draft, ...sessions], session, pending: id => state.tasks.find(task => task.sessionId === id),
+    avatar: chatModelAvatar, members: chatMembers, icon });
 }
 function chatStepState(task, step, index) {
   if (chatPending?.taskId === task.id && chatPending.steps?.has(index)) return ["working", "回复中", '<span class="chat-step-spinner"></span>'];
@@ -1542,6 +1630,8 @@ function chatPlanFeedback(task) {
     button("chat-resume-plan", "恢复回复", "history", "chat-inline-action", `data-id="${e(task.id)}"`) : ""}</section>`;
 }
 function chatProgress(session) {
+  const snapshot = roomRun(session);
+  if (snapshot) return CollaborationProgress(snapshot, button);
   const setup = chatSetup(session);
   const task = latestChatTask(session);
   if (task?.chatPlan?.mode !== "collaborate") {
@@ -1557,21 +1647,7 @@ function chatProgress(session) {
   }).join("")}</ol></section>`;
 }
 function chatMemberRows(session) {
-  const setup = chatSetup(session);
-  const members = chatMembers(session, setup);
-  const single = setup.mode === "single";
-  const hasModels = (modelConfig.models || []).length > 0;
-  return `<div class="chat-panel-title"><h2>成员${members.length > 1 ? `<span>${members.length}</span>` : ""}</h2><div>
-    ${members.length || hasModels ? iconButton("chat-team", single ? "添加模型" : "编辑成员", single ? "plus" : "settings") : ""}
-    ${button("chat-close-panel", "", "close", "icon-button chat-members-close", 'aria-label="关闭成员" title="关闭成员"')}</div></div>
-    ${members.length ? `<ul class="chat-member-list">${members.map(member => {
-      const detail = member.ready ? (setup.mode === "collaborate" ? CHAT_ROLES[member.role] : member.provider) : "已停用";
-      const label = `<span class="chat-member-copy"><strong>${e(member.name)}</strong>${detail ? `<small>${e(detail)}</small>` : ""}</span>`;
-      const body = `${chatModelAvatar(member.name, member.provider)}${label}`;
-      return `<li>${single || !member.ready ? `<div class="chat-member-row">${body}</div>` :
-        button("chat-mention", body + icon("at"), "", "chat-member-row", `data-id="${e(member.modelKey)}" aria-label="指定 ${e(member.name)} 回复"`)}</li>`;
-    }).join("")}</ul>` : hasModels ? button("chat-team", "添加模型", "plus", "chat-empty-members") :
-    button("connection-help", "连接模型", "plus", "chat-empty-members")}`;
+  return AgentMemberCards({ members: chatMembers(session), mode: chatSetup(session).mode, run: roomRun(session), ...chatMemberTools() });
 }
 function chatWelcome(mode) {
   const title = { single: "今天想聊点什么？", group: "想和大家聊点什么？", collaborate: "想一起完成什么？" }[mode];
@@ -1604,31 +1680,38 @@ function chatTranscript(session) {
       <div class="message-actions">${iconButton("copy-message", "复制消息", "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", "添加到任务", "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", "重新生成", "refresh", `data-id="${e(message.id)}"`) : ""}</div></div></article>`;
   }).join("");
 }
-function chatSessionActions(session) {
+function chatSessionActions(session, room = false) {
   if (!session) return "";
   const target = `data-id="${e(session.id)}"`;
   return rowActions("会话操作",
     button("rename-session", "重命名对话", "pen", "btn btn-quiet", target),
     button("export-session", "导出会话", "download", "btn btn-quiet", target),
     button("pin-session", session.pinned ? "取消置顶" : "置顶会话", "pin", "btn btn-quiet", target),
+    ...(room ? [button("room-favorite", session.favorite ? "取消收藏" : "收藏会话", "star", "btn btn-quiet", target),
+      button("room-archive", session.archived ? "恢复会话" : "归档会话", "folder", "btn btn-quiet", target)] : []),
     button("delete-session", "删除会话", "trash", "btn btn-quiet menu-danger", target));
 }
-function chatMessagePanel(session, showWelcome = true) {
+function roomTranscript(session) {
+  return MessageList(session, chatMemberTools(), chatWelcome(chatSetup(session).mode));
+}
+function chatMessagePanel(session, showWelcome = true, room = false) {
   const count = session?.messages.length || 0;
+  const contents = room ? roomTranscript(session) : count || showWelcome ? chatTranscript(session) : "";
   return `<div class="messages${!count && showWelcome ? " chat-messages-empty" : ""}" id="messages" data-session-id="${e(session?.id || "")}" aria-label="消息记录"><div class="chat-transcript">
-    <div id="chat-message-list" data-count="${count}">${count || showWelcome ? chatTranscript(session) : ""}</div>
+    <div id="chat-message-list" data-count="${count}">${contents}</div>
+    ${room ? `<div id="chat-live-answers">${LiveAnswers(roomRun(session), chatModelAvatar)}</div>` : ""}
     <div id="chat-request-status">${chatRequestNotice(session)}</div></div></div>`;
 }
 function newChatPage() {
   const session = chatSession();
   if (session) return `<section class="new-chat new-chat-thread" aria-labelledby="page-title">
     <header class="new-chat-thread-header"><h1 id="page-title" tabindex="-1" title="${e(session.title)}">${e(session.title)}</h1>${chatSessionActions(session)}</header>
-    ${chatMessagePanel(session, false)}<div class="new-chat-followup">${chatComposer(session, true)}</div>
+    ${chatMessagePanel(session, false)}<div class="new-chat-followup">${MessageComposer(session, true)}</div>
   </section>`;
   return `<section class="new-chat new-chat-start" aria-labelledby="page-title">
     <div class="new-chat-content"><div class="new-chat-heading"><span class="new-chat-mark" aria-hidden="true">${icon("spark")}</span>
       <h1 id="page-title" tabindex="-1">今天想聊点什么？</h1></div>
-      ${chatComposer(null, true)}
+      ${MessageComposer(null, true)}
     </div>
   </section>`;
 }
@@ -1636,44 +1719,141 @@ function chatPage() {
   const session = chatSession();
   const mode = chatSetup(session).mode;
   const members = chatMembers(session);
-  const modeSwitch = Object.entries(CHAT_MODES).map(([key, label]) =>
-    button("chat-mode", label, chatModeIcon[key], "chat-mode-button", `data-id="${key}" aria-pressed="${mode === key}"`)).join("");
-  return `<div class="chat-layout" data-panel="${chatPanel}">
-    <aside class="chat-sidebar" id="chat-session-panel" aria-label="会话"><div class="chat-panel-title"><h2>会话</h2><div>${iconButton("new-ai-chat", "新对话", "plus")}
-      ${button("chat-close-panel", "", "close", "icon-button chat-sessions-close", 'aria-label="关闭会话列表" title="关闭会话列表"')}</div></div>
-      ${searchField("chat-search", "搜索会话", chatQuery)}<div class="chat-session-list" id="chat-session-list">${chatConversationRows(session)}</div></aside>
-    <section class="chat-main" aria-label="AI 对话"><header class="chat-header">
-      <div class="chat-identity">${button("chat-open-panel", "", "sidebar-open", "icon-button chat-sessions-toggle", `data-id="sessions" aria-label="会话列表" title="会话列表" aria-controls="chat-session-panel" aria-expanded="${chatPanel === "sessions"}"`)}
-        <span class="chat-room-icon mode-${mode}">${icon(chatModeIcon[mode])}</span><div class="chat-room-copy"><h1 tabindex="-1" id="page-title" title="${e(session?.title || "新对话")}">${e(session?.title || "新对话")}</h1>
-        ${mode !== "single" && members.length ? `<span>${members.length} 个模型</span>` : ""}</div></div>
-      <div class="chat-mode-switch" role="group" aria-label="对话模式">${modeSwitch}</div>
-      <div class="chat-header-tools">${button("chat-open-panel", "", "users", "icon-button chat-members-toggle", `data-id="members" aria-label="成员" title="成员" aria-controls="chat-members-panel" aria-expanded="${chatPanel === "members"}"`)}
-      ${chatSessionActions(session)}</div>
-    </header>${chatMessagePanel(session)}
-    <div class="chat-composer">${chatComposer(session)}</div></section>
-    <button type="button" class="chat-panel-scrim" data-action="chat-close-panel" aria-label="关闭面板" tabindex="-1"></button>
-    <aside class="chat-members" id="chat-members-panel" aria-label="成员和协作"><div id="chat-members-body">${chatMemberRows(session)}</div><div id="chat-progress">${chatProgress(session)}</div></aside>
-  </div>`;
+  const avatar = chatModelAvatar;
+  const actions = (session?.archived ? button("room-archive", "恢复会话", "history", "btn", `data-id="${e(session.id)}"`) : "") + chatSessionActions(session, true);
+  const memberExpanded = chatPanel === "members" || !roomMembersHidden;
+  return AIChatLayout({
+    panel: chatPanel, membersHidden: roomMembersHidden,
+    sidebar: ConversationSidebar({ filter: roomFilter, archived: roomFilter === "archived",
+      list: chatConversationRows(session), search: searchField("chat-search", "搜索会话", chatQuery), button, iconButton }),
+    header: ChatHeader({ title: session?.title || "新对话", mode, panel: chatPanel, memberExpanded, members, avatar, actions, button, icon }),
+    messages: chatMessagePanel(session, true, true),
+    composer: session?.archived ? '<div class="room-archived-notice">恢复会话后继续对话</div>' : MessageComposer(session, false),
+    members: AgentMemberPanel({ members, mode, run: roomRun(session), progress: chatProgress(session), avatar, button, iconButton }),
+  });
 }
-function refreshChatActivity(sessionId) {
+function refreshChatActivity(sessionId, updateTranscript = false) {
   const messages = document.querySelector("#messages");
-  if (messages?.dataset.sessionId === sessionId) {
-    const atEnd = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 28;
-    const session = chatSession();
-    const list = document.querySelector("#chat-message-list");
-    if (session.messages.length !== Number(list.dataset.count)) {
-      list.innerHTML = chatTranscript(session);
-      list.dataset.count = session.messages.length;
-      const rows = document.querySelector("#chat-session-list");
-      if (rows) rows.innerHTML = chatConversationRows(session);
-    }
-    document.querySelector("#chat-request-status").innerHTML = chatRequestNotice(session);
-    if (atEnd) messages.scrollTop = messages.scrollHeight;
-    const progress = document.querySelector("#chat-progress");
-    if (progress) progress.innerHTML = chatProgress(session);
+  if (messages?.dataset.sessionId !== sessionId) return;
+  const atEnd = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 42;
+  const session = chatSession(), room = route().page === "chat";
+  const list = document.querySelector("#chat-message-list");
+  const count = session?.messages.length || 0;
+  if (updateTranscript || count !== Number(list.dataset.count)) {
+    list.innerHTML = room ? roomTranscript(session) : chatTranscript(session);
+    list.dataset.count = count;
+    const rows = document.querySelector("#chat-session-list");
+    if (rows) rows.innerHTML = chatConversationRows(session);
   }
+  const set = (id, value) => {
+    const element = document.getElementById(id);
+    if (element && roomRendered.get(element) !== value) {
+      roomRendered.set(element, value);
+      element.innerHTML = value;
+    }
+  };
+  set("chat-request-status", chatRequestNotice(session));
+  set("chat-progress", chatProgress(session));
+  if (room) {
+    set("chat-live-answers", LiveAnswers(roomRun(session), chatModelAvatar));
+    if (!document.activeElement?.closest("#chat-members-body")) set("chat-members-body", chatMemberRows(session));
+  }
+  if (atEnd) messages.scrollTop = messages.scrollHeight;
   syncComposerState();
 }
+function markRoomRead() {
+  const session = chatSession();
+  if (route().page !== "chat" || !session || !session.chatSeen || session.chatSeen >= session.updatedAt ||
+    !sync?.authenticated || sync.conflict || document.hidden) return;
+  mutate(next => { const item = next.sessions.find(value => value.id === session.id); item.chatSeen = item.updatedAt; });
+}
+function updateRoomPanels() {
+  const layout = document.querySelector(".chat-center");
+  if (!layout) return;
+  const control = layout.querySelector(".chat-members-toggle");
+  control.setAttribute("aria-expanded", String(layout.clientWidth > 910 ? !roomMembersHidden : chatPanel === "members"));
+}
+function roomCreateDialog() {
+  openDialog("新建会话", `<form id="room-create-form" class="dialog-body">
+    <label>会话名称<input class="input" name="title" maxlength="80" placeholder="新对话"></label>
+    <label>对话模式<select class="input" name="mode">${Object.entries(CHAT_MODES).map(([mode, name]) =>
+      `<option value="${mode}" ${roomFilter === mode ? "selected" : ""}>${e(name)}</option>`).join("")}</select></label>
+    <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">
+    ${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">新建会话</button></div></form>`);
+}
+
+function roomAgentEditor(key) {
+  const setup = chatSetup();
+  if (setup.mode === "single") throw new Error("请切换到群聊或协作后创建 Agent。");
+  const member = setup.members.find(item => item.modelKey === key);
+  const profile = chatProfile(member);
+  const options = member ? [modelEntry(member.modelKey) || { key: member.modelKey, name: memberLabel(member), id: "已停用" }] :
+    (modelConfig.models || []).filter(model => !setup.members.some(item => item.modelKey === model.key));
+  if (!options.length) throw new Error("请先在服务端连接一个可添加的模型。");
+  openDialog(member ? "配置 Agent" : "新建自定义 Agent", `<form id="room-agent-form" class="dialog-body" data-key="${e(key || "")}">
+    <label>使用模型<select class="input" name="modelKey">${options.map(model =>
+      `<option value="${e(model.key)}">${e(model.name || model.id)} · ${e(model.id)}</option>`).join("")}</select></label>
+    <div class="room-form-row"><label>显示名称<input name="alias" class="input" maxlength="60" value="${e(profile.alias)}" placeholder="跟随模型名称"></label>
+    <label>角色<select name="role" class="input">${Object.entries(CHAT_ROLES).map(([id, name]) =>
+      `<option value="${id}" ${member?.role === id ? "selected" : ""}>${e(name)}</option>`).join("")}</select></label></div>
+    <label>能力与工作指令<textarea name="instruction" class="input" rows="3" maxlength="800" placeholder="例如：擅长评审数据库方案">${e(profile.instruction)}</textarea></label>
+    <label>默认任务分工<input name="assignment" class="input" maxlength="200" value="${e(profile.assignment)}"></label>
+    <label>可读取的对话<select name="history" class="input">
+      ${[["shared", "共享的会话历史"], ["own", "用户消息和自己的回复"], ["latest", "仅本轮消息"]].map(([id, name]) =>
+        `<option value="${id}" ${profile.history === id ? "selected" : ""}>${name}</option>`).join("")}</select></label>
+    <label class="room-checkbox"><input type="checkbox" name="share" ${profile.share ? "checked" : ""}> 向其他成员共享此 Agent 的回复</label>
+    ${setup.mode === "collaborate" ? `<label class="room-checkbox"><input type="checkbox" name="lead" ${setup.leadKey === key ? "checked" : ""}> 作为主控 Agent</label>` : ""}
+    <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">
+      ${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">保存 Agent</button></div></form>`);
+}
+
+function roomTargetsDialog() {
+  const session = chatSession(), selected = respondingMembers(chatDraftKey(session));
+  const members = chatMembers(session).filter(member => member.ready);
+  openDialog("选择回复成员", `<form id="room-targets-form" class="dialog-body">
+    <p class="metadata">不勾选时由全体成员回复。</p><div class="room-target-list">
+    ${members.map(member => `<label class="room-checkbox"><input type="checkbox" name="targets" value="${e(member.modelKey)}" ${selected.includes(member.modelKey) ? "checked" : ""}>
+      ${chatModelAvatar(member.name, member.provider)}<span>${e(member.name)}</span></label>`).join("")}</div>
+    <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">应用</button></div></form>`);
+}
+
+function roomHistoryDialog(session, key) {
+  const member = chatMembers(session).find(item => (item.modelKey || "") === key);
+  if (!member) throw new Error("成员已不存在。");
+  const replies = session?.messages.filter(item => item.role === "assistant" && item.demo !== true &&
+    (item.author?.modelKey === key || !item.author && item.model === member.version)).slice(-20).reverse() || [];
+  const latest = roomRun(session)?.steps.filter(item => item.modelKey === key && item.status !== "success") || [];
+  openDialog(member.name + " · 执行记录", `<div class="dialog-body room-execution-history">
+    ${latest.map(item => `<div><strong>${e(item.assignment)}</strong><p>${e(item.error || (item.status === "running" ? "运行中" : "等待执行"))}</p></div>`).join("")}
+    ${replies.map(item => `<details><summary>${e(dateText(item.createdAt, true))} · ${e(item.model)} · 已完成</summary>
+      <div class="message-content">${roomMarkdown(item.content)}</div></details>`).join("")}
+    ${replies.length || latest.length ? "" : "<p>暂无执行记录</p>"}</div>`);
+}
+
+async function regenerateRoom(session, userMessage, member, replace = "", retry = null) {
+  if (!session || !userMessage || session.archived || roomRuns.busy() || chatPending)
+    throw new Error("请先完成当前回复，确认原消息仍在会话中。");
+  await refreshModelConfig(true);
+  if (route().id !== session.id || !sync?.authenticated) return;
+  const key = member?.modelKey || roomModelKey(chatSetup(session)), model = activeModel(key);
+  if (!model.ready) throw new Error("此模型未连接，请连接后重试。");
+  if (hasImage(userMessage.attachments) && !model.imageInput) throw new Error("当前模型不支持识图。");
+  const taskId = mutate(next => {
+    if (next.tasks.length >= 1000) throw new Error("对话请求记录已达上限。");
+    const task = { id: uid("task"), requestId: uid("request"), assistant: next.settings.model, ...(key ? { modelKey: key } : {}),
+      roomOptions: { ...(roomOptions.get(session.id) || defaultRoomOptions), ...(retry ? { retry } : {}) }, userMessageId: userMessage.id,
+      ...(replace ? { replaceMessageId: replace } : {}), ...(model.imageInput ? { imageInput: true } : {}),
+      sessionId: session.id, title: userMessage.content.slice(0, 60), type: "重新生成",
+      status: "pending", createdAt: new Date().toISOString() };
+    if (key || modelConfig.defaultModelKey) task.agent = { ...chatProfile(member), modelKey: key || modelConfig.defaultModelKey,
+      name: member?.name || model.name || model.model, provider: model.provider || "", role: member?.role || "",
+      ...(member?.assignment ? { assignment: member.assignment.slice(0, 200) } : {}) };
+    next.tasks.unshift(task);
+    return task.id;
+  });
+  await roomRuns.start(taskId);
+}
+
 async function showChatTeam() {
   const from = route();
   await refreshModelConfig();
@@ -1681,9 +1861,17 @@ async function showChatTeam() {
   const session = chatSession();
   const setup = chatSetup(session);
   const catalog = modelConfig.models || [];
-  const mode = setup.mode === "single" ? "group" : setup.mode;
+  if (setup.mode === "single") {
+    openDialog("选择 AI 模型", `<form id="room-model-form" class="dialog-body">
+      <label>模型<select class="input" name="modelKey">${aiModelOptions(roomModelKey(setup))}</select></label>
+      ${!catalog.length && !modelConfig.ready ? button("connection-help", "配置模型", "arrow", "btn") : ""}
+      <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">保存</button></div>
+    </form>`);
+    return;
+  }
+  const mode = setup.mode;
   const selected = new Map(setup.members.map(member => [member.modelKey, member.role]));
-  const defaultKey = state.settings.modelKey || modelConfig.defaultModelKey;
+  const defaultKey = roomModelKey(setup) || modelConfig.defaultModelKey;
   if (!selected.size && catalog.some(model => model.key === defaultKey)) selected.set(defaultKey, "analysis");
   const unavailable = chatMembers(session, { ...setup, mode }).filter(member => !member.ready)
     .map(member => ({ key: member.modelKey, name: member.name, provider: "已停用" }));
@@ -1699,7 +1887,9 @@ async function showChatTeam() {
           `<option value="${key}" ${key === (selectedRole || roles[index % roles.length][0]) ? "selected" : ""}>${label}</option>`).join("")}</select></div>`;
     }).join("")}</div>` : button("connection-help", "配置模型", "plus", "chat-empty-members")}
     ${mode === "collaborate" && choices.length ? `<label class="chat-team-lead">汇总模型<select class="input" name="lead" data-lead="${e(setup.leadKey)}"></select></label>` : ""}
-    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}
+    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">
+      ${button("chat-agent-edit", "新建自定义 Agent", "plus", "btn btn-quiet", catalog.length ? "" : "disabled")}
+      ${button("close-dialog", "取消", "", "btn")}
       <button type="submit" class="btn btn-primary" ${choices.length ? "" : "disabled"}>保存成员</button></div></form>`, "chat-team-dialog");
   syncChatTeamForm(dialog.querySelector("#chat-team-form"));
 }
@@ -1726,6 +1916,7 @@ function setChatPanel(panel, restoreFocus = true) {
   layout.querySelectorAll('[data-action="chat-open-panel"]').forEach(control => {
     control.setAttribute("aria-expanded", String(control.dataset.id === panel));
   });
+  updateRoomPanels();
   if (panel) layout.querySelector(`.chat-${panel}-close`)?.focus();
   else if (restoreFocus && previous) layout.querySelector(`.chat-${previous}-toggle`)?.focus();
 }
@@ -1758,6 +1949,7 @@ function setMention(key) {
   const start = input.selectionStart;
   const caret = key && fragment !== undefined ? start - fragment.length - 1 : start;
   if (key && fragment !== undefined) input.value = input.value.slice(0, caret) + input.value.slice(start);
+  roomTargets.delete(draftKey);
   if (key) chatMentions.set(draftKey, key);
   else chatMentions.delete(draftKey);
   setChatPanel("", false);
@@ -1889,6 +2081,11 @@ function render() {
   workflows.mount();
   intel.mount();
   usage.mount();
+  if (page === "chat") {
+    updateRoomPanels();
+    roomRuns.mount(latestChatTask(session));
+    markRoomRead();
+  }
   const messages = document.querySelector("#messages");
   if (messages) {
     const sameConversation = messages.dataset.sessionId === previousMessages?.dataset.sessionId;
@@ -2316,7 +2513,7 @@ function startNewConversation(page = "new-chat") {
 
 async function handleAction(target) {
   const { action, id } = target.dataset;
-  if (chatPending && ['delete-session', 'reset', 'import-backup'].includes(action)) throw new Error('模型正在回复，请等待完成后再修改会话记录。');
+  if ((chatPending || roomRuns.busy()) && ['delete-session', 'reset', 'import-backup'].includes(action)) throw new Error('模型正在回复，请等待完成后再修改会话记录。');
   const session = state.sessions.find((s) => s.id === route().id);
   switch (action) {
     case "toggle-sidebar":
@@ -2372,9 +2569,6 @@ async function handleAction(target) {
     case "new-chat":
       startNewConversation();
       break;
-    case "new-ai-chat":
-      startNewConversation("chat");
-      break;
     case "model-square-category":
       modelSquareCategory = id;
       app.querySelector("#model-square-tabs").innerHTML = modelSquareTabs();
@@ -2400,7 +2594,127 @@ async function handleAction(target) {
       focusNewConversation = "new-chat";
       go("new-chat");
       break;
+    case "room-create":
+      roomCreateDialog();
+      break;
+    case "chat-filter":
+      if (!Object.hasOwn(conversationFilters, id) && id !== "archived") break;
+      roomFilter = id;
+      render();
+      document.querySelector(`[data-action="chat-filter"][data-id="${id}"]`)?.focus({ preventScroll: true });
+      break;
+    case "room-favorite": {
+      if (!session || session.id !== id) break;
+      mutate(next => { const item = next.sessions.find(value => value.id === id); item.favorite = !item.favorite; });
+      render();
+      break;
+    }
+    case "room-archive": {
+      if (!session || session.id !== id) break;
+      if (roomRuns.busy() || chatPending) throw new Error("请先完成正在运行的请求。");
+      const archived = mutate(next => {
+        const item = next.sessions.find(value => value.id === id);
+        item.archived = !item.archived;
+        return item.archived;
+      });
+      roomFilter = "all";
+      go("chat", archived ? "" : id);
+      toast(archived ? "会话已归档" : "会话已恢复");
+      break;
+    }
+    case "chat-agent-edit":
+      roomAgentEditor(id);
+      break;
+    case "chat-member-remove": {
+      if (roomRuns.busy()) throw new Error("请先完成当前回复。");
+      const setup = chatSetup(session), members = setup.members.filter(member => member.modelKey !== id);
+      saveChatSetup(session, { ...setup, members, leadKey: setup.leadKey === id ? members[0]?.modelKey || "" : setup.leadKey });
+      render();
+      break;
+    }
+    case "chat-member-history":
+      roomHistoryDialog(session, id);
+      break;
+    case "chat-targets":
+      roomTargetsDialog();
+      break;
+    case "room-option": {
+      if (!Object.hasOwn(defaultRoomOptions, id)) break;
+      const key = chatDraftKey(session), options = roomOptions.get(key) || defaultRoomOptions;
+      const enabled = !options[id];
+      roomOptions.set(key, { ...options, [id]: enabled });
+      target.setAttribute("aria-pressed", String(enabled));
+      break;
+    }
+    case "chat-stop": {
+      const run = roomRun(session);
+      if (!chatRunning(run)) break;
+      target.disabled = true;
+      try { await roomRuns.stop(run.id); }
+      finally { target.disabled = false; }
+      break;
+    }
+    case "chat-run-resume":
+      await roomRuns.start(id);
+      break;
+    case "chat-run-retry": {
+      const run = roomRuns.get(id), task = state.tasks.find(item => item.id === id);
+      if (!run || run.sessionId !== session?.id || !task) break;
+      const step = run.steps[Number(target.dataset.step)];
+      const user = session.messages.find(message => message.id === task.userMessageId);
+      if (!step) break;
+      await regenerateRoom(session, user, step, "", { taskId: run.id, index: step.index });
+      break;
+    }
+    case "chat-quote": {
+      const item = session?.messages.find(message => message.id === id), input = document.querySelector("#message-input");
+      if (!item || !input) break;
+      const quote = item.content.slice(0, 2400).split("\n").map(line => "> " + line).join("\n");
+      input.value = (input.value ? input.value + "\n\n" : "") + quote + "\n\n";
+      input.value = input.value.slice(0, 20_000);
+      drafts.set(input.form.dataset.draft, input.value);
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+      syncComposerState();
+      break;
+    }
+    case "chat-edit-message": {
+      if (roomRuns.busy() || chatPending) throw new Error("请先完成当前回复。");
+      const item = session?.messages.find(message => message.id === id && message.role === "user");
+      if (!item) break;
+      openDialog("编辑消息", `<form id="room-message-form" class="dialog-body" data-id="${e(id)}">
+        <label>消息<textarea name="content" class="input" required maxlength="20000" rows="7">${e(item.content)}</textarea></label>
+        <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}
+        <button type="submit" class="btn btn-primary">保存消息</button></div></form>`);
+      break;
+    }
+    case "chat-view-reply": {
+      const item = session?.messages.find(message => message.id === id && message.role === "assistant");
+      if (item) openDialog(item.author?.name || item.model || "完整回答", `<article class="dialog-body room-full-reply"><div class="message-content">${roomMarkdown(item.content)}</div></article>`, "room-reply-dialog");
+      break;
+    }
+    case "chat-delete-message": {
+      if (roomRuns.busy() || chatPending) throw new Error("请先完成当前回复。");
+      const item = session?.messages.find(message => message.id === id);
+      if (!item) break;
+      confirmDialog("删除这条消息？", item.role === "user" ? "该消息和同轮回复将一起移除。" : "这条回复将从会话中移除。", "删除消息", () => {
+        mutate(next => {
+          const record = next.sessions.find(value => value.id === session.id);
+          const index = record.messages.findIndex(message => message.id === id);
+          if (index < 0) return;
+          const boundary = item.role === "user" ? record.messages.findIndex((message, i) => i > index && message.role === "user") : index + 1;
+          const removed = record.messages.splice(index, (boundary < 0 ? record.messages.length : boundary) - index);
+          const ids = new Set(removed.map(message => message.id)), requests = new Set(removed.map(message => message.requestId).filter(Boolean));
+          next.tasks = next.tasks.filter(task => task.sessionId !== record.id || !ids.has(task.userMessageId) &&
+            !requests.has(task.requestId) && !task.chatPlan?.steps.some(step => requests.has(step.requestId)));
+          record.updatedAt = new Date().toISOString();
+        });
+        render();
+      });
+      break;
+    }
     case "chat-mode": {
+      if (roomRuns.busy() || chatPending) throw new Error("请先完成当前回复。");
       const setup = chatSetup(session);
       if (!Object.hasOwn(CHAT_MODES, id) || setup.mode === id) break;
       saveChatSetup(session, { ...setup, mode: id });
@@ -2412,9 +2726,15 @@ async function handleAction(target) {
     case "chat-team":
       await showChatTeam();
       break;
-    case "chat-open-panel":
-      setChatPanel(id);
+    case "chat-open-panel": {
+      const layout = document.querySelector(".chat-layout");
+      if (id === "members" && layout?.clientWidth > 910) {
+        roomMembersHidden = !roomMembersHidden;
+        layout.dataset.membersHidden = String(roomMembersHidden);
+        target.setAttribute("aria-expanded", String(!roomMembersHidden));
+      } else setChatPanel(chatPanel === id ? "" : id);
       break;
+    }
     case "chat-close-panel":
       setChatPanel("");
       break;
@@ -2719,6 +3039,8 @@ async function handleAction(target) {
           chatDraftFiles.delete(id);
           chatFileLoads.delete(id);
           chatMentions.delete(id);
+          roomTargets.delete(id);
+          roomOptions.delete(id);
           const input = document.querySelector("#message-input");
           if (input?.form.dataset.draft === id) input.value = "";
           go(route().page === "new-chat" ? "new-chat" : "chat");
@@ -2738,6 +3060,18 @@ async function handleAction(target) {
     }
     case "regenerate": {
       if (chatPending || !session) throw new Error('请等待当前回复完成。');
+      if (route().page === "chat") {
+        const index = session.messages.findIndex(message => message.id === id && message.role === "assistant");
+        if (index < 0 || session.messages[index].demo) break;
+        const user = session.messages.slice(0, index).findLast(message => message.role === "user");
+        const answer = session.messages[index];
+        const member = answer.author && (chatMembers(session).find(item => item.modelKey === answer.author.modelKey) || answer.author);
+        const task = state.tasks.find(item => item.sessionId === session.id && item.chatPlan?.steps.some(step => step.messageId === id));
+        const indexInPlan = task?.chatPlan.steps.findIndex(step => step.messageId === id);
+        const retry = task?.roomOptions && indexInPlan >= 0 ? { taskId: task.id, index: indexInPlan } : null;
+        await regenerateRoom(session, user, member, id, retry);
+        break;
+      }
       const latest = latestChatTask(session);
       if (latest?.chatPlan && latest.status === "pending") throw new Error("请先恢复本轮回复，或发送新的消息。");
       const index = session.messages.findIndex(message => message.id === id && message.role === 'assistant');
@@ -3022,6 +3356,77 @@ document.addEventListener("click", (event) => {
   if (target) handleAction(target).catch((error) => toast(error.message, true));
   if (mobile.matches && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.target.closest(".sidebar a")) setMenu(false, false);
 });
+function handleRoomForm(form, data) {
+  const session = chatSession(), setup = chatSetup(session);
+  if (route().page !== "chat") return;
+  const focusComposer = () => {
+    closeDialog();
+    render();
+    app.querySelector("#message-input")?.focus({ preventScroll: true });
+  };
+  switch (form.id) {
+    case "room-create-form": {
+      const mode = String(data.get("mode")), name = String(data.get("title")).trim() || "新对话";
+      if (!Object.hasOwn(CHAT_MODES, mode) || name.length > 80) throw new Error("请填写有效的会话名称和模式。");
+      const id = uid("session"), now = new Date().toISOString();
+      mutate(next => {
+        if (next.sessions.length >= 1000) throw new Error("会话数量已达上限。");
+        next.sessions.unshift({ id, title: name, createdAt: now, updatedAt: now, chatSeen: now, messages: [],
+          chatSetup: { ...emptyChatSetup, mode } });
+      });
+      chatPanel = "";
+      roomFilter = "all";
+      chatQuery = "";
+      closeDialog();
+      focusNewConversation = "chat";
+      go("chat", id);
+      break;
+    }
+    case "room-model-form": {
+      const key = String(data.get("modelKey") || "");
+      if (key && !modelEntry(key)) throw new Error("此模型当前不可用。");
+      saveChatSetup(session, { ...setup, singleKey: key });
+      focusComposer();
+      break;
+    }
+    case "room-targets-form": {
+      const key = chatDraftKey(session), available = new Set(chatMembers(session).filter(member => member.ready).map(member => member.modelKey));
+      const targets = data.getAll("targets").filter(value => available.has(value));
+      chatMentions.delete(key);
+      if (targets.length) roomTargets.set(key, targets); else roomTargets.delete(key);
+      focusComposer();
+      break;
+    }
+    case "room-agent-form": {
+      const key = String(data.get("modelKey")), role = String(data.get("role"));
+      const old = setup.members.find(member => member.modelKey === key);
+      if (!Object.hasOwn(CHAT_ROLES, role) || form.dataset.key && form.dataset.key !== key ||
+        (!old && (!modelEntry(key) || setup.members.length >= MAX_CHAT_MEMBERS))) throw new Error("模型已不可用或成员达到上限。");
+      const member = { modelKey: key, role, alias: String(data.get("alias")).trim(),
+        instruction: String(data.get("instruction")).trim(), assignment: String(data.get("assignment")).trim(),
+        history: String(data.get("history")), share: data.has("share") };
+      const members = old ? setup.members.map(value => value.modelKey === key ? member : value) : [...setup.members, member];
+      saveChatSetup(session, { ...setup, members, leadKey: data.has("lead") || !setup.leadKey ? key : setup.leadKey });
+      focusComposer();
+      break;
+    }
+    case "room-message-form": {
+      if (roomRuns.busy() || chatPending) throw new Error("请先完成当前回复。");
+      const content = String(data.get("content")).trim();
+      if (!content || content.length > 20_000) throw new Error("请输入 1–20,000 个字符。");
+      mutate(next => {
+        const target = next.sessions.find(item => item.id === session?.id);
+        const message = target?.messages.find(item => item.id === form.dataset.id && item.role === "user");
+        if (!message) throw new Error("原消息已不存在。");
+        message.content = content;
+        target.updatedAt = message.editedAt = new Date().toISOString();
+      });
+      closeDialog();
+      render();
+      break;
+    }
+  }
+}
 document.addEventListener("submit", async (event) => {
   const form = event.target;
   if (form.id === "account-settings-form") {
@@ -3029,19 +3434,23 @@ document.addEventListener("submit", async (event) => {
     await accountView.save(form);
     return;
   }
-  if (!["message-form", "chat-team-form", "session-name-form", "prompt-form", "project-form", "project-prompts-form", "tag-form", "todo-form", "plugin-connect-form", "plugin-tools-form", "plugin-picker-form", "plugin-call-form"].includes(form.id)) return;
+  if (!["message-form", "chat-team-form", "room-create-form", "room-model-form", "room-targets-form", "room-agent-form", "room-message-form", "session-name-form", "prompt-form", "project-form", "project-prompts-form", "tag-form", "todo-form", "plugin-connect-form", "plugin-tools-form", "plugin-picker-form", "plugin-call-form"].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
   try {
     if (form.id.startsWith("plugin-")) {
       await handlePluginForm(form, data);
+    } else if (form.id.startsWith("room-")) {
+      handleRoomForm(form, data);
     } else if (form.id === "message-form") {
       sendChat(String(data.get('message')), form.dataset.draft).catch(error => toast(error.message, true));
     } else if (form.id === "chat-team-form") {
-      const members = data.getAll("members").map(modelKey => ({ modelKey, role: data.get(`role-${modelKey}`) }));
-      const previousLead = chatSetup().leadKey;
+      const current = chatSetup();
+      const members = data.getAll("members").map(modelKey => ({ ...chatProfile(current.members.find(member => member.modelKey === modelKey)),
+        modelKey, role: data.get(`role-${modelKey}`) }));
+      const previousLead = current.leadKey;
       const leadKey = data.get("lead") || (members.some(member => member.modelKey === previousLead) ? previousLead : members[0]?.modelKey || "");
-      saveChatSetup(chatSession(), { mode: form.dataset.mode, members, leadKey });
+      saveChatSetup(chatSession(), { ...current, mode: form.dataset.mode, members, leadKey });
       closeDialog();
       render();
       if (chatPanel === "members") document.querySelector(".chat-members-close")?.focus();
@@ -3200,8 +3609,8 @@ document.addEventListener("input", (event) => {
   if (id === "global-search" && !event.isComposing) updateSearch(value);
   if (id === "message-input") {
     drafts.set(event.target.form.dataset.draft, value);
-    if (event.target.form.classList.contains("new-chat-input")) syncComposerState();
-    else if (!event.isComposing) updateMentionMenu(mentionFragment(event.target));
+    syncComposerState();
+    if (!event.target.form.classList.contains("new-chat-input") && !event.isComposing) updateMentionMenu(mentionFragment(event.target));
   }
 });
 document.addEventListener("compositionend", event => {
@@ -3224,6 +3633,12 @@ document.addEventListener("change", async (event) => {
       token.required = target.value === "bearer";
       document.querySelector("#plugin-token-label").hidden = !token.required;
       if (!token.required) token.value = "";
+    }
+    if (target.dataset.setting === "roomModelKey") {
+      if (target.value && !modelEntry(target.value)) throw new Error("此模型当前不可用。");
+      saveChatSetup(chatSession(), { ...chatSetup(), singleKey: target.value });
+      render();
+      app.querySelector('[data-setting="roomModelKey"]')?.focus({ preventScroll: true });
     }
     if (target.dataset.setting === 'modelKey') {
       if (target.value && !(modelConfig.models || []).some(model => model.key === target.value)) throw new Error('此模型不可用，请刷新后重新选择。');
@@ -3416,6 +3831,14 @@ document.addEventListener("keydown", (event) => {
 });
 for (const name of ["dragenter", "dragover", "dragleave", "drop"]) {
   document.addEventListener(name, (event) => {
+    const composer = event.target.closest(".room-composer");
+    if (composer && event.dataTransfer?.types.includes("Files")) {
+      event.preventDefault();
+      if (name !== "dragleave" || !composer.contains(event.relatedTarget))
+        composer.classList.toggle("room-dragging", name === "dragenter" || name === "dragover");
+      if (name === "drop" && event.dataTransfer.files.length) addChatFiles(composer.dataset.draft, [...event.dataTransfer.files]);
+      return;
+    }
     const zone = event.target.closest("#upload-zone");
     if (!zone) return;
     event.preventDefault();
@@ -3456,7 +3879,7 @@ window.addEventListener("hashchange", () => {
 });
 systemTheme.addEventListener("change", applyTheme);
 mobile.addEventListener("change", () => setMenu(false, false));
-window.addEventListener("resize", syncSidebarWidth);
+window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); });
 window.addEventListener("blur", () => finishSidebarDrag());
 render();
 if (initial.warning) toast(initial.warning, true);
@@ -3485,6 +3908,11 @@ function clearAccountView() {
   chatDraftFiles.clear();
   chatFileLoads.clear();
   chatMentions.clear();
+  roomTargets.clear();
+  roomOptions.clear();
+  roomRuns.clear();
+  roomFilter = "all";
+  roomMembersHidden = false;
   newChatSetup = emptyChatSetup;
   chatQuery = chatPanel = "";
   promptFilter = documentFilter = "全部";
@@ -3505,7 +3933,10 @@ sync = new WorkspaceSync({
   },
   onNotice: toast,
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
-  onStatus() { refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); },
+  onStatus() {
+    refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount();
+    if (route().page === "chat") roomRuns.mount(latestChatTask(chatSession()));
+  },
   canApply: () => !sidebarDrag && !workflows.drag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
   canReload: () => !sidebarDrag && !workflows.drag && !workflows.hasDrafts && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
   onVersion: showVersionNotice,

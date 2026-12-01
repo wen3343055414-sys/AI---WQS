@@ -55,7 +55,8 @@ export class WorkspaceStore {
         id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         token_hash TEXT NOT NULL UNIQUE, signed_in_at INTEGER NOT NULL, method TEXT NOT NULL, device TEXT NOT NULL
       );`,
-      "CREATE INDEX IF NOT EXISTS account_logins_by_user ON account_logins(user_id,id DESC);"
+      "CREATE INDEX IF NOT EXISTS account_logins_by_user ON account_logins(user_id,id DESC);",
+      "CREATE TABLE IF NOT EXISTS chat_room_runs (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, task_id TEXT NOT NULL, session_id TEXT NOT NULL, status TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(user_id,task_id));"
     ].join("\n"));
     this.db.prepare("INSERT OR IGNORE INTO workspace VALUES (1, ?, 0, ?)").run(JSON.stringify(createInitialState()), new Date().toISOString());
     this.db.prepare("INSERT OR IGNORE INTO instance VALUES (1, ?)").run(randomBytes(16).toString("hex"));
@@ -209,6 +210,9 @@ export class WorkspaceStore {
       if (!result.changes) throw new HttpError(409, "revision_conflict", "其他页面有更新，当前修改已保留，请选择如何同步。", this.read(userId));
       if (userId === this.legacyId()) this.db.prepare("UPDATE workspace SET body=?,revision=?,updated_at=? WHERE id=1").run(body, baseRevision + 1, updatedAt);
       this.materials.archiveUploads(userId, state.sessions);
+      this.db.prepare(`DELETE FROM chat_room_runs WHERE user_id=? AND task_id NOT IN (
+        SELECT json_extract(value,'$.id') FROM json_each(?,'$.tasks') WHERE json_type(value,'$.id')='text'
+      )`).run(userId, body);
       return { revision: baseRevision + 1, updatedAt };
     });
   }

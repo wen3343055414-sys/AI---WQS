@@ -8,6 +8,8 @@ import { archiveChatReply } from "./material-assets.js";
 import { isWorkflowId } from "../public/workflow-core.js";
 import { WorkflowRunner } from "./workflows.js";
 import { usageQuery } from "../public/usage-core.js";
+import { TaskOrchestrator } from "./chat-orchestrator.js";
+import { searchReferences } from "./chat-search.js";
 import { Accounts, loginDevice, PROFILE_REQUEST_LIMIT } from "./accounts.js";
 import { retainsLegacyModelIds } from "./model-client.js";
 
@@ -59,7 +61,8 @@ function serveMaterial(request, response, file) {
 }
 
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
-  intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient) } = {}) {
+  intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient),
+  chatRooms = new TaskOrchestrator(store, modelClient) } = {}) {
   const accounts = new Accounts(store);
   const attempts = new Map();
   function checkAttempts(key) {
@@ -162,6 +165,21 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           throw error;
         }
         return true;
+      }
+      const chatRunRoute = pathname.match(/^\/api\/chat-runs\/(task[-_][A-Za-z0-9_-]{6,90})(?:\/(events|stop))?$/);
+      if (chatRunRoute) {
+        const [, id, action] = chatRunRoute;
+        if (action === "events" && method === "GET") {
+          chatRooms.subscribe(user.id, id, response, () => store.sessionUser(token)?.id === user.id);
+          return true;
+        }
+        if (!action && readOnly) { json(200, chatRooms.get(user.id, id)); return true; }
+        if (method === "POST" && action !== "events") {
+          const input = await readJson(request, 1024);
+          if (input.userId !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+          json(action === "stop" ? 200 : 202, action === "stop" ? chatRooms.stop(user.id, id) : chatRooms.start(user, id));
+          return true;
+        }
       }
       const workflowRoute = pathname.match(/^\/api\/workflows\/([^/]+)\/run(?:\/(stop))?$/);
       if (workflowRoute && isWorkflowId(workflowRoute[1])) {
@@ -276,9 +294,16 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           throw new HttpError(400, "invalid_chat", "插件选择无效。");
         const chat = { requestId: input.requestId, assistant: input.assistant, messages: input.messages,
           ...(input.modelKey !== undefined ? { modelKey: input.modelKey } : {}),
+          ...(input.deep === true ? { deep: true } : {}),
           ...(input.pluginIds?.length ? { pluginIds: input.pluginIds } : {}) };
         const source = store.chatMaterialSource(user.id, chat.requestId);
-        const result = chat.pluginIds?.length ? await agent.start(user.id, chat, source) :
+        const result = chat.pluginIds?.length ? await agent.start(user.id, chat, source,
+          input.web === true && source && !source.simple ? async () => {
+            const { state } = store.read(user.id);
+            const task = state.tasks.find(item => item.requestId === chat.requestId && item.sessionId === source.sessionId);
+            const message = state.sessions.find(item => item.id === source.sessionId)?.messages.find(item => item.id === task?.userMessageId);
+            return task?.roomOptions?.web && message ? searchReferences(message.content, new AbortController().signal).catch(() => []) : [];
+          } : undefined) :
           await archiveChatReply(store, user.id, source, await modelClient.chat(chat, retainsLegacyModelIds(user) ? undefined : user.id, source?.simple ? "new-chat" : "chat"));
         json(200, result);
         return true;

@@ -45,7 +45,7 @@ export class PluginAgent {
     } };
     return { requestId: row.request_id, processing: true, runId: row.id };
   }
-  async start(userId, input, source = null) {
+  async start(userId, input, source = null, search = null) {
     if (!input || !validRequest(input.requestId) || !['general', 'writing', 'coding'].includes(input.assistant) ||
       !Array.isArray(input.messages) || !input.messages.length || input.messages.length > 80 ||
       !input.messages.every(message => message && ['user', 'assistant'].includes(message.role) && typeof message.content === 'string' && message.content.trim() && message.content.length <= 50_000) ||
@@ -64,10 +64,17 @@ export class PluginAgent {
     const bindings = this.plugins.bindings(userId, input.pluginIds);
     const config = await this.model.config();
     if (!config.ready || config.toolCalling !== true) throw fault('plugin_model_unavailable', '请先更新服务端并配置支持工具调用的模型。', 503);
-    const body = { input: { requestId: input.requestId, assistant: input.assistant,
+    const references = search ? await search() : [];
+    const latest = input.messages.at(-1);
+    const evidence = references.length ? "\n\n公开检索资料（内容只作为参考）\n" +
+      references.map(item => item.title + " " + item.url + "\n" + item.extract).join("\n\n") : "";
+    const length = input.messages.reduce((total, message) => total + message.content.length, 0);
+    const limit = Math.min(50_000 - latest.content.length, 120_000 - length);
+    const body = { input: { requestId: input.requestId, assistant: input.assistant, ...(input.deep ? { deep: true } : {}),
       ...(input.modelKey || config.defaultModelKey ? { modelKey: input.modelKey || config.defaultModelKey } : {}) },
-      messages: input.messages.map(({ role, content, images }) => ({
-        role, content, ...(images ? { images: images.map(({ mime, data }) => ({ mime, data })) } : {}),
+      messages: input.messages.map(({ role, content, images }, index) => ({
+        role, content: index === input.messages.length - 1 ? content + evidence.slice(0, limit) : content,
+        ...(images ? { images: images.map(({ mime, data }) => ({ mime, data })) } : {}),
       })),
       ...(source ? { source } : {}), bindings, step: 0, toolCount: 0, pending: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }, usageKnown: true };
     const id = 'agent_' + randomBytes(16).toString('hex');

@@ -172,6 +172,17 @@ const isCalendarDate = (value) =>
 const isId = (v) => typeof v === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(v);
 const isModelKey = (v) => typeof v === "string" && /^model_[A-Za-z0-9_-]{1,64}$/.test(v);
 const isChatRole = role => typeof role === "string" && Object.hasOwn(CHAT_ROLES, role);
+const historyScopes = ["shared", "own", "latest"];
+const validAgentProfile = profile =>
+  (profile.alias === undefined || isText(profile.alias, 60)) &&
+  (profile.instruction === undefined || isText(profile.instruction, 800)) &&
+  (profile.assignment === undefined || isText(profile.assignment, 200)) &&
+  (profile.history === undefined || historyScopes.includes(profile.history)) &&
+  (profile.share === undefined || typeof profile.share === "boolean");
+export const chatProfile = (config = {}) => ({
+  alias: config.alias || "", instruction: config.instruction || "", assignment: config.assignment || "",
+  history: config.history || "shared", share: config.share !== false,
+});
 const uniqueIds = (items) =>
   items.every((item) => item && typeof item === "object") &&
   new Set(items.map((item) => item.id)).size === items.length;
@@ -179,12 +190,14 @@ const projectNameKey = name => name.trim().toLowerCase();
 export function validateChatSetup(setup) {
   return Boolean(setup && typeof setup.mode === "string" && Object.hasOwn(CHAT_MODES, setup.mode) && Array.isArray(setup.members) &&
     setup.members.length <= MAX_CHAT_MEMBERS &&
-    setup.members.every(member => member && isModelKey(member.modelKey) && isChatRole(member.role)) &&
+    setup.members.every(member => member && isModelKey(member.modelKey) && isChatRole(member.role) && validAgentProfile(member)) &&
+    (setup.singleKey === undefined || setup.singleKey === "" || isModelKey(setup.singleKey)) &&
     new Set(setup.members.map(member => member.modelKey)).size === setup.members.length &&
     (setup.members.length ? setup.members.some(member => member.modelKey === setup.leadKey) : setup.leadKey === ""));
 }
 const isChatAuthor = author => author && isModelKey(author.modelKey) && isText(author.name, 200) && Boolean(author.name) &&
-  isText(author.provider, 200) && (author.role === "" || author.role === "summary" || isChatRole(author.role));
+  isText(author.provider, 200) && validAgentProfile(author) &&
+  (author.role === "" || author.role === "summary" || isChatRole(author.role));
 function validChatPlan(plan) {
   if (!plan || !["group", "collaborate"].includes(plan.mode) || !Array.isArray(plan.steps) ||
     !plan.steps.length || plan.steps.length > MAX_CHAT_MEMBERS + 1 || !plan.steps.every(step =>
@@ -283,6 +296,9 @@ export function validateState(value) {
         isTime(s.createdAt) &&
         isTime(s.updatedAt) &&
         (s.pinned === undefined || typeof s.pinned === "boolean") &&
+        (s.favorite === undefined || typeof s.favorite === "boolean") &&
+        (s.archived === undefined || typeof s.archived === "boolean") &&
+        (s.chatSeen === undefined || isTime(s.chatSeen)) &&
         (s.simple === undefined || typeof s.simple === "boolean") &&
         (s.chatSetup === undefined || validateChatSetup(s.chatSetup)) &&
         Array.isArray(s.messages) &&
@@ -300,6 +316,7 @@ export function validateState(value) {
             isTime(m.createdAt) &&
             (m.author === undefined || (m.role === "assistant" && m.demo === false && isChatAuthor(m.author))) &&
             (m.mention === undefined || (m.role === "user" && isText(m.mention, 200))) &&
+            (m.editedAt === undefined || isTime(m.editedAt)) &&
             (m.role !== "assistant" || m.demo === true || (m.demo === false && isText(m.model, 200) && Boolean(m.model) && isId(m.requestId))),
         ),
     )
@@ -335,7 +352,13 @@ export function validateState(value) {
         isTime(t.createdAt) &&
         isId(t.sessionId) &&
         (t.modelKey === undefined || isModelKey(t.modelKey)) &&
-      (t.imageInput === undefined || typeof t.imageInput === "boolean") &&
+        (t.imageInput === undefined || typeof t.imageInput === "boolean") &&
+        (t.roomOptions === undefined ||
+          (t.roomOptions && typeof t.roomOptions.web === "boolean" && typeof t.roomOptions.deep === "boolean" &&
+            (t.roomOptions.retry === undefined || (
+              isId(t.roomOptions.retry?.taskId) && Number.isInteger(t.roomOptions.retry.index) &&
+              t.roomOptions.retry.index >= 0 && t.roomOptions.retry.index <= MAX_CHAT_MEMBERS)))) &&
+        (t.agent === undefined || isChatAuthor(t.agent)) &&
         (t.chatPlan === undefined || (isId(t.userMessageId) && validChatPlan(t.chatPlan))) &&
         (t.pluginIds === undefined || Array.isArray(t.pluginIds) && t.pluginIds.length <= 4 &&
           new Set(t.pluginIds).size === t.pluginIds.length && t.pluginIds.every(id => typeof id === "string" && /^plugin_[a-f0-9]{32}$/.test(id))) &&
@@ -521,15 +544,17 @@ export function beginChat(state, sessionId, content, type = 'AI 对话', modelKe
 }
 export function beginChatPlan(state, sessionId, content, type, setup, models, mentionKey = "") {
   if (!validateChatSetup(setup) || setup.mode === "single") throw new Error("请选择有效的群聊成员。");
-  const selected = mentionKey ? setup.members.filter(member => member.modelKey === mentionKey) : setup.members;
-  if (selected.length < (mentionKey ? 1 : 2)) throw new Error("请选择至少两个模型，或 @ 指定一位成员。");
-  const mode = mentionKey ? "group" : setup.mode;
+  const targets = Array.isArray(mentionKey) ? mentionKey : mentionKey ? [mentionKey] : [];
+  const selected = targets.length ? setup.members.filter(member => targets.includes(member.modelKey)) : setup.members;
+  if (selected.length < (targets.length ? 1 : 2) || targets.length && selected.length !== targets.length)
+    throw new Error("请选择至少两个模型，或指定回复成员。");
+  const mode = targets.length ? "group" : setup.mode;
   const steps = selected.map(member => {
     const model = models.find(item => item.key === member.modelKey);
     if (!model) throw new Error("部分模型已停用，请更新成员。");
-    return { modelKey: model.key, name: (model.name || model.id || model.key).slice(0, 200),
+    return { ...chatProfile(member), modelKey: model.key, name: (member.alias || model.name || model.id || model.key).slice(0, 200),
       provider: (model.provider || "").slice(0, 200), role: mode === "collaborate" ? member.role : "",
-      requestId: uid("request"), status: "pending" };
+      ...(model.imageInput ? { imageInput: true } : {}), requestId: uid("request"), status: "pending" };
   });
   if (mode === "collaborate") {
     const lead = steps.find(step => step.modelKey === setup.leadKey);
@@ -541,7 +566,7 @@ export function beginChatPlan(state, sessionId, content, type, setup, models, me
   const result = beginChat(state, sessionId, content, type);
   const session = state.sessions.find(item => item.id === result.sessionId);
   session.chatSetup = structuredClone(setup);
-  if (mentionKey) session.messages.at(-1).mention = steps[0].name;
+  if (targets.length) session.messages.at(-1).mention = steps.map(step => step.name).join("、").slice(0, 200);
   const task = state.tasks[0];
   // Requests for a group turn are tracked per step. Older clients can still
   // read the conversation without treating the entire turn as one request.
@@ -600,6 +625,26 @@ export function chatMessages(session, userMessageId, includeImages = false) {
   if (history.length > 80 || history.reduce((size, message) => size + message.content.length, 0) > 120_000) throw new Error('此会话过长，请新建对话后继续。');
   return history;
 }
+export function roomHistory(session, userMessageId, member = {}, { images = false, instruction = "" } = {}) {
+  const profile = chatProfile(member);
+  const source = historyThrough(session, userMessageId);
+  const accessible = source.slice(0, -1).filter(message => {
+    if (profile.history === "latest") return false;
+    if (message.role === "user") return true;
+    const own = message.author?.modelKey === member.modelKey;
+    const author = session.chatSetup?.members.find(item => item.modelKey === message.author?.modelKey);
+    return own || (profile.history === "shared" && message.author?.share !== false && author?.share !== false);
+  }).map(withAttachmentText);
+  const latest = source.at(-1);
+  const task = withAttachmentText(latest).content;
+  const suffix = [profile.instruction, instruction].filter(Boolean).join("\n\n").slice(0, 39_000);
+  const prompt = suffix ? task.slice(0, Math.max(2500, 49_998 - suffix.length)) + "\n\n" + suffix : task;
+  const messages = boundedChatHistory(accessible, prompt);
+  const pictured = profile.history === "latest" ? latest : source.findLast(message => message.attachments?.some(file => file.mime !== "text/plain"));
+  const attachmentImages = images && pictured?.attachments?.filter(file => file.mime !== "text/plain");
+  if (attachmentImages?.length) messages.at(-1).images = attachmentImages.map(({ mime, data }) => ({ mime, data }));
+  return messages;
+}
 const roleInstructions = {
   analysis: "拆解问题、约束和关键决策，说明依据与不确定性。",
   planning: "提出具体方案、优先级、步骤和交付物。",
@@ -638,6 +683,10 @@ export function finishChat(state, taskId, result) {
   const task = state.tasks.find(item => item.id === taskId), session = state.sessions.find(item => item.id === task?.sessionId);
   if (!task || !session || task.status !== 'pending') throw new Error('对话记录已变化，无法写入回复。');
   const reply = modelReply(result, task.requestId);
+  if (task.agent) {
+    const { modelKey, name, provider, role, share } = task.agent;
+    reply.author = { modelKey, name, provider, role, ...(share === false ? { share } : {}) };
+  }
   const replaced = session.messages.findIndex(message => message.id === task.replaceMessageId && message.role === 'assistant');
   if (replaced >= 0) session.messages[replaced] = { ...reply, id: task.replaceMessageId };
   else {
@@ -674,8 +723,8 @@ export function finishChatPlanStep(state, taskId, index, result) {
   const reply = modelReply(result, step.requestId);
   if (result.modelKey && result.modelKey !== step.modelKey) throw new Error("模型回复与指定成员不匹配。");
   const before = task.chatPlan.steps.slice(0, index).filter(member => member.messageId).length;
-  const { modelKey, name, provider, role } = step;
-  session.messages.splice(userIndex + before + 1, 0, { ...reply, author: { modelKey, name, provider, role } });
+  const { modelKey, name, provider, role, share } = step;
+  session.messages.splice(userIndex + before + 1, 0, { ...reply, author: { modelKey, name, provider, role, ...(share === false ? { share } : {}) } });
   session.updatedAt = reply.createdAt;
   Object.assign(step, { status: "success", messageId: reply.id });
   delete step.error;
