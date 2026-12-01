@@ -198,6 +198,20 @@ class WindowsDeploymentTests(unittest.TestCase):
             self.deployment.verify_admin(A)
         self.deployment.start_admin_launcher.assert_called_once_with()
 
+    def test_task_recovery_error_does_not_rollback_an_admin_that_becomes_healthy(self):
+        original = self.current()
+        self.deployment.config['adminAutoUpdate'] = True
+        self.deployment.start_admin_launcher = Mock(side_effect=ValueError('invalid task definition'))
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = json.dumps({'status': 'ok', 'revision': B}).encode()
+        with patch.object(module.LOCAL_HTTP, 'open', side_effect=[OSError('switching'), OSError('starting'), response]), \
+                patch.object(module.time, 'sleep'):
+            self.deployment.activate(B, original)
+        self.deployment.start_admin_launcher.assert_called_once_with()
+        self.deployment.start.assert_not_called()
+        self.assertEqual(module.read_json(self.deployment.current_path)['verification'], 'verified')
+        self.assertFalse(self.deployment.failed_path.exists())
+
     def test_only_verified_native_release_refreshes_the_installed_launcher(self):
         module.write_json(self.deployment.release(B) / 'ops/windows/release.json',
                           {'schemaVersion': 1, 'nativeAdmin': True, 'modelBridge': True})
@@ -215,16 +229,19 @@ class WindowsDeploymentTests(unittest.TestCase):
     def test_task_recovery_only_starts_the_enabled_task_for_this_installation(self):
         admin = self.root.parent / 'AI-WQS-admin'
         module.write_json(admin / 'config.json', {'pythonw': 'fixture-pythonw.exe'})
-        template = ('<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
+        template = ('<?xml version="1.0" encoding="UTF-16"?>'
+                    '<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">'
+                    '<RegistrationInfo><Author>管理员</Author></RegistrationInfo>'
                     '<Settings><Enabled>{enabled}</Enabled><MultipleInstancesPolicy>{policy}</MultipleInstancesPolicy></Settings>'
                     '<Actions><Exec><Command>fixture-pythonw.exe</Command><Arguments>{arguments}</Arguments></Exec></Actions></Task>')
         # Windows runners may use an 8.3 temp path alias for the same install.
         args = '"' + str(Path(self.temporary.name) / 'AI-WQS-admin/scripts/launcher.py') + '"'
-        for encoding in ('utf-8', 'utf-16'):
+        for encoding in ('utf-8-sig', 'utf-16', 'utf-16-le', 'utf-16-be', 'cp936'):
             xml = template.format(enabled='true', policy='IgnoreNew', arguments=args).encode(encoding)
             result = Mock(returncode=0, stdout=xml)
             with patch.object(module.os, 'name', 'nt'), \
                     patch.object(module.subprocess, 'CREATE_NO_WINDOW', 0x08000000, create=True), \
+                    patch.object(module.locale, 'getencoding', return_value='cp936'), \
                     patch.object(module.subprocess, 'run', return_value=result), patch.object(module, 'run') as start:
                 self.deployment.start_admin_launcher()
             self.assertEqual(start.call_args.args[0][-3:], ['/Run', '/TN', 'AI-WQS Server Admin'])
