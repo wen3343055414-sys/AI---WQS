@@ -1684,16 +1684,10 @@ dialog::backdrop {
 .sidebar-settings > .icon:last-child { width: 16px; height: 16px; margin-left: auto; flex-shrink: 0; }
 .sidebar-settings.active::after { content: none; }
 .settings-grid > .settings-card { margin-bottom: 0; }
-.settings-workspace-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 5px 0 18px; }
-.settings-workspace-stats > div { display: flex; flex-direction: column; gap: 9px; align-items: center; padding: 18px 6px 15px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); text-align: center; }
-.settings-workspace-stats strong { color: var(--text); font-size: 24px; font-weight: 650; line-height: 1.1; }
-.settings-workspace-stats span { color: var(--muted); font-size: 10px; line-height: 1.6; }
 @media (max-width: 1250px) {
   .side-panel { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  .settings-workspace-stats { gap: 7px; }
-  .settings-workspace-stats strong { font-size: 22px; }
 }
 
 /* Primary new-conversation navigation and session history. */
@@ -2172,7 +2166,7 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 
 .settings-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas: "profile security" "appearance security" "workspace backups" "version help";
+  grid-template-areas: "profile security" "appearance security" "general backups" "version help";
   gap: 14px;
   align-items: stretch;
 }
@@ -2180,10 +2174,12 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 .settings-card h2 { margin-bottom: 12px; }
 .settings-card .setting-row { margin-top: 0; padding-block: 11px; border-top: 1px solid var(--line); }
 .settings-card .setting-row > :last-child { text-align: end; min-width: 0; }
-.settings-card .setting-row select { text-align: start; }
+.settings-card .setting-row > select:last-child { text-align: start; }
 .settings-card .settings-actions { margin-top: 10px; }
 .settings-appearance { grid-area: appearance; }
-.settings-workspace { grid-area: workspace; }
+.settings-general { grid-area: general; }
+.settings-general label { font-size: 12px; font-weight: 550; }
+.settings-general select { width: 140px; }
 .data-settings { grid-area: backups; }
 .settings-version { grid-area: version; }
 .help-settings { grid-area: help; }
@@ -2251,18 +2247,6 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 .account-record-icon { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; background: var(--soft); }
 .account-record-icon .icon { width: 16px; height: 16px; }
 .account-current-session { margin-inline-start: auto; padding: 3px 6px; border-radius: 5px; background: var(--tint); color: var(--primary); font-size: 11px; text-align: center; }
-.settings-workspace-stats { margin: 0; gap: 6px; }
-.settings-workspace-stats > a {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 12px 4px;
-  border-radius: 8px;
-  background: var(--soft);
-  text-align: center;
-}
-.settings-workspace-stats > a:hover { background: var(--tint); }
-.settings-workspace-stats span { font-size: 11px; }
 
 @media (max-width: 1140px) {
   .plugin-catalog { grid-template-columns: 1fr; }
@@ -2270,7 +2254,7 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 @media (max-width: 850px) {
   .settings-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "profile" "security" "appearance" "workspace" "backups" "version" "help";
+    grid-template-areas: "profile" "security" "appearance" "general" "backups" "version" "help";
   }
 }
 @media (max-width: 760px) {

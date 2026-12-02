@@ -8,6 +8,7 @@ for (const name of [
   "styles.css",
   "app.js",
   "core.js",
+  "locale.js",
   "sync.js",
   "auth.js",
   "auth.css",

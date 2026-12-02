@@ -1,3 +1,4 @@
+import { t } from "./locale.js";
 import { escapeHtml as e, uid } from "./core.js";
 import {
   MAX_WORKFLOWS, MAX_WORKFLOW_NODES, WORKFLOW_PLANE, WORKFLOW_STAGES, WORKFLOW_STATUS,
@@ -128,27 +129,27 @@ export class WorkflowsView {
     const preview = flow === this.preview;
     const selected = flow.nodes.find(node => node.id === this.selected) || flow.nodes[0];
     this.selected = selected?.id || "";
-    return `<h1 id="page-title" class="visually-hidden" tabindex="-1">智能工作流</h1>
+    return `<h1 id="page-title" class="visually-hidden" tabindex="-1">${t("智能工作流")}</h1>
       <section class="flow-sheet" aria-labelledby="page-title">
         <div class="flow-toolbar">
           <div class="flow-title-group">${this.icon("workflow")}
           ${preview ? `<strong>${e(flow.name)}</strong>` :
-            `<select class="input flow-select" data-flow-select aria-label="切换工作流">${items.map(item =>
+            `<select class="input flow-select" data-flow-select aria-label="${t("切换工作流")}">${items.map(item =>
               `<option value="${e(item.id)}" ${flow.id === item.id ? "selected" : ""}>${e(item.name)}</option>`).join("")}</select>
-            ${this.iconButton("edit-flow", "编辑工作流", "pen")}
-            ${this.iconButton("delete-flow", "删除工作流", "trash")}`}
+            ${this.iconButton("edit-flow", t("编辑工作流"), "pen")}
+            ${this.iconButton("delete-flow", t("删除工作流"), "trash")}`}
           </div>
           <div class="flow-toolbar-actions">
             <div class="flow-run-action" data-flow-run-action></div>
-            ${this.btn("new", "新建工作流", "plus", "btn btn-tinted")}
+            ${this.btn("new", t("新建工作流"), "plus", "btn btn-tinted")}
           </div>
         </div>
         <div class="flow-metrics" data-flow-metrics></div>
         <div class="flow-workspace" data-palette-open="${this.panelOpen.palette}" data-inspector-open="${this.panelOpen.inspector}">
           <div class="flow-palette-wrap">
             <aside class="flow-palette" id="flow-node-palette" aria-labelledby="flow-palette-title" ${this.panelOpen.palette ? "" : "hidden"}>
-              <div class="flow-palette-heading"><h2 id="flow-palette-title">节点</h2>
-                ${this.iconButton("add-custom", "添加自定义节点", "plus", "data-flow-edit")}
+              <div class="flow-palette-heading"><h2 id="flow-palette-title">${t("节点")}</h2>
+                ${this.iconButton("add-custom", t("添加自定义节点"), "plus", "data-flow-edit")}
               </div>
               <div class="flow-stage-list">${Object.entries(WORKFLOW_STAGES).map(([key, stage]) =>
                 `<button type="button" class="flow-stage flow-tone-${stage.tone}" data-flow-action="add" data-flow-stage="${key}"
@@ -183,7 +184,7 @@ export class WorkflowsView {
           </section>
           <div class="flow-inspector-wrap">
             ${this.panelButton("inspector")}
-            <aside class="flow-inspector" id="flow-node-settings" aria-label="节点设置" data-flow-inspector ${this.panelOpen.inspector ? "" : "hidden"}></aside>
+            <aside class="flow-inspector" id="flow-node-settings" aria-label="${t("节点设置")}" data-flow-inspector ${this.panelOpen.inspector ? "" : "hidden"}></aside>
           </div>
         </div>
       </section>`;
@@ -365,7 +366,7 @@ export class WorkflowsView {
   }
   nodeFields({ title = "", modelKey = "", prompt = "" } = {}, disabled = "") {
     return `<label>名称<input name="title" class="input" required maxlength="60" value="${e(title)}" data-flow-edit ${disabled}></label>
-      <label>模型<select name="modelKey" aria-label="模型" class="input" data-flow-edit ${disabled}>${this.modelOptions(modelKey)}</select></label>
+      <label>${t("模型")}<select name="modelKey" aria-label="${t("模型")}" class="input" data-flow-edit ${disabled}>${this.modelOptions(modelKey)}</select></label>
       <label>任务指令<textarea name="prompt" class="input" required maxlength="4000" rows="4" data-flow-edit ${disabled}>${e(prompt)}</textarea></label>`;
   }
   renderInspector() {
@@ -373,13 +374,13 @@ export class WorkflowsView {
     if (!target) return;
     const flow = this.graph(), node = flow.nodes.find(node => node.id === this.selected);
     if (!node) {
-      target.innerHTML = '<h2>节点设置</h2><p class="flow-muted">选择一个节点</p>';
+      target.innerHTML = `<h2>${t("节点设置")}</h2><p class="flow-muted">选择一个节点</p>`;
       return;
     }
     const draft = this.drafts.get(node.id) || node;
     const upstream = flow.edges.filter(edge => edge.to === node.id);
     const disabled = this.editable() ? "" : "disabled";
-    target.innerHTML = `<div class="flow-inspector-top"><h2>节点设置</h2>
+    target.innerHTML = `<div class="flow-inspector-top"><h2>${t("节点设置")}</h2>
       ${flow === this.preview ? "" : this.iconButton("remove-node", "删除节点", "trash", "data-flow-edit " + disabled)}</div>
       <form data-flow-form="node" data-flow-id="${e(node.id)}" class="flow-node-form">
         ${this.nodeFields(draft, disabled)}
@@ -541,7 +542,7 @@ export class WorkflowsView {
     } catch (error) { this.toast(error.message, true); }
   }
   editDialog(flow = null) {
-    this.openDialog(flow ? "编辑工作流" : "新建工作流", `<form class="dialog-body flow-dialog-form"
+    this.openDialog(t(flow ? "编辑工作流" : "新建工作流"), `<form class="dialog-body flow-dialog-form"
       data-flow-form="definition" data-flow-id="${e(flow?.id || "")}">
       <label>名称<input class="input" name="name" required maxlength="70" value="${e(flow?.name || "")}" autofocus></label>
       <label>项目目标<textarea class="input" name="goal" maxlength="6000" rows="4" placeholder="描述要搭建的项目和交付要求">${e(flow?.goal || "")}</textarea></label>
@@ -550,7 +551,7 @@ export class WorkflowsView {
     </form>`);
   }
   customNodeDialog() {
-    this.openDialog("添加自定义节点", `<form class="dialog-body flow-dialog-form" data-flow-form="custom-node">
+    this.openDialog(t("添加自定义节点"), `<form class="dialog-body flow-dialog-form" data-flow-form="custom-node">
       ${this.nodeFields()}
       <div class="dialog-actions"><button class="btn btn-primary" type="submit">添加节点</button></div>
     </form>`);
@@ -655,7 +656,7 @@ export class WorkflowsView {
       if (action === "result") this.openDialog(step.title + " · 运行结果", `<div class="dialog-body">
         <p class="flow-muted">${e(step.model)}${step.tokens !== undefined ? " · " + step.tokens + " Token" : ""}</p>
         <pre class="flow-result-text">${e(step.output)}</pre>
-        <div class="dialog-actions">${this.btn("copy-result", "复制", "copy")}${this.btn("download-result", "下载", "download", "btn btn-primary")}</div>
+        <div class="dialog-actions">${this.btn("copy-result", "复制", "copy")}${this.btn("download-result", t("下载"), "download", "btn btn-primary")}</div>
       </div>`, "flow-result-dialog");
       else if (action === "copy-result") await this.copy(step.output);
       else this.download(step.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_") + ".md", step.output, "text/markdown;charset=utf-8");

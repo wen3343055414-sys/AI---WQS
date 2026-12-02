@@ -1,3 +1,4 @@
+import { t } from "./locale.js";
 import { CHAT_MODES, CHAT_ROLES, escapeHtml as e, markdown } from "./core.js";
 
 export const conversationFilters = { single: "我的单聊", group: "AI 群聊", collaborate: "协作任务" };
@@ -11,7 +12,7 @@ const showRole = role => role === "summary" ? "汇总与验收" : CHAT_ROLES[rol
 const modes = { single: "chat", group: "users", collaborate: "workflow" };
 
 export function ModelStatusIndicator(status, label = statusLabels[status]) {
-  return `<span class="room-model-status" data-status="${e(status)}"><i aria-hidden="true"></i>${e(label)}</span>`;
+  return `<span class="room-model-status" data-status="${e(status)}"><i aria-hidden="true"></i>${e(t(label))}</span>`;
 }
 
 function avatarStack(members, avatar, count = 4) {
@@ -33,7 +34,7 @@ export function ConversationList({ items, session, pending, avatar, members, ico
     return `<a class="session-link room-session${chosen ? " active" : ""}" href="#chat${item.id ? "/" + e(item.id) : ""}"
       ${chosen ? 'aria-current="page"' : ""} title="${e(item.title)}">
       ${avatars || `<span class="chat-session-icon mode-${mode}">${icon(modes[mode])}</span>`}
-      <span class="chat-session-copy"><strong>${e(item.title)}</strong><small>${e(excerpt || (item.id ? CHAT_MODES[mode] : ""))}</small></span>
+      <span class="chat-session-copy"><strong>${e(item.title)}</strong><small>${e(excerpt || (item.id ? t(CHAT_MODES[mode]) : ""))}</small></span>
       <span class="room-session-meta">${time(item.updatedAt, currentDay)}
         ${unread ? `<span class="room-unread" aria-label="${unread} 条未读">${Math.min(99, unread)}</span>` :
           hasStatus ? ModelStatusIndicator(lastTask.status === "pending" ? "running" : "failed", lastTask.status === "pending" ? "待处理" : "失败") :
@@ -41,22 +42,22 @@ export function ConversationList({ items, session, pending, avatar, members, ico
   };
   const pinned = items.filter(item => item.pinned);
   const rest = items.filter(item => !item.pinned);
-  if (!items.length) return '<p class="chat-list-empty">没有匹配的会话</p>';
-  return (pinned.length ? `<section class="chat-pinned-group"><h3>置顶</h3>${pinned.map(row).join("")}</section>` : "") + rest.map(row).join("");
+  if (!items.length) return `<p class="chat-list-empty">${t("没有匹配的会话")}</p>`;
+  return (pinned.length ? `<section class="chat-pinned-group"><h3>${t("置顶")}</h3>${pinned.map(row).join("")}</section>` : "") + rest.map(row).join("");
 }
 
 export function ConversationSidebar({ filter, list, search, button, iconButton }) {
-  return `<aside class="chat-sidebar" id="chat-session-panel" aria-label="聊天">
-    <div class="chat-panel-title"><h2>聊天</h2><div>
-      ${iconButton("chat-filter", filter === "archived" ? "返回聊天" : "已归档", "folder", `data-id="archived" aria-pressed="${filter === "archived"}"`)}
-      ${iconButton("room-create", "新建会话", "plus")}
-      ${button("chat-close-panel", "", "close", "icon-button chat-sessions-close", 'aria-label="关闭会话列表" title="关闭会话列表"')}
+  return `<aside class="chat-sidebar" id="chat-session-panel" aria-label="${t("聊天")}">
+    <div class="chat-panel-title"><h2>${t("聊天")}</h2><div>
+      ${iconButton("chat-filter", t(filter === "archived" ? "返回聊天" : "已归档"), "folder", `data-id="archived" aria-pressed="${filter === "archived"}"`)}
+      ${iconButton("room-create", t("新建会话"), "plus")}
+      ${button("chat-close-panel", "", "close", "icon-button chat-sessions-close", `aria-label="${t("关闭会话列表")}" title="${t("关闭会话列表")}"`)}
     </div></div>
     ${search}
-    <div class="room-filters" role="group" aria-label="聊天分类">
+    <div class="room-filters" role="group" aria-label="${t("聊天分类")}">
       ${Object.entries(conversationFilters).map(([value, name]) =>
-        button("chat-filter", name, "", "room-filter", `data-id="${value}" aria-pressed="${filter === value}"`)).join("")}</div>
-    ${filter === "archived" ? '<h3 class="room-archived-title">已归档</h3>' : ""}
+        button("chat-filter", t(name), "", "room-filter", `data-id="${value}" aria-pressed="${filter === value}"`)).join("")}</div>
+    ${filter === "archived" ? `<h3 class="room-archived-title">${t("已归档")}</h3>` : ""}
     <div class="chat-session-list" id="chat-session-list">${list}</div></aside>`;
 }
 
@@ -71,14 +72,14 @@ export function NewChatSidebar({ currentId, sessions, projects, folded, icon, ac
     </li>`).join("");
   const section = (id, label, list, empty = "") =>
     `<details data-new-chat-section="${id}" ${folded.has(id) ? "" : "open"}>
-      <summary>${icon("chevron")}<span>${label}</span></summary>${list ? `<ul>${list}</ul>` : empty}
+      <summary>${icon("chevron")}<span>${t(label)}</span></summary>${list ? `<ul>${list}</ul>` : empty}
     </details>`;
-  return `<aside class="new-chat-list" id="new-chat-list" aria-label="新对话列表">
+  return `<aside class="new-chat-list" id="new-chat-list" aria-label="${t("新对话列表")}">
     ${section("pinned", "置顶", threads(sessions.filter(session => session.pinned), "pin"))}
     ${section("projects", "项目", projects.map(project =>
       `<li>${link("#projects/" + encodeURIComponent(project.id), project.name, "folder")}</li>`).join(""))}
     ${section("recent", "最近", threads(sessions.filter(session => !session.pinned), "chat"),
-      sessions.length ? "" : '<p class="new-chat-list-empty">暂无对话</p>')}
+      sessions.length ? "" : `<p class="new-chat-list-empty">${t("暂无对话")}</p>`)}
   </aside>`;
 }
 
@@ -117,13 +118,13 @@ export function AgentMemberCard({ member, step, mode, avatar, iconButton, button
 
 export function AgentMemberPanel({ members, mode, run, progress, avatar, button, iconButton }) {
   const count = members.filter(member => member.ready).length;
-  return `<aside class="chat-members" id="chat-members-panel" aria-label="成员和协作"><div id="chat-members-body">
+  return `<aside class="chat-members" id="chat-members-panel" aria-label="${t("成员和协作")}"><div id="chat-members-body">
     ${AgentMemberCards({ members, mode, run, avatar, button, iconButton, count })}</div>
     <div id="chat-progress">${progress}</div></aside>`;
 }
 
 export function AgentMemberCards({ members, mode, run, avatar, button, iconButton, count = members.filter(member => member.ready).length }) {
-  return `<div class="chat-panel-title"><h2>成员${members.length ? `<span>${count}/${members.length} 可用</span>` : ""}</h2><div>
+  return `<div class="chat-panel-title"><h2>${t("成员")}${members.length ? `<span>${count}/${members.length} 可用</span>` : ""}</h2><div>
       ${iconButton("chat-team", mode === "single" ? "选择模型" : "添加成员", "plus")}
       ${button("chat-close-panel", "", "close", "icon-button chat-members-close", 'aria-label="关闭成员" title="关闭成员"')}</div></div>
     ${members.length ? `<ul class="chat-member-list room-member-list">${members.map(member => {
@@ -148,7 +149,7 @@ export function CollaborationProgress(run, button) {
       <span>${e(step.assignment)}<small>${e(step.name)}</small>${step.error ? `<small class="room-error">${e(step.error)}</small>` : ""}</span>
       <span>${ModelStatusIndicator(step.status)}${["failed","cancelled","interrupted"].includes(step.status) && run.status !== "running" &&
       step.dependsOn.every(index => run.steps[index]?.status === "success") ?
-        button("chat-run-retry", "重试", "", "chat-inline-action", `data-id="${e(run.id)}" data-step="${step.index}" aria-label="重试 ${e(step.name)}"`) : ""}</span></li>`).join("")}</ol>
+        button("chat-run-retry", t("重试"), "", "chat-inline-action", `data-id="${e(run.id)}" data-step="${step.index}" aria-label="重试 ${e(step.name)}"`) : ""}</span></li>`).join("")}</ol>
     ${search ? `<p class="room-goal">${e(search)}</p>` : ""}
     ${run.references.length ? `<details class="room-references"><summary>检索来源 <span>${run.references.length}</span></summary>
       <ul>${run.references.map(item => `<li><a href="${e(item.url)}" target="_blank" rel="noopener noreferrer">${e(item.title)}</a></li>`).join("")}</ul></details>` : ""}
@@ -187,8 +188,8 @@ export function roomMarkdown(text) {
 }
 
 function messageFiles(message, filePills, button) {
-  return (message.attachments?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="消息附件">${filePills(message.attachments)}</div>` : "") +
-    (message.artifacts?.length ? `<div class="room-artifacts" role="group" aria-label="已归档附件">${message.artifacts.map(file => {
+  return (message.attachments?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="${t("消息附件")}">${filePills(message.attachments)}</div>` : "") +
+    (message.artifacts?.length ? `<div class="room-artifacts" role="group" aria-label="${t("已归档附件")}">${message.artifacts.map(file => {
       const label = /\.(?:png|jpe?g|webp|gif|avif)$/i.test(file.name) ?
         `<img loading="lazy" src="/api/materials/${e(file.id)}" alt="${e(file.name)}"><span>${e(file.name)}</span>` : `<span>${e(file.name)}</span>`;
       return button("view-material", label, label.startsWith("<img") ? "" : "file", "chat-file btn", `data-id="${e(file.id)}"`);
@@ -199,12 +200,12 @@ function messageFiles(message, filePills, button) {
 function messageActions(message, iconButton) {
   const id = `data-id="${e(message.id)}"`;
   return `<div class="message-actions">
-    ${iconButton("copy-message", "复制消息", "copy", id)}
-    ${iconButton("chat-quote", "引用消息", "chat", id)}
-    ${iconButton("message-to-todo", "添加到任务", "list", id)}
-    ${message.role === "user" ? iconButton("chat-edit-message", "编辑消息", "pen", id) :
-      !message.demo ? iconButton("regenerate", "重新生成", "refresh", id) + iconButton("chat-view-reply", "查看完整回答", "file", id) : ""}
-    ${iconButton("chat-delete-message", "删除消息", "trash", id)}
+    ${iconButton("copy-message", t("复制消息"), "copy", id)}
+    ${iconButton("chat-quote", t("引用消息"), "chat", id)}
+    ${iconButton("message-to-todo", t("添加到任务"), "list", id)}
+    ${message.role === "user" ? iconButton("chat-edit-message", t("编辑消息"), "pen", id) :
+      !message.demo ? iconButton("regenerate", t("重新生成"), "refresh", id) + iconButton("chat-view-reply", t("查看完整回答"), "file", id) : ""}
+    ${iconButton("chat-delete-message", t("删除消息"), "trash", id)}
   </div>`;
 }
 
@@ -257,7 +258,7 @@ export function AgentSelector(button, targets, ready) {
 
 export function AIChatLayout({ panel, membersHidden, sidebar, header, messages, composer, members }) {
   return `<div class="chat-layout chat-center" data-panel="${e(panel)}" data-members-hidden="${membersHidden}">
-    ${sidebar}<section class="chat-main" aria-label="AI 对话">${header}${messages}<div class="chat-composer">${composer}</div></section>
+    ${sidebar}<section class="chat-main" aria-label="${t("AI 对话")}">${header}${messages}<div class="chat-composer">${composer}</div></section>
     <button type="button" class="chat-panel-scrim" data-action="chat-close-panel" aria-label="关闭面板" tabindex="-1"></button>
     ${members}</div>`;
 }

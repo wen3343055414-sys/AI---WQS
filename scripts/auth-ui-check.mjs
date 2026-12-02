@@ -704,7 +704,12 @@ try {
   await page.locator('#sidebar a[href="#settings"]').click();
   await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
   await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
-  await page.getByRole("heading", { name: "我的工作空间", exact: true }).waitFor();
+  const general = page.getByRole("region", { name: "常规设置", exact: true });
+  await general.waitFor();
+  assert.equal(await page.locator("#main").getByText(/^(我的工作空间|收藏提示词|资料|累计对话|导出工作空间|恢复备份)$/).count(), 0);
+  const languagePicker = page.locator("#interface-language");
+  assert.equal(await general.getByRole("combobox", { name: "选择语言", exact: true }).inputValue(), "zh-CN");
+  assert.deepEqual(await languagePicker.locator("option").allTextContents(), ["简体中文", "English"]);
   assert.equal(await page.locator("[data-current-account]").innerText(), "admin");
   assert.equal(await page.getByRole("heading", { name: "使用帮助", exact: true }).count(), 1);
   const versions = page.getByRole("region", { name: "版本与更新", exact: true });
@@ -721,6 +726,41 @@ try {
   assert.match(await page.locator("#dialog").innerText(), /在任务中记录待办/);
   await page.getByRole("button", { name: "关闭弹窗", exact: true }).click();
   await page.screenshot({ path: path.join(output, "settings-account-desktop.png"), style: "#toast { visibility: hidden }" });
+  const backupDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "数据备份", exact: true }).click();
+  const backup = JSON.parse(await readFile(await (await backupDownload).path(), "utf8"));
+  assert.ok(backup.prompts.some(prompt => prompt.title === "原有工作空间记录"));
+  delete backup.settings.language;
+  const savedLanguage = value => page.waitForFunction(async expected => {
+    const result = await (await fetch("/api/workspace", { cache: "no-store" })).json();
+    return result.state?.settings.language === expected;
+  }, value, { polling: 150 });
+
+  await languagePicker.selectOption("en");
+  await page.getByRole("heading", { name: "General settings", exact: true }).waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  assert.equal(await page.getByRole("combobox", { name: "Choose language", exact: true }).inputValue(), "en");
+  assert.ok(await page.locator("#sidebar").getByRole("link", { name: "Settings", exact: true }).isVisible());
+  assert.ok(await page.getByRole("heading", { name: "Account and security", exact: true }).isVisible());
+  assert.ok(await page.getByRole("button", { name: "Edit profile", exact: true }).isVisible());
+  await savedLanguage("en");
+  await page.reload();
+  await page.getByRole("heading", { name: "General settings", exact: true }).waitFor();
+  assert.equal(await languagePicker.inputValue(), "en");
+  await page.goto(base + "/#new-chat");
+  await page.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
+  assert.equal(await page.locator("#message-input").getAttribute("placeholder"), "Ask a question or describe what you want to do…");
+  await page.goto(base + "/#settings");
+  const backupChooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Upload backup", exact: true }).click();
+  await (await backupChooser).setFiles({ name: "workspace.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+  await page.getByRole("heading", { name: "Restore this backup?", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Replace and restore", exact: true }).click();
+  await page.getByText("Backup restored", { exact: true }).waitFor();
+  assert.equal(await languagePicker.inputValue(), "en");
+  await languagePicker.selectOption("zh-CN");
+  await savedLanguage("zh-CN");
+  await page.getByRole("heading", { name: "常规设置", exact: true }).waitFor();
   const status = async () => (await context.request.get(base + "/api/status")).json();
   const addAccount = async () => {
     await page.goto(base + "/#settings");
@@ -946,7 +986,8 @@ try {
     await page.locator('#sidebar a[href="#settings"]').click();
     await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
     await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
-    await page.getByRole("heading", { name: "我的工作空间", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "常规设置", exact: true }).waitFor();
+    assert.ok(await page.getByRole("combobox", { name: "选择语言", exact: true }).isVisible());
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Settings must fit mobile width");
     await page.screenshot({ path: path.join(output, "settings-account-mobile-" + width + ".png") });
     await page.goto(base + "/#home");
@@ -1134,6 +1175,7 @@ try {
   console.log("Sidebar verification passed: brand-side toggle, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
   console.log("Personal profile and account security passed: avatar chooser, saved photo and bio after reload, email and phone changes, password confirmation, session and history dialogs, account closure, account switching and responsive settings.");
+  console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();

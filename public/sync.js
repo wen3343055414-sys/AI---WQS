@@ -1,5 +1,6 @@
 import { STORAGE_KEY, validateState } from "./core.js";
 import { AuthDialog } from "./auth.js";
+import { t } from "./locale.js";
 
 export class WorkspaceSync {
   constructor(callbacks) {
@@ -23,7 +24,7 @@ export class WorkspaceSync {
     });
   }
   get canWrite() { return this.mode === "local" || this.authenticated; }
-  get versionText() { return this.version?.slice(0, 12) || (this.mode === "local" ? "静态演示版" : "—"); }
+  get versionText() { return this.version?.slice(0, 12) || (this.mode === "local" ? t("静态演示版") : "—"); }
   get pendingKey() { return STORAGE_KEY + ".pending." + (this.identity || this.serverId + "." + (this.user?.id ?? "legacy")); }
   status(label) {
     this.label = label;
