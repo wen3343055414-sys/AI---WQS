@@ -60,19 +60,23 @@ export function ConversationSidebar({ filter, list, search, button, iconButton }
     <div class="chat-session-list" id="chat-session-list">${list}</div></aside>`;
 }
 
-export function NewChatSidebar({ currentId, sessions, projects, folded, icon }) {
-  const item = (href, title, glyph, selected = false) =>
-    `<li><a href="${e(href)}" class="new-chat-list-link" title="${e(title)}" ${selected ? 'aria-current="page"' : ""}>
-      ${icon(glyph)}<span>${e(title)}</span></a></li>`;
+export function NewChatSidebar({ currentId, sessions, projects, folded, icon, actions }) {
+  const link = (href, title, glyph, selected = false) =>
+    `<a href="${e(href)}" class="new-chat-list-link" title="${e(title)}" ${selected ? 'aria-current="page"' : ""}>
+      ${icon(glyph)}<span>${e(title)}</span></a>`;
   const threads = (choices, glyph) => choices.map(session =>
-    item("#new-chat/" + encodeURIComponent(session.id), session.title, glyph, session.id === currentId)).join("");
+    `<li class="new-chat-list-entry" data-new-chat-session="${e(session.id)}">
+      ${link("#new-chat/" + encodeURIComponent(session.id), session.title, glyph, session.id === currentId)}
+      ${actions(session)}
+    </li>`).join("");
   const section = (id, label, list, empty = "") =>
     `<details data-new-chat-section="${id}" ${folded.has(id) ? "" : "open"}>
       <summary>${icon("chevron")}<span>${label}</span></summary>${list ? `<ul>${list}</ul>` : empty}
     </details>`;
   return `<aside class="new-chat-list" id="new-chat-list" aria-label="新对话列表">
     ${section("pinned", "置顶", threads(sessions.filter(session => session.pinned), "pin"))}
-    ${section("projects", "项目", projects.map(project => item("#projects/" + encodeURIComponent(project.id), project.name, "folder")).join(""))}
+    ${section("projects", "项目", projects.map(project =>
+      `<li>${link("#projects/" + encodeURIComponent(project.id), project.name, "folder")}</li>`).join(""))}
     ${section("recent", "最近", threads(sessions.filter(session => !session.pinned), "chat"),
       sessions.length ? "" : '<p class="new-chat-list-empty">暂无对话</p>')}
   </aside>`;

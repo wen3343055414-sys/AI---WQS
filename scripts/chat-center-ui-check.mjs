@@ -180,10 +180,14 @@ try {
   const recent = threads.locator('[data-new-chat-section="recent"]');
   const pinned = threads.locator('[data-new-chat-section="pinned"]');
   await threads.waitFor();
-  assert.deepEqual(await threads.locator('summary').allTextContents().then(labels => labels.map(label => label.trim())), ['置顶', '项目', '最近']);
+  assert.deepEqual(await threads.locator('[data-new-chat-section] > summary').allTextContents().then(labels => labels.map(label => label.trim())), ['置顶', '项目', '最近']);
   await send('新对话列表联调甲');
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
-  const firstThread = recent.getByRole('link', { name: '新对话列表联调甲', exact: true });
+  const firstTitle = '新对话列表联调甲', secondTitle = '新对话列表联调乙', renamedTitle = firstTitle + '已改名';
+  const threadActions = title => threads.locator('.new-chat-list-entry > .row-actions').filter({
+    has: page.locator('summary[aria-label="' + title + '的会话操作"]'),
+  });
+  let firstThread = recent.getByRole('link', { name: firstTitle, exact: true });
   await firstThread.waitFor();
   await page.locator('#sidebar .sidebar-new-chat').click();
   await page.locator('.new-chat-start #message-form[data-draft="new"]').waitFor();
@@ -198,19 +202,43 @@ try {
   await send('新对话列表联调乙');
   await page.getByRole('heading', { name: '新对话列表联调乙', exact: true }).waitFor();
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
-  await page.locator('.new-chat-thread-header summary[aria-label="会话操作"]').click();
-  await page.getByRole('button', { name: '置顶会话', exact: true }).click();
+  assert.equal(await page.locator('.new-chat-thread-header .row-actions').count(), 0);
+  const draft = composer.locator('textarea');
+  await draft.fill('隐藏后保留输入');
+  const firstMenu = threadActions(firstTitle);
+  await firstMenu.locator('summary').click();
+  const options = firstMenu.locator('.row-action-list');
+  await options.waitFor();
+  assert.deepEqual(await options.getByRole('button').allTextContents(),
+    ['重命名对话', '导出会话', '置顶会话', '删除会话']);
+  assert.ok(await options.evaluate(menu => {
+    const rail = menu.closest('#new-chat-list').getBoundingClientRect(), bounds = menu.getBoundingClientRect();
+    const row = menu.closest('li'), link = row.querySelector('a'), trigger = row.querySelector('.row-actions summary');
+    return bounds.left >= rail.left && bounds.right <= rail.right &&
+      link.getBoundingClientRect().right <= trigger.getBoundingClientRect().left + 1;
+  }), 'The row action control is on the right and its popup fits inside the rail');
+  await page.screenshot({ path: path.join(output, 'new-chat-row-actions-desktop.png') });
+  await options.getByRole('button', { name: '重命名对话', exact: true }).click();
+  const rename = page.locator('#session-name-form');
+  await rename.getByLabel('对话名称').fill(renamedTitle);
+  await rename.getByRole('button', { name: '保存名称', exact: true }).click();
+  firstThread = recent.getByRole('link', { name: renamedTitle, exact: true });
+  await firstThread.waitFor();
+  assert.equal(await page.locator('#page-title').textContent(), secondTitle);
+  assert.equal(await draft.inputValue(), '隐藏后保留输入');
+
+  const secondMenu = threadActions(secondTitle);
+  await secondMenu.locator('summary').click();
+  await secondMenu.getByRole('button', { name: '置顶会话', exact: true }).click();
   const secondThread = pinned.getByRole('link', { name: '新对话列表联调乙', exact: true });
   await secondThread.waitFor();
   assert.equal(await secondThread.getAttribute('aria-current'), 'page');
   assert.equal(await recent.getByRole('link').count(), 1);
-  await recent.locator('summary').click();
+  await recent.locator(':scope > summary').click();
   await firstThread.waitFor({ state: 'hidden' });
-  await recent.locator('summary').click();
+  await recent.locator(':scope > summary').click();
   await firstThread.waitFor();
 
-  const draft = composer.locator('textarea');
-  await draft.fill('隐藏后保留输入');
   await threadToggle.click();
   await threads.waitFor({ state: 'hidden' });
   assert.equal(await threadToggle.getAttribute('aria-expanded'), 'false');
@@ -240,16 +268,37 @@ try {
   await firstThread.waitFor();
   await threadToggle.focus();
   await page.keyboard.press('Tab');
-  assert.ok(await threads.locator('[data-new-chat-section="pinned"] summary').evaluate(node => node === document.activeElement));
+  assert.ok(await pinned.locator(':scope > summary').evaluate(node => node === document.activeElement));
+  const mobileMenu = threadActions(renamedTitle);
+  await mobileMenu.locator('summary').press('Enter');
+  const mobileRename = mobileMenu.getByRole('button', { name: '重命名对话', exact: true });
+  await mobileRename.waitFor();
+  await page.keyboard.press('Tab');
+  assert.ok(await mobileRename.evaluate(node => node === document.activeElement));
+  await page.screenshot({ path: path.join(output, 'new-chat-row-actions-mobile.png') });
+  await page.keyboard.press('Escape');
+  await mobileRename.waitFor({ state: 'hidden' });
+  assert.equal(await threadToggle.getAttribute('aria-expanded'), 'true');
   await page.screenshot({ path: path.join(output, 'new-chat-rail-mobile.png') });
   await firstThread.click();
-  await page.getByRole('heading', { name: '新对话列表联调甲', exact: true }).waitFor();
+  await page.getByRole('heading', { name: renamedTitle, exact: true }).waitFor();
   await threads.waitFor({ state: 'hidden' });
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
+  const firstUrl = page.url();
+  await draft.fill('删除其他会话时保留输入');
+  await threadToggle.click();
+  await secondMenu.locator('summary').click();
+  await secondMenu.getByRole('button', { name: '删除会话', exact: true }).click();
+  await page.locator('#dialog [data-action="confirm"]').click();
+  await secondThread.waitFor({ state: 'detached' });
+  assert.equal(page.url(), firstUrl);
+  await threadToggle.click();
+  await threads.waitFor({ state: 'hidden' });
+  assert.equal(await draft.inputValue(), '删除其他会话时保留输入');
   assert.deepEqual(errors, []);
   assert.deepEqual(failedRequests, []);
   console.log('AI chat center passed: group and collaboration scheduling, bridge deltas, permissions, files, stop, and full workspace layout.');
-  console.log('New chat rail passed: history isolation, pinning, folding, resizing, persistence, draft retention, and mobile reopening.');
+  console.log('New chat rail passed: row actions, rename and delete of other conversations, pinning, resizing, draft retention and mobile keyboard access.');
 } catch (error) {
   if (page) {
     console.log('Failed server requests: ' + JSON.stringify(failedRequests));
