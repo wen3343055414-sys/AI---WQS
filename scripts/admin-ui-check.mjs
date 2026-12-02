@@ -171,6 +171,10 @@ try {
   await addVideo.locator('#manual-model-id').fill('fixture-video');
   await addVideo.locator('#manual-model-name').fill('视频目录联调');
   await addVideo.locator('#manual-model-purpose').selectOption('video');
+  await addVideo.getByLabel('官方头像', { exact: true }).setInputFiles({
+    name: 'fixture-model-avatar.webp', mimeType: 'image/webp',
+    buffer: Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=', 'base64'),
+  });
   await addVideo.getByRole('button', { name: '保存模型', exact: true }).click();
   const videoRow = modelPanel.getByRole('row').filter({ hasText: '视频目录联调' });
   await videoRow.getByText('视频模型', { exact: true }).waitFor();
@@ -179,6 +183,7 @@ try {
   await videoRow.getByRole('button', { name: '编辑', exact: true }).click();
   const editVideo = page.getByRole('dialog', { name: '编辑模型', exact: true });
   assert.equal(await editVideo.locator('#manual-model-purpose').inputValue(), 'video');
+  assert.equal(await editVideo.getByRole('checkbox', { name: '移除已上传头像', exact: true }).isVisible(), true);
   await page.screenshot({ path: path.join(output, 'admin-video-model-classification.png') });
   await editVideo.getByRole('button', { name: '取消', exact: true }).click();
   const modelSearch = page.locator('#model-search');

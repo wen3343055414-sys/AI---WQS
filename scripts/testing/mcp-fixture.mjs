@@ -80,6 +80,12 @@ export async function bridgeFixture(options = {}) {
         ] };
       response.end(JSON.stringify({ ...config, ...options.decorateConfig?.(config) })); return;
     }
+    const avatarKey = /^\/internal\/model\/avatars\/(model_[A-Za-z0-9_-]+)$/.exec(request.url)?.[1];
+    if (avatarKey && options.avatars?.[avatarKey]) {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ image: options.avatars[avatarKey] }));
+      return;
+    }
     if (request.url !== '/internal/model/chat') { response.writeHead(404); response.end(); return; }
     let raw = ''; for await (const chunk of request) raw += chunk;
     const input = JSON.parse(raw);

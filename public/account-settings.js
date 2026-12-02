@@ -29,8 +29,8 @@ async function avatarImage(file) {
 }
 
 export class AccountSettingsView {
-  constructor({ app, dialog, getSync, icon, button, openDialog, closeDialog, toast }) {
-    Object.assign(this, { app, dialog, getSync, icon, button, openDialog, closeDialog, toast });
+  constructor({ app, dialog, getSync, icon, button, openDialog, closeDialog, toast, onProfile }) {
+    Object.assign(this, { app, dialog, getSync, icon, button, openDialog, closeDialog, toast, onProfile });
     this.clear();
   }
 
@@ -45,12 +45,16 @@ export class AccountSettingsView {
     return sync?.authenticated ? sync.user : null;
   }
 
+  get displayName() {
+    return this.user ? this.profile?.displayName || this.user.account : "";
+  }
+
   action(id, label, icon, style, enabled = Boolean(this.user)) {
     return this.button("account-settings", t(label), icon, style, `data-id="${id}" ${enabled ? "" : "disabled"}`);
   }
 
   profileContent() {
-    const name = this.profile?.displayName || this.user?.account || t("未登录");
+    const name = this.displayName || t("未登录");
     const intro = this.profile?.bio || t(this.user ? "未填写自我介绍" : "登录后可设置个人资料。");
     return `<div class="profile-identity"><span class="account-avatar" aria-hidden="true">${avatarContent(name, this.profile?.avatar)}</span>
       <div class="profile-identity-copy"><strong data-profile-name>${e(name)}</strong><p data-profile-bio>${e(intro)}</p></div></div>
@@ -105,6 +109,7 @@ export class AccountSettingsView {
       rows.querySelector("[data-current-email]").textContent = this.user?.email || t("未设置");
       rows.querySelector("[data-current-phone]").textContent = this.profile?.phone || t("未设置");
     }
+    this.onProfile?.(this.displayName);
   }
 
   async load(force = false) {

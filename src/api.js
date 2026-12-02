@@ -279,6 +279,14 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
         return true;
       }
       if (pathname === "/api/model-config" && method === "GET") { json(200, await modelClient.config()); return true; }
+      const avatarKey = /^\/api\/model-avatars\/(model_[A-Za-z0-9_-]{1,64})$/.exec(pathname)?.[1];
+      if (avatarKey && readOnly) {
+        const { image } = await modelClient.request("/avatars/" + avatarKey);
+        const bytes = Buffer.from(image, "base64");
+        response.writeHead(200, { "Content-Type": "image/webp", "Content-Length": bytes.length });
+        response.end(method === "HEAD" ? undefined : bytes);
+        return true;
+      }
       if (pathname === "/api/chat" && method === "POST") {
         const input = await readJson(request, MAX_CHAT_REQUEST_BYTES);
         const imageMessages = Array.isArray(input.messages) ? input.messages.filter(message => message?.images !== undefined) : [];

@@ -7,7 +7,26 @@ import { HttpError } from './store.js';
 const timestamp = () => new Date().toISOString();
 const uid = prefix => `${prefix}_${randomBytes(10).toString('hex')}`;
 const conflict = () => new HttpError(409, '配置已在其他页面更新，请重新加载后再操作。');
-const modelRows = 'SELECT ai_models.*, EXISTS (SELECT 1 FROM ai_video_models WHERE model_key=ai_models.id) AS video FROM ai_models';
+const modelRows = `SELECT ai_models.*,
+  EXISTS (SELECT 1 FROM ai_video_models WHERE model_key=ai_models.id) AS video,
+  EXISTS (SELECT 1 FROM ai_model_avatars WHERE model_key=ai_models.id) AS has_avatar
+  FROM ai_models`;
+const MODEL_AVATAR_BYTES = 32 * 1024;
+export const MODEL_AVATAR_REQUEST_LIMIT = 50_000;
+
+function avatarInput(value) {
+  if (value === undefined || value === '') return value;
+  if (typeof value === 'string' && value.length <= 4 * Math.ceil(MODEL_AVATAR_BYTES / 3) + 23) {
+    const encoded = /^data:image\/webp;base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)?.[1];
+    if (encoded) {
+      const image = Buffer.from(encoded, 'base64');
+      if (image.length >= 20 && image.length <= MODEL_AVATAR_BYTES && image.toString('base64') === encoded &&
+        image.toString('ascii', 0, 4) === 'RIFF' && image.toString('ascii', 8, 12) === 'WEBP' &&
+        image.readUInt32LE(4) === image.length - 8) return image;
+    }
+  }
+  throw new HttpError(400, '请选择有效的模型头像。');
+}
 function videoFlag(input, fallback = false) {
   if (input.video === undefined) return fallback;
   if (typeof input.video !== 'boolean') throw new HttpError(400, '模型类型无效。');
@@ -29,6 +48,10 @@ export class ModelRegistry {
       created_at TEXT NOT NULL, UNIQUE(provider_id,model_id));
       CREATE TABLE IF NOT EXISTS ai_video_models (
         model_key TEXT PRIMARY KEY REFERENCES ai_models(id) ON DELETE CASCADE
+      );
+      CREATE TABLE IF NOT EXISTS ai_model_avatars (
+        model_key TEXT PRIMARY KEY REFERENCES ai_models(id) ON DELETE CASCADE,
+        image BLOB NOT NULL
       );
       CREATE TABLE IF NOT EXISTS ai_routing (id INTEGER PRIMARY KEY CHECK(id=1), default_model TEXT, revision INTEGER NOT NULL, migrated INTEGER NOT NULL);
       INSERT OR IGNORE INTO ai_routing VALUES (1,NULL,0,0);`);
@@ -59,6 +82,16 @@ export class ModelRegistry {
     if (video) this.db.prepare('INSERT OR IGNORE INTO ai_video_models(model_key) VALUES (?)').run(id);
     else this.db.prepare('DELETE FROM ai_video_models WHERE model_key=?').run(id);
   }
+  avatar(id) {
+    const row = this.db.prepare('SELECT image FROM ai_model_avatars WHERE model_key=?').get(id);
+    if (!row) throw new HttpError(404, '模型头像不存在。');
+    return Buffer.from(row.image);
+  }
+  setAvatar(id, image) {
+    if (image === undefined) return;
+    if (image === '') this.db.prepare('DELETE FROM ai_model_avatars WHERE model_key=?').run(id);
+    else this.db.prepare('INSERT INTO ai_model_avatars(model_key,image) VALUES (?,?) ON CONFLICT(model_key) DO UPDATE SET image=excluded.image').run(id, image);
+  }
   checkRevision(row, revision) { if (!row || !Number.isSafeInteger(revision) || row.revision !== revision) throw conflict(); }
   checkIdle() { if (this.saving) throw new HttpError(409, '正在保存连接，请稍后重试。'); }
   publicProvider(row) {
@@ -67,7 +100,8 @@ export class ModelRegistry {
   }
   publicModel(row) {
     return { id: row.id, providerId: row.provider_id, modelId: row.model_id, name: row.display_name,
-      enabled: Boolean(row.enabled), source: row.source, revision: row.revision, ...(row.video ? { video: true } : {}) };
+      enabled: Boolean(row.enabled), source: row.source, revision: row.revision,
+      ...(row.video ? { video: true } : {}), ...(row.has_avatar ? { hasAvatar: true } : {}) };
   }
   list() {
     const meta = this.meta();
@@ -94,7 +128,8 @@ export class ModelRegistry {
     for (const model of data.models) {
       const provider = providers.get(model.providerId);
       if (!provider) continue;
-      const entry = { key: model.id, id: model.modelId, name: model.name, providerId: provider.id, provider: provider.name,
+      const entry = { key: model.id, id: model.modelId, name: model.name, providerId: provider.id, provider: provider.name, preset: provider.preset,
+        ...(model.hasAvatar ? { avatarRevision: model.revision } : {}),
         imageInput: !model.video && acceptsImageInput({ ...provider, model: model.modelId }),
         ...(model.video ? { video: true } : {}) };
       const availability = !provider.enabled || (!model.video && !model.enabled) ? 'disabled' :
@@ -186,11 +221,12 @@ export class ModelRegistry {
   addModel(providerId, input) {
     this.checkIdle(); const provider = this.provider(providerId); this.checkRevision(provider, input.providerRevision);
     const modelId = text(input.modelId, 200, '模型 ID'), name = text(input.name || modelId.slice(0, 100), 100, '显示名称');
-    const video = videoFlag(input);
+    const video = videoFlag(input), image = avatarInput(input.avatar);
     return this.transaction(() => {
       if (this.db.prepare('SELECT 1 FROM ai_models WHERE provider_id=? AND model_id=?').get(providerId, modelId)) throw new HttpError(409, '该服务商已添加此模型。');
       // Keeping catalog-only entries disabled also prevents older releases from routing chat requests to them.
       const id = this.insertModel(providerId, modelId, name, !video, 'manual');
+      this.setAvatar(id, image);
       if (video) this.setVideoModel(id, true);
       else if (!this.meta().default_model) this.db.prepare('UPDATE ai_routing SET default_model=? WHERE id=1').run(id);
       this.bump(); this.store.audit('api_model_add', 'success', `添加模型：${modelId}`);
@@ -201,11 +237,12 @@ export class ModelRegistry {
     this.checkIdle(); const old = this.model(id); this.checkRevision(old, input.revision);
     if (typeof input.enabled !== 'boolean') throw new HttpError(400, '模型启用状态无效。');
     const name = text(input.name || old.display_name, 100, '显示名称');
-    const video = videoFlag(input, Boolean(old.video));
+    const video = videoFlag(input, Boolean(old.video)), image = avatarInput(input.avatar);
     const enabled = input.enabled && !video;
     if (enabled && !old.enabled && this.db.prepare('SELECT COUNT(*) AS n FROM ai_models WHERE enabled=1').get().n >= 200) throw new HttpError(400, '最多启用 200 个模型。');
     return this.transaction(() => {
       this.db.prepare('UPDATE ai_models SET display_name=?,enabled=?,revision=revision+1 WHERE id=?').run(name, enabled ? 1 : 0, id);
+      this.setAvatar(id, image);
       if (video !== Boolean(old.video)) {
         this.setVideoModel(id, video);
         if (video) this.db.prepare('UPDATE ai_routing SET default_model=NULL WHERE id=1 AND default_model=?').run(id);

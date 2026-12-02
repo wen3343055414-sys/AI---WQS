@@ -221,10 +221,13 @@ try {
   assert.equal(await sidebarHint.innerText(), "收起侧边栏");
   const pinnedGroup = page.locator("#chat-session-list .chat-pinned-group");
   const pinnedConversation = pinnedGroup.locator('a[href="#chat/' + olderSessionId + '"]');
-  const pinSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
-  await page.locator('.chat-header summary[aria-label="会话操作"]').click();
-  await page.getByRole("button", { name: "置顶会话", exact: true }).click();
-  assert.ok((await pinSaved).ok());
+  const conversationActions = page.locator('[data-chat-session="' + olderSessionId + '"] > .row-actions');
+  await conversationActions.locator("summary").click();
+  const [pinSaved] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT"),
+    conversationActions.getByRole("button", { name: "置顶会话", exact: true }).click(),
+  ]);
+  assert.ok(pinSaved.ok());
   assert.equal(await pinnedConversation.getAttribute("aria-current"), "page");
   const chatLinks = page.locator("#chat-session-list a");
   assert.equal(await chatLinks.count(), 2);
@@ -1113,10 +1116,12 @@ try {
   await selectTheme("浅色");
   await page.goto(base + "/#chat/" + olderSessionId);
   await page.locator("#messages .message").nth(3).waitFor();
-  const unpinSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
-  await page.locator('.chat-header summary[aria-label="会话操作"]').click();
-  await page.getByRole("button", { name: "取消置顶", exact: true }).click();
-  assert.ok((await unpinSaved).ok());
+  await conversationActions.locator("summary").click();
+  const [unpinSaved] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT"),
+    conversationActions.getByRole("button", { name: "取消置顶", exact: true }).click(),
+  ]);
+  assert.ok(unpinSaved.ok());
   assert.equal(await pinnedGroup.count(), 0);
   assert.equal(await page.locator('#chat-session-list a[href="#chat/' + olderSessionId + '"]').count(), 1);
   await logout();
@@ -1166,6 +1171,16 @@ try {
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
     assert.equal(await settingsPage.locator("#message-input").getAttribute("placeholder"), "Ask a question or describe what you want to do…");
+    await settingsPage.getByRole("complementary", { name: "New chat sidebar", exact: true })
+      .getByRole("button", { name: "New chat", exact: true }).waitFor();
+    await settingsPage.goto(base + "/#chat/" + olderSessionId);
+    const localizedRow = settingsPage.locator('[data-chat-session="' + olderSessionId + '"]');
+    const title = await localizedRow.locator(".chat-session-copy strong").textContent();
+    await localizedRow.locator("summary").click();
+    assert.equal(await localizedRow.locator("summary").getAttribute("aria-label"), "Conversation actions for " + title);
+    await localizedRow.getByRole("button", { name: "Rename conversation", exact: true }).waitFor();
+    assert.equal(await settingsPage.locator(".chat-header .row-actions").count(), 0);
+    await settingsPage.keyboard.press("Escape");
     await settingsPage.goto(base + "/#settings");
     const backupChooser = settingsPage.waitForEvent("filechooser");
     await settingsPage.getByRole("button", { name: "Upload backup", exact: true }).click();

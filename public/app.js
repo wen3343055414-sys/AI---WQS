@@ -49,8 +49,9 @@ import { WorkflowsView } from "./workflows.js";
 import { ModelUsageView } from "./usage.js";
 import { AccountSettingsView } from "./account-settings.js";
 import { ChatRuns, chatRunning } from "./chat-runs.js";
+import { modelAvatarSource } from "./model-brand.js";
 import { AIChatLayout, ConversationSidebar, ConversationList, ChatHeader, AgentMemberPanel, AgentMemberCards,
-  CollaborationProgress, LiveAnswers, MessageList, AgentSelector, NewChatSidebar, conversationFilters, roomMarkdown } from "./chat-center.js";
+  CollaborationProgress, LiveAnswers, MessageList, AgentSelector, NewChatSidebar, ChatTitleMembers, conversationFilters, roomMarkdown } from "./chat-center.js";
 
 const paths = {
   square: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
@@ -234,7 +235,11 @@ const roomRuns = new ChatRuns({ getSync: () => sync, flush: () => flushWorkspace
   apply: applyRoomRun, update() {
     if (route().page === "chat") refreshChatActivity(chatSession()?.id || "");
   }, notice: toast });
-const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, icon, button, openDialog, closeDialog, toast });
+const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, icon, button, openDialog, closeDialog, toast,
+  onProfile(name) {
+    for (const label of app.querySelectorAll("[data-chat-user-name]")) label.textContent = name || t("你");
+  },
+});
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
   icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
@@ -352,6 +357,7 @@ function refreshModelConfig(force = false) {
           roster.innerHTML = chatMemberRows(chatSession());
           if (focusedClose) roster.querySelector(".chat-members-close")?.focus();
         }
+        syncChatAvatars();
         intel.update();
         workflows.configChanged();
         usage.update();
@@ -924,7 +930,7 @@ function modelSquareCard(model, group) {
     : `<span class="model-square-status">${status}</span>`;
   return `<article class="model-square-card">
     <div class="model-square-card-top">
-      <span class="tile-icon tone-${group.tone}">${icon(group.icon)}</span>
+      <span class="tile-icon tone-${group.tone}">${modelAvatarImage(modelAvatarSource(model))}${icon(group.icon)}</span>
       <span class="model-square-provider">${e(model.provider)}</span>
       ${isDefault ? `<span class="model-square-default">${t("默认")}</span>` : ""}
     </div>
@@ -1630,9 +1636,13 @@ function chatMembers(session, setup = chatSetup(session)) {
   if (setup.mode === "single") {
     const key = roomModelKey(setup), model = activeModel(key);
     const selected = modelEntry(key || modelConfig.defaultModelKey);
-    if (!model.ready && !key) return [];
-    const name = selected?.name || model.model || session?.messages.findLast(message => message.author?.modelKey === key)?.author?.name || "已停用模型";
-    return [{ ...model, ...selected, modelKey: selected?.key || key, name, version: selected?.id || model.model, ready: model.ready }];
+    const previous = session?.messages.findLast(message =>
+      message.role === "assistant" && !message.demo && (!key || message.author?.modelKey === key));
+    if (!model.ready && !key && !previous) return [];
+    const name = selected?.name || model.model || previous?.author?.name || previous?.model || "已停用模型";
+    return [{ ...model, ...selected, modelKey: selected?.key || key || previous?.author?.modelKey,
+      provider: selected?.provider || model.provider || previous?.author?.provider,
+      name, version: selected?.id || model.model || previous?.model, ready: model.ready }];
   }
   return setup.members.map(member => {
     const model = (modelConfig.models || []).find(item => item.key === member.modelKey);
@@ -1641,7 +1651,28 @@ function chatMembers(session, setup = chatSetup(session)) {
       provider: model?.provider || previous?.provider || "", version: model?.id || "", ready: Boolean(model) };
   });
 }
-function chatModelAvatar(name = "", provider = "") {
+function modelAvatarImage(source) {
+  return source ? `<img class="model-brand-image" src="${e(source)}" alt="">` : "";
+}
+function syncChatAvatars() {
+  const titleMembers = app.querySelector("#chat-title-members");
+  if (titleMembers) {
+    const session = chatSession();
+    titleMembers.innerHTML = ChatTitleMembers(chatMembers(session), chatSetup(session).mode, chatModelAvatar);
+  }
+  const catalog = new Map((modelConfig.catalog || modelConfig.models || []).map(model => [model.key, model]));
+  for (const container of app.querySelectorAll("[data-avatar-model]")) {
+    const model = catalog.get(container.dataset.avatarModel);
+    if (!model) continue;
+    const source = modelAvatarSource(model);
+    const image = container.querySelector(".model-brand-image");
+    if ((image?.getAttribute("src") || "") === source) continue;
+    image?.remove();
+    if (source) container.insertAdjacentHTML("afterbegin", modelAvatarImage(source));
+  }
+}
+function chatModelAvatar(name = "", provider = "", key = "", modelId = name) {
+  const model = modelEntry(key) || modelConfig.catalog?.find(item => item.key === key) || { id: modelId, provider };
   const identity = `${name} ${provider}`.toLowerCase();
   let color = "violet", shape = "spark";
   if (/deepseek|深度求索/.test(identity)) { color = "blue"; shape = "waves"; }
@@ -1655,16 +1686,16 @@ function chatModelAvatar(name = "", provider = "") {
     const code = Array.from(identity).reduce((value, character) => (value * 31 + character.codePointAt(0)) >>> 0, 0);
     [color, shape] = options[code % options.length];
   }
-  return `<span class="chat-model-avatar model-${color}" aria-hidden="true">${icon(shape)}</span>`;
+  return `<span class="chat-model-avatar model-${color}" aria-hidden="true" ${key ? `data-avatar-model="${e(key)}"` : ""}>${modelAvatarImage(modelAvatarSource(model))}${icon(shape)}</span>`;
 }
 function chatConversationRows(session) {
   const sessions = sortedConversations(chatQuery).filter(item => conversationPage(item) === "chat" &&
     Boolean(item.archived) === (roomFilter === "archived") &&
     (["all", "archived"].includes(roomFilter) || (item.chatSetup?.mode || "single") === roomFilter));
   const draft = !session && !chatQuery.trim() && roomFilter !== "archived" &&
-    (roomFilter === "all" || newChatSetup.mode === roomFilter) ? [{ id: "", title: "新对话", chatSetup: newChatSetup }] : [];
+    (roomFilter === "all" || newChatSetup.mode === roomFilter) ? [{ id: "", title: t("新对话"), chatSetup: newChatSetup }] : [];
   return ConversationList({ items: [...draft, ...sessions], session, pending: id => state.tasks.find(task => task.sessionId === id),
-    avatar: chatModelAvatar, members: chatMembers, icon });
+    avatar: chatModelAvatar, members: chatMembers, icon, actions: item => chatSessionActions(item, { room: true }) });
 }
 function chatStepState(task, step, index) {
   if (chatPending?.taskId === task.id && chatPending.steps?.has(index)) return ["working", "回复中", '<span class="chat-step-spinner"></span>'];
@@ -1679,7 +1710,7 @@ function chatPlanFeedback(task) {
   const steps = task.chatPlan.steps.map((step, index) => {
     if (step.status === "success") return "";
     const [status, text, mark] = chatStepState(task, step, index);
-    return `<div class="chat-plan-feedback-row" data-status="${status}">${chatModelAvatar(step.name, step.provider)}<div><strong>${e(step.name)}${step.role === "summary" ? " · 汇总" : ""}</strong>
+    return `<div class="chat-plan-feedback-row" data-status="${status}">${chatModelAvatar(step.name, step.provider, step.modelKey, step.model)}<div><strong>${e(step.name)}${step.role === "summary" ? " · 汇总" : ""}</strong>
       ${step.error ? `<small>${e(step.error)}</small>` : ""}</div><span class="chat-step-label">${mark}${text}</span>
       ${!active && step.status === "failed" ? button("chat-retry-step", t("重试"), "refresh", "chat-inline-action", `data-id="${e(task.id)}" data-step="${index}" aria-label="重试 ${e(step.name)}${step.role === "summary" ? " 汇总" : ""}"`) : ""}</div>`;
   }).join("");
@@ -1727,7 +1758,7 @@ function chatTranscript(session) {
     const name = user ? "你" : author?.name || (message.demo ? "历史演示消息" : message.model);
     const role = author?.role === "summary" ? "汇总答复" : CHAT_ROLES[author?.role];
     return `${divider}<article class="message ${message.role}${author?.role === "summary" ? " message-summary" : ""}">
-      ${user ? '<span class="chat-user-avatar" aria-hidden="true">我</span>' : chatModelAvatar(name, author?.provider)}
+      ${user ? '<span class="chat-user-avatar" aria-hidden="true">我</span>' : chatModelAvatar(name, author?.provider, author?.modelKey, message.model || name)}
       <div class="message-body"><div class="message-label"><strong>${e(name)}</strong>${role ? `<span class="message-role">${e(role)}</span>` : ""}<time datetime="${e(message.createdAt)}">${chatClock.format(date)}</time></div>
       ${message.attachments?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="${t("消息附件")}">${chatFilePills(message.attachments)}</div>` : ""}
       ${message.artifacts?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="${t("已归档附件")}">${message.artifacts.map(file => button("view-material", `<span title="${e(file.name)}">${e(file.name)}</span>`, "file", "chat-file btn", `data-id="${e(file.id)}"`)).join("")}</div>` : ""}
@@ -1736,10 +1767,12 @@ function chatTranscript(session) {
       <div class="message-actions">${iconButton("copy-message", t("复制消息"), "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", t("添加到任务"), "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", t("重新生成"), "refresh", `data-id="${e(message.id)}"`) : ""}</div></div></article>`;
   }).join("");
 }
-function chatSessionActions(session, room = false) {
+function chatSessionActions(session, { room = false, inRow = true } = {}) {
   if (!session) return "";
   const target = `data-id="${e(session.id)}"`;
-  return rowActions(room ? "会话操作" : session.title + "的会话操作",
+  let label = t("会话操作");
+  if (inRow) label = language === "en" ? `${label} for ${session.title}` : session.title + "的会话操作";
+  return rowActions(label,
     button("rename-session", t("重命名对话"), "pen", "btn btn-quiet", target),
     button("export-session", t("导出会话"), "download", "btn btn-quiet", target),
     button("pin-session", t(session.pinned ? "取消置顶" : "置顶会话"), "pin", "btn btn-quiet", target),
@@ -1748,7 +1781,7 @@ function chatSessionActions(session, room = false) {
     button("delete-session", t("删除会话"), "trash", "btn btn-quiet menu-danger", target));
 }
 function roomTranscript(session) {
-  return MessageList(session, chatMemberTools(), chatWelcome(chatSetup(session).mode));
+  return MessageList(session, { ...chatMemberTools(), userName: accountView.displayName || t("你") }, chatWelcome(chatSetup(session).mode));
 }
 function chatMessagePanel(session, showWelcome = true, room = false) {
   const count = session?.messages.length || 0;
@@ -1761,7 +1794,7 @@ function chatMessagePanel(session, showWelcome = true, room = false) {
 function newChatPage() {
   const session = chatSession();
   const list = NewChatSidebar({ currentId: session?.id, sessions: sortedConversations().filter(item => conversationPage(item) === "new-chat"),
-    projects: state.promptProjects || [], folded: threadSections, icon, actions: chatSessionActions });
+    projects: state.promptProjects || [], folded: threadSections, icon, button, actions: chatSessionActions });
   return `<div class="new-chat-workspace">${list}
     <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
       aria-controls="new-chat-list" aria-label="${t("调整对话侧栏宽度")}" aria-valuemin="${THREADS_MIN_WIDTH}" hidden></div>
@@ -1785,7 +1818,8 @@ function chatPage() {
   const mode = chatSetup(session).mode;
   const members = chatMembers(session);
   const avatar = chatModelAvatar;
-  const actions = (session?.archived ? button("room-archive", t("恢复会话"), "history", "btn", `data-id="${e(session.id)}"`) : "") + chatSessionActions(session, true);
+  const restore = session?.archived ? button("room-archive", t("恢复会话"), "history", "btn", `data-id="${e(session.id)}"`) : "";
+  const actions = restore + (mode === "collaborate" ? chatSessionActions(session, { room: true, inRow: false }) : "");
   const memberExpanded = chatPanel === "members" || !roomMembersHidden;
   return AIChatLayout({
     panel: chatPanel, membersHidden: roomMembersHidden,
@@ -1793,7 +1827,7 @@ function chatPage() {
       list: chatConversationRows(session), search: searchField("chat-search", t("搜索聊天"), chatQuery), button, iconButton }),
     header: ChatHeader({ title: session?.title || t("新对话"), mode, panel: chatPanel, memberExpanded, members, avatar, actions, button, icon }),
     messages: chatMessagePanel(session, true, true),
-    composer: session?.archived ? '<div class="room-archived-notice">恢复会话后继续对话</div>' : MessageComposer(session, false),
+    composer: session?.archived ? `<div class="room-archived-notice">${t("恢复会话后继续对话")}</div>` : MessageComposer(session, false),
     members: AgentMemberPanel({ members, mode, run: roomRun(session), progress: chatProgress(session), avatar, button, iconButton }),
   });
 }
@@ -1878,7 +1912,7 @@ function roomTargetsDialog() {
   openDialog("选择回复成员", `<form id="room-targets-form" class="dialog-body">
     <p class="metadata">不勾选时由全体成员回复。</p><div class="room-target-list">
     ${members.map(member => `<label class="room-checkbox"><input type="checkbox" name="targets" value="${e(member.modelKey)}" ${selected.includes(member.modelKey) ? "checked" : ""}>
-      ${chatModelAvatar(member.name, member.provider)}<span>${e(member.name)}</span></label>`).join("")}</div>
+      ${chatModelAvatar(member.name, member.provider, member.modelKey, member.version || member.name)}<span>${e(member.name)}</span></label>`).join("")}</div>
     <div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button type="submit" class="btn btn-primary">应用</button></div></form>`);
 }
 
@@ -1947,7 +1981,7 @@ async function showChatTeam() {
       const name = model.name || model.id;
       const selectedRole = selected.get(model.key);
       return `<div class="chat-team-option"><label><input type="checkbox" name="members" value="${e(model.key)}" data-name="${e(name)}" ${selectedRole ? "checked" : ""}>
-        ${chatModelAvatar(name, model.provider)}<span><strong>${e(name)}</strong><small>${e(model.provider)}</small></span></label>
+        ${chatModelAvatar(name, model.provider, model.key, model.id)}<span><strong>${e(name)}</strong><small>${e(model.provider)}</small></span></label>
         <select name="role-${e(model.key)}" class="input" aria-label="${e(name)} 的分工" data-role-for="${e(model.key)}" ${mode === "collaborate" ? "" : "hidden"}>${roles.map(([key, label]) =>
           `<option value="${key}" ${key === (selectedRole || roles[index % roles.length][0]) ? "selected" : ""}>${label}</option>`).join("")}</select></div>`;
     }).join("")}</div>` : button("connection-help", t("配置模型"), "plus", "chat-empty-members")}
@@ -1999,7 +2033,7 @@ function updateMentionMenu(query, reset = true) {
   if (reset) mentionIndex = 0;
   menu.hidden = !candidates.length;
   toggle?.setAttribute("aria-expanded", String(candidates.length > 0));
-  menu.innerHTML = candidates.map((member, index) => button("chat-mention", chatModelAvatar(member.name, member.provider) + `<span>${e(member.name)}</span>`, "", "chat-mention-option",
+  menu.innerHTML = candidates.map((member, index) => button("chat-mention", chatModelAvatar(member.name, member.provider, member.modelKey, member.version || member.name) + `<span>${e(member.name)}</span>`, "", "chat-mention-option",
     `id="chat-mention-option-${index}" data-id="${e(member.modelKey)}" role="option" aria-selected="${index === mentionIndex}" tabindex="-1"`)).join("");
   if (candidates.length) input.setAttribute("aria-activedescendant", `chat-mention-option-${mentionIndex}`);
   else input.removeAttribute("aria-activedescendant");
@@ -2159,7 +2193,7 @@ function render() {
   </div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge") refreshMaterials();
-  if (page === "settings") void accountView.load();
+  if (page === "settings" || page === "chat") void accountView.load();
   syncSidebar();
   syncNewChatList();
   workflows.mount();
@@ -2229,9 +2263,12 @@ function conversationMenuFocus(id) {
   } else if (page === "tasks") {
     control = app.querySelector(`[data-history-session="${CSS.escape(id)}"] summary`) || app.querySelector("#history-search");
   } else {
-    control = app.querySelector(".chat-header .row-actions summary");
+    control = app.querySelector(`[data-chat-session="${CSS.escape(id)}"] .row-actions summary`) ||
+      app.querySelector(`.chat-header .row-actions:has([data-id="${CSS.escape(id)}"]) summary`);
+    if (!control?.getClientRects().length) control = app.querySelector("#chat-search");
+    if (!control?.getClientRects().length) control = app.querySelector(".chat-sessions-toggle");
   }
-  control?.focus({ preventScroll: page !== "new-chat" });
+  control?.focus({ preventScroll: page === "tasks" });
 }
 function promptEditor(id = "", initial) {
   const saved = state.prompts.find(item => item.id === id);
@@ -2559,9 +2596,14 @@ function finishSidebarDrag(save = false) {
   else syncSidebarWidth();
   document.body.classList.remove("sidebar-resizing");
 }
-function fitNewChatActions(menu = app.querySelector("#new-chat-list .row-actions[open]")) {
+app.addEventListener("error", event => {
+  if (event.target.matches("img.model-brand-image")) event.target.hidden = true;
+}, true);
+
+const conversationRails = "#new-chat-list, #chat-session-list";
+function fitConversationActions(menu = app.querySelector(`:is(${conversationRails}) .row-actions[open]`)) {
   if (!menu?.open) return;
-  const rail = menu.closest("#new-chat-list").getBoundingClientRect();
+  const rail = menu.closest(conversationRails).getBoundingClientRect();
   const row = menu.parentElement.getBoundingClientRect();
   if (!row.height || row.bottom <= rail.top || row.top >= rail.bottom) {
     menu.open = false;
@@ -2610,7 +2652,7 @@ function toggleNewChatList() {
     try { localStorage.setItem(THREADS_VIEW_KEY, String(threadsHidden)); } catch { /* The current layout still applies. */ }
   }
   syncNewChatList();
-  if (threadsDrawerOpen) app.querySelector("#new-chat-list summary")?.focus();
+  if (threadsDrawerOpen) app.querySelector(".new-chat-list-create")?.focus();
 }
 function syncSidebar() {
   const drawerOpen = mobile.matches && document.body.classList.contains("sidebar-open");
@@ -2662,7 +2704,10 @@ function toggleSidebar() {
 }
 
 function startNewConversation(page = "new-chat") {
-  if (mobile.matches) setMenu(false, false);
+  if (mobile.matches) {
+    setMenu(false, false);
+    closeNewChatList(false);
+  }
   const key = chatDraftKey(null, page === "new-chat");
   if (page === "chat") {
     newChatSetup = emptyChatSetup;
@@ -2739,7 +2784,8 @@ async function handleAction(target) {
         const list = app.querySelector("#chat-session-list");
         if (list) list.innerHTML = chatConversationRows(chatSession());
         const menuItem = app.querySelector('.chat-header [data-action="pin-session"]');
-        if (menuItem?.dataset.id === id) menuItem.lastChild.textContent = pinned ? "取消置顶" : "置顶会话";
+        if (menuItem?.dataset.id === id) menuItem.lastChild.textContent = t(pinned ? "取消置顶" : "置顶会话");
+        conversationMenuFocus(id);
       }
       toast(pinned ? "对话已置顶" : "已取消置顶");
       break;
@@ -2782,21 +2828,27 @@ async function handleAction(target) {
       document.querySelector(`[data-action="chat-filter"][data-id="${id}"]`)?.focus({ preventScroll: true });
       break;
     case "room-favorite": {
-      if (!session || session.id !== id) break;
+      if (!state.sessions.some(item => item.id === id && !item.simple)) break;
       mutate(next => { const item = next.sessions.find(value => value.id === id); item.favorite = !item.favorite; });
       render();
+      conversationMenuFocus(id);
       break;
     }
     case "room-archive": {
-      if (!session || session.id !== id) break;
+      if (!state.sessions.some(item => item.id === id && !item.simple)) break;
       if (roomRuns.busy() || chatPending) throw new Error("请先完成正在运行的请求。");
       const archived = mutate(next => {
         const item = next.sessions.find(value => value.id === id);
         item.archived = !item.archived;
         return item.archived;
       });
-      roomFilter = "all";
-      go("chat", archived ? "" : id);
+      if (session?.id === id) {
+        roomFilter = "all";
+        go("chat", archived ? "" : id);
+      } else {
+        render();
+        conversationMenuFocus(id);
+      }
       toast(archived ? "会话已归档" : "会话已恢复");
       break;
     }
@@ -3208,7 +3260,7 @@ async function handleAction(target) {
           const input = document.querySelector("#message-input");
           if (input?.form.dataset.draft === id) input.value = "";
           const current = route();
-          if (current.page === "new-chat" && current.id !== id) {
+          if (["new-chat", "chat"].includes(current.page) && current.id !== id) {
             render();
             conversationMenuFocus(current.id);
           } else {
@@ -3484,8 +3536,8 @@ const resizeSelector = "[data-sidebar-resize], [data-chat-list-resize]";
 app.addEventListener("toggle", event => {
   const detail = event.target;
   if (!detail.isConnected) return;
-  if (detail.matches(".new-chat-list-entry > .row-actions")) {
-    fitNewChatActions(detail);
+  if (detail.matches(".new-chat-list-entry > .row-actions, .room-session-entry > .row-actions")) {
+    fitConversationActions(detail);
     return;
   }
   const section = detail.dataset?.newChatSection;
@@ -3494,7 +3546,7 @@ app.addEventListener("toggle", event => {
   else threadSections.add(section);
 }, true);
 app.addEventListener("scroll", event => {
-  if (event.target.id === "new-chat-list") fitNewChatActions();
+  if (event.target.matches(conversationRails)) fitConversationActions(event.target.querySelector(".row-actions[open]"));
 }, true);
 app.addEventListener("pointerdown", event => {
   const handle = event.target.closest(resizeSelector);
@@ -3954,13 +4006,15 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
-  if (threadsDrawerOpen && !dialog.open && event.key === "Tab") {
-    const controls = [...app.querySelectorAll(".topbar button, #new-chat-list :is(summary, a, .row-action-list button)")]
+  if (threadsDrawerOpen && !dialog.open && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    const controls = [...app.querySelectorAll("[data-new-chat-toggle], #new-chat-list :is(summary, a, button:not(:disabled))")]
       .filter(node => node.getClientRects().length);
     const current = controls.indexOf(document.activeElement);
-    if (current < 0 || event.shiftKey && current === 0 || !event.shiftKey && current === controls.length - 1) {
+    const next = event.shiftKey ? (current <= 0 ? controls.length - 1 : current - 1) : (current + 1) % controls.length;
+    if (controls.length) {
       event.preventDefault();
-      (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      controls[next].focus();
+      return;
     }
   }
   if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && !event.isComposing &&
@@ -4020,7 +4074,7 @@ document.addEventListener("keydown", (event) => {
     }
     if (event.key === "Tab") {
       const drawer = document.querySelector(chatPanel === "members" ? "#chat-members-panel" : "#chat-session-panel");
-      const controls = [...drawer.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled)')].filter(control => control.getClientRects().length);
+      const controls = [...drawer.querySelectorAll('button:not(:disabled), a[href], input:not(:disabled), summary')].filter(control => control.getClientRects().length);
       const first = controls[0], last = controls.at(-1);
       if (!drawer.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
         event.preventDefault();
@@ -4101,7 +4155,7 @@ mobile.addEventListener("change", () => {
   setMenu(false, false);
   syncNewChatList();
 });
-window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitNewChatActions(); });
+window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitConversationActions(); });
 window.addEventListener("blur", () => finishSidebarDrag());
 render();
 if (initial.warning) toast(initial.warning, true);

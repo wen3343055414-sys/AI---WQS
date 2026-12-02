@@ -19,6 +19,7 @@ for (const name of [
   "usage-core.js",
   "usage.js",
   "chat-center.js",
+  "model-brand.js",
   "chat-runs.js",
   "chat-center.css",
   "workflows.css",
@@ -31,5 +32,6 @@ for (const name of [
     new URL(name, output),
   );
 }
+await cp(new URL("../public/model-logos", import.meta.url), new URL("model-logos", output), { recursive: true });
 await writeFile(new URL(".nojekyll", output), "");
 console.log("静态站点已构建到 dist/，支持 GitHub Pages 项目子路径。");
