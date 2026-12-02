@@ -1739,7 +1739,7 @@ function chatTranscript(session) {
 function chatSessionActions(session, room = false) {
   if (!session) return "";
   const target = `data-id="${e(session.id)}"`;
-  return rowActions("会话操作",
+  return rowActions(room ? "会话操作" : session.title + "的会话操作",
     button("rename-session", "重命名对话", "pen", "btn btn-quiet", target),
     button("export-session", "导出会话", "download", "btn btn-quiet", target),
     button("pin-session", session.pinned ? "取消置顶" : "置顶会话", "pin", "btn btn-quiet", target),
@@ -1761,7 +1761,7 @@ function chatMessagePanel(session, showWelcome = true, room = false) {
 function newChatPage() {
   const session = chatSession();
   const list = NewChatSidebar({ currentId: session?.id, sessions: sortedConversations().filter(item => conversationPage(item) === "new-chat"),
-    projects: state.promptProjects || [], folded: threadSections, icon });
+    projects: state.promptProjects || [], folded: threadSections, icon, actions: chatSessionActions });
   return `<div class="new-chat-workspace">${list}
     <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
       aria-controls="new-chat-list" aria-label="调整对话侧栏宽度" aria-valuemin="${THREADS_MIN_WIDTH}" hidden></div>
@@ -1770,7 +1770,7 @@ function newChatPage() {
 }
 function newChatConversation(session) {
   if (session) return `<section class="new-chat new-chat-thread" aria-labelledby="page-title">
-    <header class="new-chat-thread-header"><h1 id="page-title" tabindex="-1" title="${e(session.title)}">${e(session.title)}</h1>${chatSessionActions(session)}</header>
+    <header class="new-chat-thread-header"><h1 id="page-title" tabindex="-1" title="${e(session.title)}">${e(session.title)}</h1></header>
     ${chatMessagePanel(session, false)}<div class="new-chat-followup">${MessageComposer(session, true)}</div>
   </section>`;
   return `<section class="new-chat new-chat-start" aria-labelledby="page-title">
@@ -2202,10 +2202,19 @@ function confirmDialog(title, description, label, fn) {
   );
 }
 function conversationMenuFocus(id) {
-  const menu = route().page === "tasks"
-    ? app.querySelector(`[data-history-session="${CSS.escape(id)}"] summary`) || app.querySelector("#history-search")
-    : app.querySelector(":is(.chat-header, .new-chat-thread-header) .row-actions summary");
-  menu?.focus({ preventScroll: true });
+  const page = route().page;
+  let control;
+  if (page === "new-chat") {
+    const row = app.querySelector(`[data-new-chat-session="${CSS.escape(id)}"]`);
+    const section = row?.closest("[data-new-chat-section]");
+    control = section?.open ? row.querySelector(".row-actions summary") : section?.querySelector("summary");
+    if (!control?.getClientRects().length) control = app.querySelector("[data-new-chat-toggle]");
+  } else if (page === "tasks") {
+    control = app.querySelector(`[data-history-session="${CSS.escape(id)}"] summary`) || app.querySelector("#history-search");
+  } else {
+    control = app.querySelector(".chat-header .row-actions summary");
+  }
+  control?.focus({ preventScroll: page !== "new-chat" });
 }
 function promptEditor(id = "", initial) {
   const saved = state.prompts.find(item => item.id === id);
@@ -2533,6 +2542,21 @@ function finishSidebarDrag(save = false) {
   else syncSidebarWidth();
   document.body.classList.remove("sidebar-resizing");
 }
+function fitNewChatActions(menu = app.querySelector("#new-chat-list .row-actions[open]")) {
+  if (!menu?.open) return;
+  const rail = menu.closest("#new-chat-list").getBoundingClientRect();
+  const row = menu.parentElement.getBoundingClientRect();
+  if (!row.height || row.bottom <= rail.top || row.top >= rail.bottom) {
+    menu.open = false;
+    return;
+  }
+  const list = menu.querySelector(".row-action-list");
+  const above = row.top - rail.top - 7;
+  const below = rail.bottom - row.bottom - 7;
+  const up = below < list.scrollHeight + 2 && above > below;
+  menu.toggleAttribute("data-open-up", up);
+  list.style.maxBlockSize = `${Math.max(0, Math.floor(up ? above : below))}px`;
+}
 function syncNewChatList() {
   const workspace = app.querySelector(".new-chat-workspace");
   if (!workspace) return;
@@ -2693,7 +2717,7 @@ async function handleAction(target) {
         conversationMenuFocus(id);
       } else if (route().page === "new-chat") {
         render();
-        app.querySelector(".new-chat-thread-header .row-actions summary")?.focus({ preventScroll: true });
+        conversationMenuFocus(id);
       } else {
         const list = app.querySelector("#chat-session-list");
         if (list) list.innerHTML = chatConversationRows(chatSession());
@@ -3166,7 +3190,13 @@ async function handleAction(target) {
           roomTargets.delete(id);
           const input = document.querySelector("#message-input");
           if (input?.form.dataset.draft === id) input.value = "";
-          go(route().page === "new-chat" ? "new-chat" : "chat");
+          const current = route();
+          if (current.page === "new-chat" && current.id !== id) {
+            render();
+            conversationMenuFocus(current.id);
+          } else {
+            go(current.page === "new-chat" ? "new-chat" : "chat");
+          }
           toast("会话已删除");
         },
       );
@@ -3433,10 +3463,19 @@ async function handleAction(target) {
 
 const resizeSelector = "[data-sidebar-resize], [data-chat-list-resize]";
 app.addEventListener("toggle", event => {
-  const section = event.target.dataset?.newChatSection;
-  if (!section || !event.target.isConnected) return;
-  if (event.target.open) threadSections.delete(section);
+  const detail = event.target;
+  if (!detail.isConnected) return;
+  if (detail.matches(".new-chat-list-entry > .row-actions")) {
+    fitNewChatActions(detail);
+    return;
+  }
+  const section = detail.dataset?.newChatSection;
+  if (!section) return;
+  if (detail.open) threadSections.delete(section);
   else threadSections.add(section);
+}, true);
+app.addEventListener("scroll", event => {
+  if (event.target.id === "new-chat-list") fitNewChatActions();
 }, true);
 app.addEventListener("pointerdown", event => {
   const handle = event.target.closest(resizeSelector);
@@ -3872,26 +3911,28 @@ document.addEventListener("keydown", (event) => {
     closeDialog();
     return;
   }
-  if (threadsDrawerOpen && event.key === "Escape") {
-    event.preventDefault();
-    closeNewChatList();
-    return;
+  if (event.key === "Escape") {
+    const menu = document.querySelector(".row-actions[open]");
+    if (menu) {
+      event.preventDefault();
+      menu.open = false;
+      menu.querySelector("summary").focus();
+      return;
+    }
+    if (threadsDrawerOpen) {
+      event.preventDefault();
+      closeNewChatList();
+      return;
+    }
   }
-  if (threadsDrawerOpen && event.key === "Tab") {
-    const controls = [...app.querySelectorAll(".topbar button, #new-chat-list summary, #new-chat-list a")]
+  if (threadsDrawerOpen && !dialog.open && event.key === "Tab") {
+    const controls = [...app.querySelectorAll(".topbar button, #new-chat-list :is(summary, a, .row-action-list button)")]
       .filter(node => node.getClientRects().length);
     const current = controls.indexOf(document.activeElement);
     if (current < 0 || event.shiftKey && current === 0 || !event.shiftKey && current === controls.length - 1) {
       event.preventDefault();
       (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
     }
-  }
-  const menu = document.querySelector(".row-actions[open]");
-  if (event.key === "Escape" && menu) {
-    event.preventDefault();
-    menu.open = false;
-    menu.querySelector("summary").focus();
-    return;
   }
   if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && !event.isComposing &&
     event.key.toLowerCase() === "s" && !document.querySelector("dialog[open]")) {
@@ -4031,7 +4072,7 @@ mobile.addEventListener("change", () => {
   setMenu(false, false);
   syncNewChatList();
 });
-window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); });
+window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitNewChatActions(); });
 window.addEventListener("blur", () => finishSidebarDrag());
 render();
 if (initial.warning) toast(initial.warning, true);
