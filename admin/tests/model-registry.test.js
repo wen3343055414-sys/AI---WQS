@@ -121,6 +121,32 @@ test('workbench catalog shows every registered model and keeps routing limited t
   }
 });
 
+test('video catalog records persist without entering chat routing or the legacy default', async t => {
+  const { registry } = await fixture(t);
+  const provider = await registry.saveProvider(null, input());
+  const video = registry.addModel(provider.id, { providerRevision: provider.revision, modelId: 'fixture-video', video: true });
+  assert.equal(video.video, true);
+  assert.equal(video.enabled, false);
+  assert.equal(registry.publicConfig().defaultModelKey, null);
+  assert.deepEqual(registry.publicConfig().models, []);
+  assert.equal(registry.publicConfig().catalog[0].availability, 'catalog-only');
+  assert.throws(() => registry.setDefault(video.id, registry.meta().revision), /视频模型/);
+  assert.throws(() => registry.resolve(video.id), /视频模型/);
+
+  const chat = addModel(registry, provider);
+  assert.equal(registry.publicConfig().defaultModelKey, chat.id);
+  const updated = registry.updateModel(chat.id, { revision: chat.revision, enabled: true, video: true });
+  assert.equal(registry.publicConfig().ready, false);
+  assert.equal(registry.publicConfig().defaultModelKey, null);
+  const renamed = registry.updateModel(updated.id, { revision: updated.revision, enabled: false, name: '视频目录' });
+  assert.equal(renamed.video, true);
+  registry.updateModel(renamed.id, { revision: renamed.revision, enabled: true, video: false });
+  assert.equal(registry.publicConfig().models[0].key, chat.id);
+  assert.equal(registry.resolve(chat.id).model_key, chat.id);
+  await assert.rejects(registry.save({ ...input(), model: video.modelId, revision: registry.meta().revision }), /对话模型/);
+  assert.equal(registry.model(video.id).enabled, 0);
+});
+
 test('discovery reports omitted models at capacity and preserves previously saved choices', async t => {
   const { registry } = await fixture(t, async () => ['saved-model', 'new-model']);
   const p = await registry.saveProvider(null, input());
