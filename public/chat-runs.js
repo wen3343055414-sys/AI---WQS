@@ -6,6 +6,7 @@ export class ChatRuns {
     this.runs = new Map();
     this.pending = new Map();
     this.events = new Map();
+    this.applying = new Set();
     this.cycle = 0;
     this.paint = 0;
   }
@@ -24,6 +25,13 @@ export class ChatRuns {
   repaint() {
     if (!this.paint) this.paint = setTimeout(() => { this.paint = 0; this.update(); }, 60);
   }
+  applyResult(run) {
+    // Saving a result can synchronously mount its pending task again through workspace status callbacks.
+    if (this.applying.has(run.id)) return;
+    this.applying.add(run.id);
+    try { this.apply(run); }
+    finally { this.applying.delete(run.id); }
+  }
   receive(run) {
     if (!this.getSync()?.authenticated || run.userId !== this.getSync().user?.id) return;
     if (chatRunning(run) && this.runs.get(run.id) && !chatRunning(this.runs.get(run.id))) return;
@@ -34,7 +42,7 @@ export class ChatRuns {
       this.events.delete(run.id);
       const expired = [...this.runs.values()].filter(item => item && !chatRunning(item)).slice(0, -24);
       expired.forEach(item => this.runs.delete(item.id));
-      this.apply(run);
+      this.applyResult(run);
     }
     this.repaint();
   }
@@ -82,7 +90,7 @@ export class ChatRuns {
     const run = this.get(task.id);
     if (!this.runs.has(task.id)) this.refresh(task.id);
     else if (chatRunning(run)) this.watch(task.id);
-    else if (run && task.status === "pending") this.apply(run);
+    else if (run && task.status === "pending") this.applyResult(run);
   }
   async start(id) {
     const sync = this.getSync(), cycle = this.cycle;

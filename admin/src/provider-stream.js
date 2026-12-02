@@ -61,11 +61,17 @@ export async function readProviderStream(protocol, response, emit) {
       usage = payload.usageMetadata || usage;
     } else {
       const choice = payload.choices?.[0];
-      append(choice?.delta?.content);
-      if (Array.isArray(choice?.delta?.content)) {
-        for (const part of choice.delta.content) if (part.type === 'text') append(part.text);
+      const delta = choice?.delta ?? choice?.message;
+      append(delta?.content);
+      if (Array.isArray(delta?.content)) {
+        for (const part of delta.content) {
+          if (part?.type === 'text') append(part.text);
+          else if (part && typeof part === 'object') parts.push(part);
+        }
       }
-      if (Array.isArray(choice?.delta?.images)) parts.push(...choice.delta.images);
+      for (const files of [delta?.images, delta?.attachments]) {
+        if (Array.isArray(files)) for (const file of files) parts.push(file);
+      }
       finishReason = choice?.finish_reason || finishReason;
       usage = payload.usage || usage;
     }
@@ -89,5 +95,5 @@ export async function readProviderStream(protocol, response, emit) {
   if (buffer.trim()) event(buffer.replaceAll('\r\n', '\n'));
   if (protocol === 'anthropic') return { content: [{ type: 'text', text: content }, ...parts], stop_reason: finishReason, usage };
   if (protocol === 'gemini') return { candidates: [{ content: { parts: [{ text: content }, ...parts] }, finishReason }], usageMetadata: usage };
-  return { choices: [{ message: { content, images: parts }, finish_reason: finishReason }], usage };
+  return { choices: [{ message: { content, attachments: parts }, finish_reason: finishReason }], usage };
 }
