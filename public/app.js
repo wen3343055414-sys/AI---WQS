@@ -3975,13 +3975,15 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
-  if (threadsDrawerOpen && !dialog.open && event.key === "Tab") {
-    const controls = [...app.querySelectorAll(".topbar button, #new-chat-list :is(summary, a, button:not(:disabled))")]
+  if (threadsDrawerOpen && !dialog.open && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    const controls = [...app.querySelectorAll("[data-new-chat-toggle], #new-chat-list :is(summary, a, button:not(:disabled))")]
       .filter(node => node.getClientRects().length);
     const current = controls.indexOf(document.activeElement);
-    if (current < 0 || event.shiftKey && current === 0 || !event.shiftKey && current === controls.length - 1) {
+    const next = event.shiftKey ? (current <= 0 ? controls.length - 1 : current - 1) : (current + 1) % controls.length;
+    if (controls.length) {
       event.preventDefault();
-      (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
+      controls[next].focus();
+      return;
     }
   }
   if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && !event.isComposing &&

@@ -325,8 +325,7 @@ try {
   await threads.waitFor({ state: 'hidden' });
   await threadToggle.click();
   await firstThread.waitFor();
-  await threadToggle.focus();
-  await page.keyboard.press('Tab');
+  await threadToggle.press('Tab');
   assert.ok(await threadStart.evaluate(node => node === document.activeElement));
   const mobileMenu = threadActions(renamedTitle);
   await mobileMenu.locator('summary').press('Enter');
