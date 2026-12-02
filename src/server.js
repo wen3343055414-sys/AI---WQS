@@ -28,6 +28,7 @@ const assets = new Map([
   ["/chat-runs.js", ["chat-runs.js", "text/javascript; charset=utf-8"]],
   ["/chat-center.css", ["chat-center.css", "text/css; charset=utf-8"]],
   ["/core.js", ["core.js", "text/javascript; charset=utf-8"]],
+  ["/locale.js", ["locale.js", "text/javascript; charset=utf-8"]],
   ["/sync.js", ["sync.js", "text/javascript; charset=utf-8"]],
   ["/auth.js", ["auth.js", "text/javascript; charset=utf-8"]],
   ["/auth.css", ["auth.css", "text/css; charset=utf-8"]],

@@ -43,6 +43,7 @@ import {
   setPromptProjectPrompts,
 } from "./core.js";
 import { WorkspaceSync } from "./sync.js";
+import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
 import { ModelUsageView } from "./usage.js";
@@ -314,8 +315,8 @@ function aiModelOptions(key = state.settings.modelKey || "") {
   const models = modelConfig.models || [];
   const groups = new Map();
   for (const model of models) { if (!groups.has(model.providerId)) groups.set(model.providerId, { provider: model.provider, models: [] }); groups.get(model.providerId).models.push(model); }
-  return `<option value="" ${!key ? 'selected' : ''}>默认${modelConfig.model ? ` · ${e(modelConfig.model)}` : ''}</option>` +
-    (key && !models.some(model => model.key === key) ? `<option value="${e(key)}" selected disabled>所选模型已停用</option>` : '') +
+  return `<option value="" ${!key ? 'selected' : ''}>${t("默认")}${modelConfig.model ? ` · ${e(modelConfig.model)}` : ''}</option>` +
+    (key && !models.some(model => model.key === key) ? `<option value="${e(key)}" selected disabled>${t("所选模型已停用")}</option>` : '') +
     [...groups.values()].map(group => `<optgroup label="${e(group.provider)}">${group.models.map(model => `<option value="${e(model.key)}" ${key === model.key ? 'selected' : ''}>${e(model.name)}${model.name !== model.id ? ` · ${e(model.id)}` : ''}</option>`).join('')}</optgroup>`).join('');
 }
 function modelPrivacy() {
@@ -604,7 +605,7 @@ setInterval(() => {
 function toast(message, error = false) {
   clearTimeout(toastTimer);
   const target = document.querySelector("#toast");
-  target.textContent = message;
+  target.textContent = t(message);
   target.classList.toggle("error", error);
   target.hidden = false;
   toastTimer = setTimeout(
@@ -637,7 +638,7 @@ const empty = (name, title, description, action = "") =>
 const notice = (text) =>
   `<div class="notice">${icon("info")}<span>${text}</span></div>`;
 function heading(title, action = "") {
-  return `<div class="page-intro"><h1 tabindex="-1" id="page-title">${title}</h1>${action}</div>`;
+  return `<div class="page-intro"><h1 tabindex="-1" id="page-title">${t(title)}</h1>${action}</div>`;
 }
 function section(title, action = "") {
   return `<div class="section-heading"><h2>${title}</h2>${action}</div>`;
@@ -646,15 +647,15 @@ function modelOptions() {
   return Object.entries(MODELS)
     .map(
       ([key, label]) =>
-        `<option value="${key}" ${state.settings.model === key ? "selected" : ""}>${label}</option>`,
+        `<option value="${key}" ${state.settings.model === key ? "selected" : ""}>${t(label)}</option>`,
     )
     .join("");
 }
 function composerModelControls() {
-  const plugins = selectedPluginIds.size ? `插件 ${selectedPluginIds.size}` : "插件";
+  const plugins = selectedPluginIds.size ? `${t("插件")} ${selectedPluginIds.size}` : t("插件");
   return `${button("plugin-picker", `<span data-plugin-choice-label>${plugins}</span>`, "puzzle", "composer-plugin" + (selectedPluginIds.size ? " active" : ""), sync?.authenticated ? "" : "disabled")}
-    <select class="model-select" aria-label="选择助手" data-setting="model">${modelOptions()}</select>
-    <select class="model-select ai-model-select" aria-label="选择 AI 模型" data-setting="modelKey">${aiModelOptions()}</select>`;
+    <select class="model-select" aria-label="${t("选择助手")}" data-setting="model">${modelOptions()}</select>
+    <select class="model-select ai-model-select" aria-label="${t("选择 AI 模型")}" data-setting="modelKey">${aiModelOptions()}</select>`;
 }
 function chatComposerProblem(setup, targets, model = activeModel(), files = noChatFiles) {
   if (setup.mode === "single") {
@@ -687,7 +688,7 @@ function syncComposerState() {
   if (attach) attach.disabled = loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS;
   const status = form.querySelector("[data-model-problem]");
   status.hidden = !problem;
-  status.querySelector("[data-model-summary]").textContent = problem?.text || "";
+  status.querySelector("[data-model-summary]").textContent = t(problem?.text || "");
   const team = status.querySelector("[data-chat-team-problem]");
   if (team) team.hidden = problem?.action !== "team";
   status.querySelector('[data-action="connection-help"]').hidden = problem?.action !== "settings";
@@ -699,8 +700,8 @@ function syncComposerState() {
   if (stop) stop.hidden = !chatRunning(roomRun(session));
   const mentionToggle = form.querySelector('[data-action="chat-open-mention"]');
   if (mentionToggle) mentionToggle.disabled = !chatMembers(session).some(member => member.ready);
-  send.setAttribute("aria-label", sending ? "等待回复" : "发送");
-  send.title = sending ? "等待回复" : "发送（Enter）";
+  send.setAttribute("aria-label", t(sending ? "等待回复" : "发送"));
+  send.title = t(sending ? "等待回复" : "发送（Enter）");
   if (sending !== Boolean(send.querySelector(".chat-send-spinner"))) {
     send.innerHTML = sending ? '<span class="chat-send-spinner"></span>' : icon("arrow-up");
   }
@@ -799,17 +800,17 @@ function MessageComposer(session, simple) {
   const selected = readyMembers.filter(member => targets.includes(member.modelKey));
   const model = simple ? activeModel() : activeModel(roomModelKey());
   const problem = chatComposerProblem(setup, targets, model, files);
-  const placeholder = simple && !session ? "输入你的问题，或描述你想完成的事…" :
+  const placeholder = t(simple && !session ? "输入你的问题，或描述你想完成的事…" :
     setup.mode === "collaborate" && !targets.length ? "描述要协作完成的任务…" :
-      setup.mode === "group" ? "发给群聊成员…" : "输入消息…";
+      setup.mode === "group" ? "发给群聊成员…" : "输入消息…");
   const loadingFiles = chatFileLoads.has(key);
   const sending = chatPending || !simple && roomRuns.busy();
   const disabled = sending || problem || hasPluginApproval(session?.id) || loadingFiles || (!files.length && !draft.trim());
   return `<form class="composer chat-input${simple ? " new-chat-input" : " room-composer"}" id="message-form" data-draft="${e(key)}">
-    <label class="visually-hidden" for="message-input">输入消息</label>
+    <label class="visually-hidden" for="message-input">${t("输入消息")}</label>
     ${selected.length ? button("chat-clear-mention", `<span>${e(selected.map(member => "@" + member.name).join(" · "))}</span>${icon("close")}`,
       "", "chat-mention-chip", 'aria-label="取消指定成员"') : ""}
-    <div class="chat-files" id="chat-draft-files" role="group" aria-label="待发送附件" ${files.length || loadingFiles ? "" : "hidden"}>${chatFileDraftMarkup(key)}</div>
+    <div class="chat-files" id="chat-draft-files" role="group" aria-label="${t("待发送附件")}" ${files.length || loadingFiles ? "" : "hidden"}>${chatFileDraftMarkup(key)}</div>
     <input type="file" id="chat-upload-input" accept="${chatFileAccept}" multiple hidden>
     <textarea id="message-input" name="message" ${single ? "" : 'aria-controls="chat-mention-menu"'} maxlength="20000" placeholder="${placeholder}">${e(draft)}</textarea>
     <div class="composer-bottom"><div class="composer-controls">
@@ -820,15 +821,15 @@ function MessageComposer(session, simple) {
         ${iconButton("chat-open-mention", "@ 指定成员", "at",
           `aria-expanded="false" aria-controls="chat-mention-menu" ${readyMembers.length ? "" : "disabled"}`)}`}
     </div><div class="composer-submit">
-      ${iconButton("data-use", "查看消息如何处理", "shield")}
+      ${iconButton("data-use", t("查看消息如何处理"), "shield")}
       ${simple ? "" : button("chat-stop", "", "square", "room-stop icon-button",
         `aria-label="停止生成" title="停止生成" ${chatRunning(roomRun(session)) ? "" : "hidden"}`)}
-      <button type="submit" class="chat-send" aria-label="${sending ? "等待回复" : "发送"}" title="${sending ? "等待回复" : "发送（Enter）"}" ${disabled ? "disabled" : ""}>${sending ? '<span class="chat-send-spinner"></span>' : icon("arrow-up")}</button>
+      <button type="submit" class="chat-send" aria-label="${t(sending ? "等待回复" : "发送")}" title="${t(sending ? "等待回复" : "发送（Enter）")}" ${disabled ? "disabled" : ""}>${sending ? '<span class="chat-send-spinner"></span>' : icon("arrow-up")}</button>
     </div></div>
     ${single ? "" : '<div id="chat-mention-menu" class="chat-mention-menu" role="listbox" aria-label="指定回复成员" hidden></div>'}
-    <div class="composer-problem chat-composer-problem" data-model-problem ${problem ? "" : "hidden"} role="status"><span data-model-summary>${e(problem?.text || "")}</span>
-      ${button("connection-help", "配置模型", "", "chat-inline-action", problem?.action === "settings" ? "" : "hidden")}
-      ${simple ? "" : button("chat-team", "选择成员", "", "chat-inline-action", `data-chat-team-problem ${problem?.action === "team" ? "" : "hidden"}`)}
+    <div class="composer-problem chat-composer-problem" data-model-problem ${problem ? "" : "hidden"} role="status"><span data-model-summary>${e(t(problem?.text || ""))}</span>
+      ${button("connection-help", t("配置模型"), "", "chat-inline-action", problem?.action === "settings" ? "" : "hidden")}
+      ${simple ? "" : button("chat-team", t("选择成员"), "", "chat-inline-action", `data-chat-team-problem ${problem?.action === "team" ? "" : "hidden"}`)}
     </div>
   </form>`;
 }
@@ -837,7 +838,7 @@ function promptCard(p) {
   return `<article class="prompt-card">
     <div class="prompt-card-top">${category(p.category)}${button("favorite", "", "star", `icon-button favorite ${p.favorite ? "active" : ""}`, `${actions} aria-label="${p.favorite ? "取消收藏" : "收藏"}：${e(p.title)}" aria-pressed="${p.favorite}"`)}</div>
     <h3>${e(p.title)}</h3>${p.description ? `<p>${e(p.description)}</p>` : ""}
-    <div class="prompt-card-bottom">${button("use-prompt", "使用提示词", "arrow", "btn btn-tinted", actions)}${iconButton("view-prompt", "编辑：" + p.title, "pen", actions)}</div>
+    <div class="prompt-card-bottom">${button("use-prompt", t("使用提示词"), "arrow", "btn btn-tinted", actions)}${iconButton("view-prompt", "编辑：" + p.title, "pen", actions)}</div>
   </article>`;
 }
 function sortedConversations(query = "") {
@@ -851,7 +852,7 @@ function conversationList(sessions, filtered = false) {
   if (!sessions.length) return empty(
     "history", filtered ? "没有找到相关对话" : "还没有历史对话",
     filtered ? "试试对话标题或消息中的其他关键词。" : "",
-    filtered ? button("history-clear", "清除筛选", "", "btn") : button("new-chat", "新对话", "plus", "btn"),
+    filtered ? button("history-clear", t("清除筛选"), "", "btn") : button("new-chat", t("新对话"), "plus", "btn"),
   );
   return `<ul class="conversation-list" aria-label="历史对话列表">${sessions.map(session => {
     const last = session.messages.at(-1);
@@ -864,9 +865,9 @@ function conversationList(sessions, filtered = false) {
       <span class="conversation-meta"><time datetime="${e(session.updatedAt)}">${dateText(session.updatedAt, true)}</time></span>
       <span class="conversation-chevron">${icon("chevron")}</span>
     </a>${rowActions("对话操作：" + session.title,
-      button("rename-session", "重命名对话", "pen", "btn btn-quiet", actions),
-      button("pin-session", session.pinned ? "取消置顶" : "置顶会话", "pin", "btn btn-quiet", actions),
-      button("export-session", "导出会话", "download", "btn btn-quiet", actions))}</li>`;
+      button("rename-session", t("重命名对话"), "pen", "btn btn-quiet", actions),
+      button("pin-session", t(session.pinned ? "取消置顶" : "置顶会话"), "pin", "btn btn-quiet", actions),
+      button("export-session", t("导出会话"), "download", "btn btn-quiet", actions))}</li>`;
   }).join("")}</ul>`;
 }
 function promptResults(projectId = "") {
@@ -883,16 +884,17 @@ function promptResults(projectId = "") {
     ? `<div class="prompt-grid library">${list.map(promptCard).join("")}</div>`
     : empty(
         "search",
-        filtered ? "没有匹配的提示词" : "暂无提示词",
+        t(filtered ? "没有匹配的提示词" : "暂无提示词"),
         "",
-        filtered ? button("prompt-clear", "清除筛选", "", "btn", `data-id="${e(projectId)}"`) : "",
+        filtered ? button("prompt-clear", t("清除筛选"), "", "btn", `data-id="${e(projectId)}"`) : "",
       );
 }
 function searchField(id, placeholder, value) {
   return `<label class="search-field">${icon("search")}<span class="visually-hidden">${placeholder}</span><input id="${id}" type="search" placeholder="${placeholder}" value="${e(value)}" maxlength="100" autocomplete="off" /></label>`;
 }
 function tabs(items, current, action) {
-  return `<div class="tabs" role="group" aria-label="筛选分类">${items.map((t) => button(action, e(t), "", `tab ${t === current ? "active" : ""}`, `data-id="${e(t)}" aria-pressed="${t === current}"`)).join("")}</div>`;
+  return `<div class="tabs" role="group" aria-label="${t("筛选分类")}">${items.map(label =>
+    button(action, e(t(label)), "", `tab ${label === current ? "active" : ""}`, `data-id="${e(label)}" aria-pressed="${label === current}"`)).join("")}</div>`;
 }
 function modelSquareModels() {
   if (Array.isArray(modelConfig.catalog)) return modelConfig.catalog;
@@ -906,7 +908,7 @@ function modelSquareModels() {
 function modelSquareProviders(models) {
   const providers = [...new Set(models.map(model => model.provider).filter(Boolean))];
   providers.sort((a, b) => a.localeCompare(b, "zh-CN"));
-  return '<option value="">全部服务商</option>' + providers.map(provider =>
+  return `<option value="">${t("全部服务商")}</option>` + providers.map(provider =>
     `<option value="${e(provider)}" ${provider === modelSquareProvider ? "selected" : ""}>${e(provider)}</option>`).join("");
 }
 function modelSquareTabs() {
@@ -918,13 +920,13 @@ function modelSquareCard(model, group) {
   const status = model.availability === "disabled" ? "已停用" :
     model.availability === "needs-setup" ? "待配置" : group.id === "video" ? "视频生成待接入" : "已停用";
   const action = usable
-    ? button("model-square-use", "开始对话", "arrow", "btn btn-tinted", `data-id="${e(model.key)}" aria-label="与 ${e(model.name)} 开始对话"`)
+    ? button("model-square-use", t("开始对话"), "arrow", "btn btn-tinted", `data-id="${e(model.key)}" aria-label="与 ${e(model.name)} 开始对话"`)
     : `<span class="model-square-status">${status}</span>`;
   return `<article class="model-square-card">
     <div class="model-square-card-top">
       <span class="tile-icon tone-${group.tone}">${icon(group.icon)}</span>
       <span class="model-square-provider">${e(model.provider)}</span>
-      ${isDefault ? '<span class="model-square-default">默认</span>' : ""}
+      ${isDefault ? `<span class="model-square-default">${t("默认")}</span>` : ""}
     </div>
     <h3>${e(model.name)}</h3>
     ${model.id !== model.name ? `<code>${e(model.id)}</code>` : ""}
@@ -935,8 +937,8 @@ function modelSquareResults(models) {
   if (!models.length) {
     if (modelConfigPending || (sync?.authenticated && !modelConfigChecked)) return empty("refresh", "正在读取模型", "");
     if (modelConfig.catalogStatus === "unavailable") return empty("orbit", "暂时无法读取模型", e(modelConfig.message),
-      button("model-square-refresh", "重试", "refresh", "btn"));
-    return modelSquareCategory === "视频模型" ? empty("video", "暂无视频模型", "") : empty("orbit", "暂无接入模型", "");
+      button("model-square-refresh", t("重试"), "refresh", "btn"));
+    return modelSquareCategory === "视频模型" ? empty("video", t("暂无视频模型"), "") : empty("orbit", t("暂无接入模型"), "");
   }
   const query = modelSquareQuery.trim().toLocaleLowerCase();
   const results = models.filter(model => (!modelSquareProvider || model.provider === modelSquareProvider) &&
@@ -945,24 +947,24 @@ function modelSquareResults(models) {
   const content = groups.map(group => {
     const matches = results.filter(model => group.id === (model.video === true ? "video" : model.imageInput === true ? "vision" : "text"));
     if (!matches.length) return "";
-    return `<section class="model-square-group" aria-label="${group.name}">
-      <div class="model-square-group-heading"><h2>${group.name}</h2><span>${matches.length}</span></div>
+    return `<section class="model-square-group" aria-label="${t(group.name)}">
+      <div class="model-square-group-heading"><h2>${t(group.name)}</h2><span>${matches.length}</span></div>
       <div class="model-square-grid">${matches.map(model => modelSquareCard(model, group)).join("")}</div>
     </section>`;
   }).join("");
   if (content) return content;
-  if (modelSquareCategory === "视频模型" && !query && !modelSquareProvider) return empty("video", "暂无视频模型", "");
-  return empty("search", "没有匹配的模型", "", button("model-square-clear", "清除筛选", "", "btn"));
+  if (modelSquareCategory === "视频模型" && !query && !modelSquareProvider) return empty("video", t("暂无视频模型"), "");
+  return empty("search", t("没有匹配的模型"), "", button("model-square-clear", t("清除筛选"), "", "btn"));
 }
 function modelsPage() {
   const models = modelSquareModels();
   const admin = localAdminUrl("api-settings");
-  const settings = admin ? `<a class="btn" href="${admin}" target="_blank" rel="noopener noreferrer">${icon("settings")}接入设置</a>` :
-    button("connection-help", "接入设置", "settings", "btn");
+  const settings = admin ? `<a class="btn" href="${admin}" target="_blank" rel="noopener noreferrer">${icon("settings")}${t("接入设置")}</a>` :
+    button("connection-help", t("接入设置"), "settings", "btn");
   return heading("模型广场", settings) + `<div id="model-square-tools" class="toolbar model-square-toolbar">
     <div id="model-square-tabs">${modelSquareTabs()}</div>
-    <div class="model-square-filters" id="model-square-filters" ${models.length ? "" : "hidden"}><select class="input" id="model-square-provider" aria-label="筛选服务商">${modelSquareProviders(models)}</select>
-      ${searchField("model-square-search", "搜索模型…", modelSquareQuery)}</div>
+    <div class="model-square-filters" id="model-square-filters" ${models.length ? "" : "hidden"}><select class="input" id="model-square-provider" aria-label="${t("筛选服务商")}">${modelSquareProviders(models)}</select>
+      ${searchField("model-square-search", t("搜索模型…"), modelSquareQuery)}</div>
   </div><div id="model-square-results" aria-live="polite">${modelSquareResults(models)}</div>`;
 }
 function syncModelSquare(updateProviders = false) {
@@ -981,8 +983,8 @@ function promptProject(id) {
 }
 function promptListing(projectId = "") {
   const tools = projectId
-    ? searchField("project-prompt-search", "搜索项目内提示词…", projectPromptQuery)
-    : `<div id="prompt-tabs">${tabs(["全部", "已收藏", ...CATEGORIES], promptFilter, "prompt-filter")}</div>${searchField("prompt-search", "搜索提示词…", promptQuery)}`;
+    ? searchField("project-prompt-search", t("搜索项目内提示词…"), projectPromptQuery)
+    : `<div id="prompt-tabs">${tabs(["全部", "已收藏", ...CATEGORIES], promptFilter, "prompt-filter")}</div>${searchField("prompt-search", t("搜索提示词…"), promptQuery)}`;
   return `<div class="toolbar${projectId ? " project-search-toolbar" : ""}">${tools}</div>
     <div id="prompt-results" data-project-id="${e(projectId)}" aria-live="polite">${promptResults(projectId)}</div>`;
 }
@@ -991,7 +993,7 @@ function projectResults() {
   const projects = (state.promptProjects || []).filter(project => `${project.name} ${project.description}`.toLocaleLowerCase().includes(query));
   if (!projects.length) return `<div class="empty prompt-project-empty">
     <span class="prompt-project-icon">${icon(query ? "search" : "folder")}</span>
-    <h2>${query ? "没有匹配的项目" : "暂无项目"}</h2>
+    <h2>${t(query ? "没有匹配的项目" : "暂无项目")}</h2>
     ${query ? button("project-clear", "清除搜索", "", "btn") : ""}
   </div>`;
   const counts = new Map();
@@ -1011,7 +1013,7 @@ function promptProjectPage(project) {
   const target = `data-id="${e(project.id)}"`;
   const count = state.prompts.filter(prompt => prompt.projectIds?.includes(project.id)).length;
   return `<section aria-labelledby="prompt-project-title">
-    <a class="prompt-project-back" href="#projects">${icon("chevron")}所有项目</a>
+    <a class="prompt-project-back" href="#projects">${icon("chevron")}${t("所有项目")}</a>
     <div class="prompt-project-header">
       <span class="prompt-project-icon">${icon("folder")}</span>
       <div class="prompt-project-summary">
@@ -1021,7 +1023,7 @@ function promptProjectPage(project) {
       </div>
       <div class="prompt-project-actions">
         ${button("project-prompts", "管理提示词", "layers", "btn", `${target} ${state.prompts.length ? "" : "disabled"}`)}
-        ${button("new-prompt", "新建提示词", "plus", "btn btn-primary")}
+        ${button("new-prompt", t("新建提示词"), "plus", "btn btn-primary")}
         ${rowActions("项目操作：" + project.name,
           button("edit-project", "编辑项目", "pen", "btn btn-quiet", target),
           button("delete-project", "删除项目", "trash", "btn btn-quiet menu-danger", target))}
@@ -1031,7 +1033,7 @@ function promptProjectPage(project) {
   </section>`;
 }
 function promptsPage() {
-  return heading("提示词库", button("new-prompt", "新建提示词", "plus", "btn btn-primary")) + promptListing();
+  return heading("提示词库", button("new-prompt", t("新建提示词"), "plus", "btn btn-primary")) + promptListing();
 }
 function projectsPage() {
   const { id } = route();
@@ -1041,8 +1043,8 @@ function projectsPage() {
       empty("folder", "找不到该项目", "", '<a class="btn" href="#projects">返回项目列表</a>'));
   }
   const search = state.promptProjects?.length
-    ? `<div class="toolbar project-search-toolbar">${searchField("project-search", "搜索项目…", projectQuery)}</div>` : "";
-  return heading("项目", button("new-project", "新建项目", "plus", "btn btn-primary")) + search +
+    ? `<div class="toolbar project-search-toolbar">${searchField("project-search", t("搜索项目…"), projectQuery)}</div>` : "";
+  return heading("项目", button("new-project", t("新建项目"), "plus", "btn btn-primary")) + search +
     `<div id="project-results" aria-live="polite">${projectResults()}</div>`;
 }
 function materialUrl(id) { return "/api/materials/" + encodeURIComponent(id); }
@@ -1072,19 +1074,19 @@ function materialCard(item) {
   const [type, glyph, tone] = materialKinds[item.type];
   const titleId = "material-name-" + e(item.id);
   const target = `data-id="${e(item.id)}"`;
-  const ext = /\.([a-z0-9]{1,7})$/i.exec(item.name)?.[1]?.toUpperCase() || type;
+  const ext = /\.([a-z0-9]{1,7})$/i.exec(item.name)?.[1]?.toUpperCase() || t(type);
   const actions = item.archived ? rowActions("资料操作：" + item.name,
-    `<a class="btn btn-quiet" href="${materialUrl(item.id)}?download=1" download>${icon("download")}下载</a>`,
-    button("delete-material", "删除资料", "trash", "btn btn-quiet menu-danger", target)) :
+    `<a class="btn btn-quiet" href="${materialUrl(item.id)}?download=1" download>${icon("download")}${t("下载")}</a>`,
+    button("delete-material", t("删除资料"), "trash", "btn btn-quiet menu-danger", target)) :
     rowActions("资料操作：" + item.name,
-      button("document-tag", "编辑资料", "pen", "btn btn-quiet", target),
-      button("delete-document", "删除资料", "trash", "btn btn-quiet menu-danger", target));
-  const origin = materialOrigins[item.source];
+      button("document-tag", t("编辑资料"), "pen", "btn btn-quiet", target),
+      button("delete-document", t("删除资料"), "trash", "btn btn-quiet menu-danger", target));
+  const origin = t(materialOrigins[item.source]);
   const detail = item.sessionTitle || (item.tag !== "未分类" && item.tag) || "";
   const source = `${icon(item.archived ? "chat" : "upload")}<span>${origin}</span>${detail ? `<span class="material-source-detail">${e(detail)}</span>` : ""}`;
   return `<article class="document-card material-card" aria-labelledby="${titleId}">
     <button type="button" class="material-visual material-tone-${tone}" data-action="${item.archived ? "view-material" : "view-document"}"
-      ${target} aria-label="查看" aria-describedby="${titleId}">
+      ${target} aria-label="${t("查看")}" aria-describedby="${titleId}">
       ${icon(glyph)}${item.archived && item.type === "image" ? `<img src="${materialUrl(item.id)}" loading="lazy" decoding="async" alt="">` : ""}
       <span class="material-format" aria-hidden="true">${e(ext)}</span>
     </button>
@@ -1104,15 +1106,15 @@ function documentResults(items) {
     (materialOrigin === "all" || item.source === materialOrigin) &&
     (documentFilter === "全部" || item.tag === documentFilter) &&
     (!query || [item.name, item.tag, item.content, item.sessionTitle, materialKinds[item.type][0]].join(" ").toLocaleLowerCase().includes(query)));
-  const status = materialError ? `<div class="material-status" role="status">${e(materialError)} ${button("refresh-materials", "重试", "", "btn btn-quiet")}</div>` : "";
+  const status = materialError ? `<div class="material-status" role="status">${e(t(materialError))} ${button("refresh-materials", t("重试"), "", "btn btn-quiet")}</div>` : "";
   if (!list.length) {
-    if (sync?.authenticated && !materialChecked && !materialError) return '<p class="material-status" role="status">正在读取资料…</p>';
+    if (sync?.authenticated && !materialChecked && !materialError) return `<p class="material-status" role="status">${t("正在读取资料…")}</p>`;
     if (materialError && !items.length) return status;
     return status + `<div class="material-empty">
       <span class="material-empty-icon">${icon(filtered ? "search" : "folder")}</span>
-      <h2>${filtered ? "没有匹配的资料" : "暂无资料"}</h2>
-      ${filtered ? button("document-clear", "清除筛选", "", "btn") :
-        `<p>新对话和 AI 对话中的文件会自动归档。</p><a href="#new-chat" class="btn btn-tinted">${icon("chat")}开始对话</a>`}
+      <h2>${t(filtered ? "没有匹配的资料" : "暂无资料")}</h2>
+      ${filtered ? button("document-clear", t("清除筛选"), "", "btn") :
+        `<p>${t("新对话和 AI 对话中的文件会自动归档。")}</p><a href="#new-chat" class="btn btn-tinted">${icon("chat")}${t("开始对话")}</a>`}
     </div>`;
   }
   return status + `<div class="material-items" data-view="${materialView}">${list.map(materialCard).join("")}</div>`;
@@ -1121,13 +1123,13 @@ function documentTabs(items) {
   const counts = { all: items.length, image: 0, video: 0, document: 0, file: 0 };
   for (const { type } of items) if (type !== "all") counts[type]++;
   return Object.entries(materialKinds).map(([id, [label, glyph, tone]]) => button("material-filter",
-    `<span class="material-category-icon">${icon(glyph)}</span><span>${label}</span><strong aria-hidden="true">${counts[id]}</strong>`,
-    "", `material-category material-tone-${tone}`, `data-id="${id}" aria-pressed="${materialType === id}" aria-description="${counts[id]} 份资料"`)).join("");
+    `<span class="material-category-icon">${icon(glyph)}</span><span>${t(label)}</span><strong aria-hidden="true">${counts[id]}</strong>`,
+    "", `material-category material-tone-${tone}`, `data-id="${id}" aria-pressed="${materialType === id}" aria-description="${counts[id]} ${t("份资料")}"`)).join("");
 }
 function documentTags() {
   if (materialOrigin !== "all" && materialOrigin !== "manual") return "";
   const tags = [...new Set(state.documents.map(item => item.tag))];
-  return tags.length ? `<select id="document-tag-filter" class="input" aria-label="资料标签"><option value="全部">全部标签</option>${tags.filter(tag => tag !== "全部").map(tag => `<option value="${e(tag)}"${tag === documentFilter ? " selected" : ""}>${e(tag)}</option>`).join("")}</select>` : "";
+  return tags.length ? `<select id="document-tag-filter" class="input" aria-label="${t("资料标签")}"><option value="全部">${t("全部标签")}</option>${tags.filter(tag => tag !== "全部").map(tag => `<option value="${e(tag)}"${tag === documentFilter ? " selected" : ""}>${e(tag)}</option>`).join("")}</select>` : "";
 }
 async function refreshMaterials(force = false) {
   if (!sync?.authenticated || sync.mode !== "server") return false;
@@ -1152,8 +1154,6 @@ async function refreshMaterials(force = false) {
         const redraw = !materialChecked || previous !== materialItems || previousError !== materialError;
         materialChecked = Date.now();
         if (redraw) syncDocumentResults();
-        const count = document.querySelector("[data-material-count]");
-        if (count) count.textContent = state.documents.length + materialItems.length;
       }
     }
   })();
@@ -1161,25 +1161,25 @@ async function refreshMaterials(force = false) {
 }
 function knowledgePage() {
   const items = storedDocuments();
-  const upload = button("upload", "添加资料", "upload", "btn btn-primary", 'title="选取或拖入文件 · 每份 1 MB 以内"');
+  const upload = button("upload", t("添加资料"), "upload", "btn btn-primary", `title="${t("选取或拖入文件 · 每份 1 MB 以内")}"`);
   return `<div class="material-library" id="upload-zone">
     ${heading("资料空间", upload)}
     <input type="file" id="file-input" multiple hidden />
-    <div id="document-tabs" class="material-categories" role="group" aria-label="资料类型">${documentTabs(items)}</div>
+    <div id="document-tabs" class="material-categories" role="group" aria-label="${t("资料类型")}">${documentTabs(items)}</div>
     <div class="material-toolbar">
-      ${searchField("document-search", "搜索资料或对话…", documentQuery)}
+      ${searchField("document-search", t("搜索资料或对话…"), documentQuery)}
       <div class="material-filters">
-        <select class="input" id="material-origin" aria-label="资料来源">${Object.entries(materialOrigins).map(([id, label]) =>
-          `<option value="${id}" ${id === materialOrigin ? "selected" : ""}>${label}</option>`).join("")}</select>
+        <select class="input" id="material-origin" aria-label="${t("资料来源")}">${Object.entries(materialOrigins).map(([id, label]) =>
+          `<option value="${id}" ${id === materialOrigin ? "selected" : ""}>${t(label)}</option>`).join("")}</select>
         <div id="document-tags">${documentTags()}</div>
-        <div class="material-view" role="group" aria-label="显示方式">
-          ${iconButton("material-view", "网格视图", "grid", `data-id="grid" aria-pressed="${materialView === "grid"}"`)}
-          ${iconButton("material-view", "列表视图", "list", `data-id="list" aria-pressed="${materialView === "list"}"`)}
+        <div class="material-view" role="group" aria-label="${t("显示方式")}">
+          ${iconButton("material-view", t("网格视图"), "grid", `data-id="grid" aria-pressed="${materialView === "grid"}"`)}
+          ${iconButton("material-view", t("列表视图"), "list", `data-id="list" aria-pressed="${materialView === "list"}"`)}
         </div>
       </div>
     </div>
     <div id="document-results" aria-live="polite">${documentResults(items)}</div>
-    <div class="material-drop-feedback" aria-hidden="true">${icon("upload")}松开添加资料</div>
+    <div class="material-drop-feedback" aria-hidden="true">${icon("upload")}${t("松开添加资料")}</div>
   </div>`;
 }
 const todoDay = new Intl.DateTimeFormat("en-CA", {
@@ -1239,15 +1239,15 @@ function todoResults() {
     const filtered = Boolean(query) || todoFilter !== "全部" || todoDateFilter !== "all";
     return `<div class="todo-empty">
       <span class="todo-empty-icon">${icon(filtered ? "search" : "list")}</span>
-      <p>${filtered ? "没有符合条件的任务" : "暂无任务"}</p>
-      ${filtered ? button("todo-clear", "清除筛选", "", "btn btn-tinted") : ""}
+      <p>${t(filtered ? "没有符合条件的任务" : "暂无任务")}</p>
+      ${filtered ? button("todo-clear", t("清除筛选"), "", "btn btn-tinted") : ""}
     </div>`;
   }
   const sources = new Map(state.sessions.map(session => [session.id, session]));
   return '<div class="todo-list">' + items.map(todo => `<article class="todo-item ${todo.done ? "is-done" : ""}" data-todo-id="${e(todo.id)}">
     ${button("toggle-todo", icon("check"), "", "todo-toggle", `data-id="${e(todo.id)}" role="checkbox" aria-checked="${todo.done}" aria-label="${todo.done ? "恢复待办" : "标记完成"}：${e(todo.title)}"`)}
     <div class="todo-copy"><h2>${e(todo.title)}</h2>${todo.notes ? `<p>${e(todo.notes)}</p>` : ""}${todoDetails(todo, today, sources)}</div>
-    <time class="todo-time" datetime="${e(todo.updatedAt)}" title="更新时间">${dateText(todo.updatedAt, true)}</time>
+    <time class="todo-time" datetime="${e(todo.updatedAt)}" title="${t("更新时间")}">${dateText(todo.updatedAt, true)}</time>
     <div class="todo-actions">${iconButton("edit-todo", `编辑任务：${todo.title}`, "pen", `data-id="${e(todo.id)}"`)}${iconButton("delete-todo", `删除任务：${todo.title}`, "trash", `data-id="${e(todo.id)}"`)}</div>
   </article>`).join("") + "</div>";
 }
@@ -1261,22 +1261,22 @@ function todoPage() {
       <div class="todo-hero-stack"><i></i><i></i><i></i><span>${icon("check")}</span></div>
     </div>
     <div class="todo-hero-copy">
-      <h1 tabindex="-1" id="page-title">任务</h1>
-      ${button("new-todo", "新建任务", "plus", "btn todo-create")}
+      <h1 tabindex="-1" id="page-title">${t("任务")}</h1>
+      ${button("new-todo", t("新建任务"), "plus", "btn todo-create")}
     </div>
     </header>
-    <div class="todo-overview" id="todo-tabs" role="group" aria-label="任务筛选">
+    <div class="todo-overview" id="todo-tabs" role="group" aria-label="${t("任务筛选")}">
       ${todoFilters.map(([id, label, name], index) => button("todo-filter",
-        `<span class="todo-metric-label">${label}</span><strong>${counts[index]}</strong><span class="todo-metric-icon">${icon(name)}</span>`,
+        `<span class="todo-metric-label">${t(label)}</span><strong>${counts[index]}</strong><span class="todo-metric-icon">${icon(name)}</span>`,
         "", "todo-metric",
-        `data-id="${id}" aria-pressed="${todoFilter === id}" aria-label="${label}，${counts[index]} 项" aria-controls="todo-results"`)).join("")}
+        `data-id="${id}" aria-pressed="${todoFilter === id}" aria-label="${language === "en" ? `${t(label)}, ${counts[index]}` : `${label}，${counts[index]} 项`}" aria-controls="todo-results"`)).join("")}
     </div>
-    <section class="todo-panel" aria-label="任务列表">
+    <section class="todo-panel" aria-label="${t("任务列表")}">
       <div class="todo-toolbar">
         <div class="todo-query-controls">
-          ${searchField("todo-search", "搜索任务…", todoQuery)}
-          <select class="input todo-date-filter" id="todo-date-filter" aria-label="截止日期筛选" aria-controls="todo-results">
-            ${todoDateFilters.map(([value, label]) => `<option value="${value}"${todoDateFilter === value ? " selected" : ""}>${label}</option>`).join("")}
+          ${searchField("todo-search", t("搜索任务…"), todoQuery)}
+          <select class="input todo-date-filter" id="todo-date-filter" aria-label="${t("截止日期筛选")}" aria-controls="todo-results">
+            ${todoDateFilters.map(([value, label]) => `<option value="${value}"${todoDateFilter === value ? " selected" : ""}>${t(label)}</option>`).join("")}
           </select>
         </div>
         ${items.length ? `<div class="todo-progress"><progress max="${items.length}" value="${completed}" aria-label="任务完成进度"></progress><span>${completed}/${items.length} 完成</span></div>` : ""}
@@ -1360,11 +1360,11 @@ function pluginsPage() {
     </div>`).join("")}</div>
   </details>` : "";
   return heading("插件") +
-    (pluginError ? `<div class="inline-alert">${notice(e(pluginError))}${button("plugins-refresh", "重试", "refresh", "btn")}</div>` : "") +
+    (pluginError ? `<div class="inline-alert">${notice(e(pluginError))}${button("plugins-refresh", t("重试"), "refresh", "btn")}</div>` : "") +
     (!usable ? notice("登录工作台后可以连接插件。") : !pluginsLoaded ? '<p class="loading-line" role="status">正在读取连接…</p>' : "") +
     connections +
     `<section class="plugin-discover">
-      ${section("连接插件")}
+      ${section(t("连接插件"))}
       <div class="plugin-catalog">
         <article class="plugin-catalog-card">
           <span class="tile-icon tone-purple">${icon("code")}</span>
@@ -1396,7 +1396,7 @@ function pluginConnector(kind = "custom") {
         ${token}
         <details class="inline-details"><summary>连接要求</summary><p>使用支持 Streamable HTTP 的 HTTPS 地址。令牌按账号加密保存。</p></details>`}
       <p class="dialog-error" id="form-error" role="alert"></p>
-      <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">连接并验证</button></div>
+      <div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">连接并验证</button></div>
     </form>`);
 }
 async function pluginDetails(id) {
@@ -1411,7 +1411,7 @@ async function pluginDetails(id) {
     <p id="plugin-tool-empty" class="muted" role="status" hidden>没有匹配的工具</p>
     <fieldset class="plugin-tool-list"><legend>允许在对话中使用</legend>${connection.tools.map(tool => `<article class="plugin-tool-row" data-tool-name="${e(tool.name)}"><label><input type="checkbox" name="tools" value="${e(tool.name)}" ${selected.has(tool.name) ? "checked" : ""} /><span><strong>${e(tool.title || tool.name)}</strong>${tool.title && tool.title !== tool.name ? `<code>${e(tool.name)}</code>` : ""}${tool.description ? `<small>${e(tool.description)}</small>` : ""}</span></label>
       ${button("plugin-tool-open", "执行工具", "arrow", "btn", `data-id="${e(id)}" data-tool="${e(tool.name)}" ${connection.enabled && connection.status === "connected" ? "" : "disabled"}`)}</article>`).join("") || empty("puzzle", "暂无可用工具", "检查服务权限后重新验证连接。")}</fieldset>
-    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "关闭", "", "btn")}<button class="btn btn-primary" type="submit">保存对话工具</button></div></form>`, "plugin-tools-dialog");
+    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("关闭"), "", "btn")}<button class="btn btn-primary" type="submit">保存对话工具</button></div></form>`, "plugin-tools-dialog");
 }
 function toolExample(schema) {
   const result = Object.create(null);
@@ -1429,7 +1429,7 @@ function pluginToolEditor(id, name) {
     <label>工具参数（JSON）<textarea class="input plugin-arguments" id="plugin-call-args" name="arguments" maxlength="40000" required spellcheck="false">${e(toolExample(tool.inputSchema))}</textarea></label>
     <p class="field-help">发送至 ${e(new URL(connection.endpoint).origin)}</p>
     <p class="dialog-error" id="form-error" role="alert"></p><div id="plugin-call-result" aria-live="polite"></div>
-    <div class="dialog-actions">${button("close-dialog", "关闭", "", "btn")}${button("plugin-new-call", "准备新调用", "plus", "btn", "hidden data-new-call")}<button class="btn btn-primary" type="submit">执行工具</button></div></form>`);
+    <div class="dialog-actions">${button("close-dialog", t("关闭"), "", "btn")}${button("plugin-new-call", "准备新调用", "plus", "btn", "hidden data-new-call")}<button class="btn btn-primary" type="submit">执行工具</button></div></form>`);
 }
 async function pluginPicker() {
   const cycle = chatAccountCycle, hash = location.hash;
@@ -1440,7 +1440,7 @@ async function pluginPicker() {
     `<form id="plugin-picker-form" class="dialog-body">
     ${connections.length ? `<div class="plugin-picker-list">${connections.map(connection => `<label><input type="checkbox" name="plugins" value="${e(connection.id)}" ${selectedPluginIds.has(connection.id) ? "checked" : ""} /><span><strong>${e(connection.name)}</strong><small>${connection.selectedCount} 项工具可用于对话</small></span></label>`).join("")}</div>` : empty("puzzle", "暂无可用插件", "", '<a class="btn" href="#plugins">前往连接插件</a>')}
     ${modelConfig.toolCalling !== true ? notice("当前模型服务端尚未提供对话工具调用能力，请先更新服务端；插件页仍可独立执行工具。") : ""}
-    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit" ${connections.length ? "" : "disabled"}>应用</button></div></form>`);
+    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit" ${connections.length ? "" : "disabled"}>应用</button></div></form>`);
 }
 
 function truncateText(text, limit) {
@@ -1462,7 +1462,7 @@ function todoEditor(id = "", sourceMessage) {
     <label>任务名称<input class="input" name="title" maxlength="100" required value="${e(title)}" autofocus /></label>
     <label>截止日期<input class="input" name="dueDate" type="date" min="0001-01-01" max="9999-12-31" value="${e(todo?.dueDate || "")}" /></label>
     <label>备注<textarea class="input" name="notes" maxlength="2000" placeholder="选填">${e(notes)}</textarea></label>
-    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存任务</button></div></form>`);
+    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">保存任务</button></div></form>`);
 }
 async function handlePluginForm(form, data) {
   const cycle = chatAccountCycle, submit = form.querySelector('button[type="submit"]');
@@ -1586,12 +1586,12 @@ function historyResults() {
 }
 function historyPage() {
   return heading("历史对话",
-    button("export-history", "导出对话", "download", "btn")) +
+    button("export-history", t("导出对话"), "download", "btn")) +
     `<div class="toolbar">
-      <div class="segmented" role="group" aria-label="历史对话范围">
-        ${button("history-scope", "全部", "", historyPinned ? "" : "active", `data-id="all" aria-pressed="${!historyPinned}"`)}
-        ${button("history-scope", "置顶", "", historyPinned ? "active" : "", `data-id="pinned" aria-pressed="${historyPinned}"`)}
-      </div>${searchField("history-search", "搜索对话…", historyQuery)}</div><div id="history-results" aria-live="polite">${historyResults()}</div>`;
+      <div class="segmented" role="group" aria-label="${t("历史对话范围")}">
+        ${button("history-scope", t("全部"), "", historyPinned ? "" : "active", `data-id="all" aria-pressed="${!historyPinned}"`)}
+        ${button("history-scope", t("置顶"), "", historyPinned ? "active" : "", `data-id="pinned" aria-pressed="${historyPinned}"`)}
+      </div>${searchField("history-search", t("搜索对话…"), historyQuery)}</div><div id="history-results" aria-live="polite">${historyResults()}</div>`;
 }
 const chatModeIcon = { single: "chat", group: "users", collaborate: "workflow" };
 const chatClock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Shanghai" });
@@ -1681,7 +1681,7 @@ function chatPlanFeedback(task) {
     const [status, text, mark] = chatStepState(task, step, index);
     return `<div class="chat-plan-feedback-row" data-status="${status}">${chatModelAvatar(step.name, step.provider)}<div><strong>${e(step.name)}${step.role === "summary" ? " · 汇总" : ""}</strong>
       ${step.error ? `<small>${e(step.error)}</small>` : ""}</div><span class="chat-step-label">${mark}${text}</span>
-      ${!active && step.status === "failed" ? button("chat-retry-step", "重试", "refresh", "chat-inline-action", `data-id="${e(task.id)}" data-step="${index}" aria-label="重试 ${e(step.name)}${step.role === "summary" ? " 汇总" : ""}"`) : ""}</div>`;
+      ${!active && step.status === "failed" ? button("chat-retry-step", t("重试"), "refresh", "chat-inline-action", `data-id="${e(task.id)}" data-step="${index}" aria-label="重试 ${e(step.name)}${step.role === "summary" ? " 汇总" : ""}"`) : ""}</div>`;
   }).join("");
   return `<section class="chat-plan-feedback" aria-label="回复状态">${steps}${!active && pendingChatSteps(task).length ?
     button("chat-resume-plan", "恢复回复", "history", "chat-inline-action", `data-id="${e(task.id)}"`) : ""}</section>`;
@@ -1729,23 +1729,23 @@ function chatTranscript(session) {
     return `${divider}<article class="message ${message.role}${author?.role === "summary" ? " message-summary" : ""}">
       ${user ? '<span class="chat-user-avatar" aria-hidden="true">我</span>' : chatModelAvatar(name, author?.provider)}
       <div class="message-body"><div class="message-label"><strong>${e(name)}</strong>${role ? `<span class="message-role">${e(role)}</span>` : ""}<time datetime="${e(message.createdAt)}">${chatClock.format(date)}</time></div>
-      ${message.attachments?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="消息附件">${chatFilePills(message.attachments)}</div>` : ""}
-      ${message.artifacts?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="已归档附件">${message.artifacts.map(file => button("view-material", `<span title="${e(file.name)}">${e(file.name)}</span>`, "file", "chat-file btn", `data-id="${e(file.id)}"`)).join("")}</div>` : ""}
+      ${message.attachments?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="${t("消息附件")}">${chatFilePills(message.attachments)}</div>` : ""}
+      ${message.artifacts?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="${t("已归档附件")}">${message.artifacts.map(file => button("view-material", `<span title="${e(file.name)}">${e(file.name)}</span>`, "file", "chat-file btn", `data-id="${e(file.id)}"`)).join("")}</div>` : ""}
       ${message.archiveWarning ? '<p class="metadata" role="status">部分文件未能保存到资料空间。</p>' : ""}
       <div class="message-content">${user ? `${message.mention ? `<strong class="message-mention">@${e(message.mention)}</strong> ` : ""}${e(message.content)}` : markdown(message.content)}</div>
-      <div class="message-actions">${iconButton("copy-message", "复制消息", "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", "添加到任务", "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", "重新生成", "refresh", `data-id="${e(message.id)}"`) : ""}</div></div></article>`;
+      <div class="message-actions">${iconButton("copy-message", t("复制消息"), "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", t("添加到任务"), "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", t("重新生成"), "refresh", `data-id="${e(message.id)}"`) : ""}</div></div></article>`;
   }).join("");
 }
 function chatSessionActions(session, room = false) {
   if (!session) return "";
   const target = `data-id="${e(session.id)}"`;
   return rowActions(room ? "会话操作" : session.title + "的会话操作",
-    button("rename-session", "重命名对话", "pen", "btn btn-quiet", target),
-    button("export-session", "导出会话", "download", "btn btn-quiet", target),
-    button("pin-session", session.pinned ? "取消置顶" : "置顶会话", "pin", "btn btn-quiet", target),
-    ...(room ? [button("room-favorite", session.favorite ? "取消收藏" : "收藏会话", "star", "btn btn-quiet", target),
-      button("room-archive", session.archived ? "恢复会话" : "归档会话", "folder", "btn btn-quiet", target)] : []),
-    button("delete-session", "删除会话", "trash", "btn btn-quiet menu-danger", target));
+    button("rename-session", t("重命名对话"), "pen", "btn btn-quiet", target),
+    button("export-session", t("导出会话"), "download", "btn btn-quiet", target),
+    button("pin-session", t(session.pinned ? "取消置顶" : "置顶会话"), "pin", "btn btn-quiet", target),
+    ...(room ? [button("room-favorite", t(session.favorite ? "取消收藏" : "收藏会话"), "star", "btn btn-quiet", target),
+      button("room-archive", t(session.archived ? "恢复会话" : "归档会话"), "folder", "btn btn-quiet", target)] : []),
+    button("delete-session", t("删除会话"), "trash", "btn btn-quiet menu-danger", target));
 }
 function roomTranscript(session) {
   return MessageList(session, chatMemberTools(), chatWelcome(chatSetup(session).mode));
@@ -1753,7 +1753,7 @@ function roomTranscript(session) {
 function chatMessagePanel(session, showWelcome = true, room = false) {
   const count = session?.messages.length || 0;
   const contents = room ? roomTranscript(session) : count || showWelcome ? chatTranscript(session) : "";
-  return `<div class="messages${!count && showWelcome ? " chat-messages-empty" : ""}" id="messages" data-session-id="${e(session?.id || "")}" aria-label="消息记录"><div class="chat-transcript">
+  return `<div class="messages${!count && showWelcome ? " chat-messages-empty" : ""}" id="messages" data-session-id="${e(session?.id || "")}" aria-label="${t("消息记录")}"><div class="chat-transcript">
     <div id="chat-message-list" data-count="${count}">${contents}</div>
     ${room ? `<div id="chat-live-answers">${LiveAnswers(roomRun(session), chatModelAvatar)}</div>` : ""}
     <div id="chat-request-status">${chatRequestNotice(session)}</div></div></div>`;
@@ -1764,8 +1764,8 @@ function newChatPage() {
     projects: state.promptProjects || [], folded: threadSections, icon, actions: chatSessionActions });
   return `<div class="new-chat-workspace">${list}
     <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
-      aria-controls="new-chat-list" aria-label="调整对话侧栏宽度" aria-valuemin="${THREADS_MIN_WIDTH}" hidden></div>
-    <button type="button" class="new-chat-list-backdrop" data-action="close-new-chat-list" aria-label="关闭对话侧栏" tabindex="-1" hidden></button>
+      aria-controls="new-chat-list" aria-label="${t("调整对话侧栏宽度")}" aria-valuemin="${THREADS_MIN_WIDTH}" hidden></div>
+    <button type="button" class="new-chat-list-backdrop" data-action="close-new-chat-list" aria-label="${t("关闭对话侧栏")}" tabindex="-1" hidden></button>
     <div class="new-chat-pane">${newChatConversation(session)}</div></div>`;
 }
 function newChatConversation(session) {
@@ -1775,7 +1775,7 @@ function newChatConversation(session) {
   </section>`;
   return `<section class="new-chat new-chat-start" aria-labelledby="page-title">
     <div class="new-chat-content"><div class="new-chat-heading"><span class="new-chat-mark" aria-hidden="true">${icon("spark")}</span>
-      <h1 id="page-title" tabindex="-1">今天想聊点什么？</h1></div>
+      <h1 id="page-title" tabindex="-1">${t("今天想聊点什么？")}</h1></div>
       ${MessageComposer(null, true)}
     </div>
   </section>`;
@@ -1785,13 +1785,13 @@ function chatPage() {
   const mode = chatSetup(session).mode;
   const members = chatMembers(session);
   const avatar = chatModelAvatar;
-  const actions = (session?.archived ? button("room-archive", "恢复会话", "history", "btn", `data-id="${e(session.id)}"`) : "") + chatSessionActions(session, true);
+  const actions = (session?.archived ? button("room-archive", t("恢复会话"), "history", "btn", `data-id="${e(session.id)}"`) : "") + chatSessionActions(session, true);
   const memberExpanded = chatPanel === "members" || !roomMembersHidden;
   return AIChatLayout({
     panel: chatPanel, membersHidden: roomMembersHidden,
     sidebar: ConversationSidebar({ filter: roomFilter,
-      list: chatConversationRows(session), search: searchField("chat-search", "搜索聊天", chatQuery), button, iconButton }),
-    header: ChatHeader({ title: session?.title || "新对话", mode, panel: chatPanel, memberExpanded, members, avatar, actions, button, icon }),
+      list: chatConversationRows(session), search: searchField("chat-search", t("搜索聊天"), chatQuery), button, iconButton }),
+    header: ChatHeader({ title: session?.title || t("新对话"), mode, panel: chatPanel, memberExpanded, members, avatar, actions, button, icon }),
     messages: chatMessagePanel(session, true, true),
     composer: session?.archived ? '<div class="room-archived-notice">恢复会话后继续对话</div>' : MessageComposer(session, false),
     members: AgentMemberPanel({ members, mode, run: roomRun(session), progress: chatProgress(session), avatar, button, iconButton }),
@@ -1839,12 +1839,12 @@ function updateRoomPanels() {
   control.setAttribute("aria-expanded", String(layout.clientWidth > 910 ? !roomMembersHidden : chatPanel === "members"));
 }
 function roomCreateDialog() {
-  openDialog("新建会话", `<form id="room-create-form" class="dialog-body">
-    <label>会话名称<input class="input" name="title" maxlength="80" placeholder="新对话"></label>
+  openDialog(t("新建会话"), `<form id="room-create-form" class="dialog-body">
+    <label>会话名称<input class="input" name="title" maxlength="80" placeholder="${t("新对话")}"></label>
     <label>对话模式<select class="input" name="mode">${Object.entries(CHAT_MODES).map(([mode, name]) =>
       `<option value="${mode}" ${roomFilter === mode ? "selected" : ""}>${e(name)}</option>`).join("")}</select></label>
     <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">
-    ${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">新建会话</button></div></form>`);
+    ${button("close-dialog", t("取消"), "", "btn")}<button type="submit" class="btn btn-primary">${t("新建会话")}</button></div></form>`);
 }
 
 function roomAgentEditor(key) {
@@ -1869,7 +1869,7 @@ function roomAgentEditor(key) {
     <label class="room-checkbox"><input type="checkbox" name="share" ${profile.share ? "checked" : ""}> 向其他成员共享此 Agent 的回复</label>
     ${setup.mode === "collaborate" ? `<label class="room-checkbox"><input type="checkbox" name="lead" ${setup.leadKey === key ? "checked" : ""}> 作为主控 Agent</label>` : ""}
     <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">
-      ${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">保存 Agent</button></div></form>`);
+      ${button("close-dialog", t("取消"), "", "btn")}<button type="submit" class="btn btn-primary">保存 Agent</button></div></form>`);
 }
 
 function roomTargetsDialog() {
@@ -1879,7 +1879,7 @@ function roomTargetsDialog() {
     <p class="metadata">不勾选时由全体成员回复。</p><div class="room-target-list">
     ${members.map(member => `<label class="room-checkbox"><input type="checkbox" name="targets" value="${e(member.modelKey)}" ${selected.includes(member.modelKey) ? "checked" : ""}>
       ${chatModelAvatar(member.name, member.provider)}<span>${e(member.name)}</span></label>`).join("")}</div>
-    <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">应用</button></div></form>`);
+    <div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button type="submit" class="btn btn-primary">应用</button></div></form>`);
 }
 
 function roomHistoryDialog(session, key) {
@@ -1927,10 +1927,10 @@ async function showChatTeam() {
   const setup = chatSetup(session);
   const catalog = modelConfig.models || [];
   if (setup.mode === "single") {
-    openDialog("选择 AI 模型", `<form id="room-model-form" class="dialog-body">
-      <label>模型<select class="input" name="modelKey">${aiModelOptions(roomModelKey(setup))}</select></label>
-      ${!catalog.length && !modelConfig.ready ? button("connection-help", "配置模型", "arrow", "btn") : ""}
-      <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button type="submit" class="btn btn-primary">保存</button></div>
+    openDialog(t("选择 AI 模型"), `<form id="room-model-form" class="dialog-body">
+      <label>${t("模型")}<select class="input" name="modelKey">${aiModelOptions(roomModelKey(setup))}</select></label>
+      ${!catalog.length && !modelConfig.ready ? button("connection-help", t("配置模型"), "arrow", "btn") : ""}
+      <div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button type="submit" class="btn btn-primary">${t("保存")}</button></div>
     </form>`);
     return;
   }
@@ -1950,11 +1950,11 @@ async function showChatTeam() {
         ${chatModelAvatar(name, model.provider)}<span><strong>${e(name)}</strong><small>${e(model.provider)}</small></span></label>
         <select name="role-${e(model.key)}" class="input" aria-label="${e(name)} 的分工" data-role-for="${e(model.key)}" ${mode === "collaborate" ? "" : "hidden"}>${roles.map(([key, label]) =>
           `<option value="${key}" ${key === (selectedRole || roles[index % roles.length][0]) ? "selected" : ""}>${label}</option>`).join("")}</select></div>`;
-    }).join("")}</div>` : button("connection-help", "配置模型", "plus", "chat-empty-members")}
+    }).join("")}</div>` : button("connection-help", t("配置模型"), "plus", "chat-empty-members")}
     ${mode === "collaborate" && choices.length ? `<label class="chat-team-lead">汇总模型<select class="input" name="lead" data-lead="${e(setup.leadKey)}"></select></label>` : ""}
     <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">
       ${button("chat-agent-edit", "新建自定义 Agent", "plus", "btn btn-quiet", catalog.length ? "" : "disabled")}
-      ${button("close-dialog", "取消", "", "btn")}
+      ${button("close-dialog", t("取消"), "", "btn")}
       <button type="submit" class="btn btn-primary" ${choices.length ? "" : "disabled"}>保存成员</button></div></form>`, "chat-team-dialog");
   syncChatTeamForm(dialog.querySelector("#chat-team-form"));
 }
@@ -2025,42 +2025,42 @@ function setMention(key) {
 }
 function settingsPage() {
   const themes = [["light", "浅色"], ["dark", "深色"], ["system", "系统"]];
-  const themePicker = themes.map(([id, label]) => button("theme", label, "", state.settings.theme === id ? "active" : "",
+  const themePicker = themes.map(([id, label]) => button("theme", t(label), "", state.settings.theme === id ? "active" : "",
     `data-id="${id}" aria-pressed="${state.settings.theme === id}"`)).join("");
   return heading("设置") +
     `<div class="settings-grid">
       ${accountView.profileCard()}
       ${accountView.securityCard()}
       <section class="settings-card settings-appearance">
-        <h2>${icon("sun")}外观与偏好</h2>
-        <div class="setting-row"><strong>界面主题</strong><div class="segmented" role="group" aria-label="界面主题">${themePicker}</div></div>
+        <h2>${icon("sun")}${t("外观与偏好")}</h2>
+        <div class="setting-row"><strong>${t("界面主题")}</strong><div class="segmented" role="group" aria-label="${t("界面主题")}">${themePicker}</div></div>
       </section>
-      ${workspaceSettings()}
+      ${generalSettings()}
       <section class="settings-card data-settings">
-        <h2>${icon("download")}数据与备份</h2>
+        <h2>${icon("download")}${t("数据与备份")}</h2>
         <div class="settings-actions">
-          ${button("export-all", "导出工作空间", "download", "btn btn-tinted")}
-          ${button("import-backup", "恢复备份", "upload", "btn")}
-          ${rowActions("更多数据操作", button("reset", "重置工作台", "trash", "btn btn-quiet menu-danger"))}
+          ${button("export-all", t("数据备份"), "download", "btn btn-tinted")}
+          ${button("import-backup", t("数据上传"), "upload", "btn")}
+          ${rowActions(t("更多数据操作"), button("reset", t("重置工作台"), "trash", "btn btn-quiet menu-danger"))}
         </div>
         <input type="file" id="backup-input" accept="application/json,.json" hidden />
       </section>
       ${versionSettings()}
       <section class="settings-card help-settings">
-        <h2>${icon("help")}使用帮助</h2>
+        <h2>${icon("help")}${t("使用帮助")}</h2>
         <div class="settings-actions">
-          ${button("help", "打开使用帮助", "arrow", "btn")}
+          ${button("help", t("打开使用帮助"), "arrow", "btn")}
         </div>
       </section>
     </div>`;
 }
-function workspaceSettings() {
-  return `<section class="settings-card settings-workspace" data-settings-workspace aria-labelledby="workspace-settings-title">
-    <h2 id="workspace-settings-title">${icon("layers")}我的工作空间</h2>
-    <div class="settings-workspace-stats">
-      <a href="#prompts"><strong>${state.prompts.filter(prompt => prompt.favorite).length}</strong><span>收藏提示词</span></a>
-      <a href="#knowledge"><strong data-material-count>${state.documents.length + materialItems.length}</strong><span>资料</span></a>
-      <a href="#tasks"><strong>${state.sessions.length}</strong><span>累计对话</span></a>
+function generalSettings() {
+  return `<section class="settings-card settings-general" aria-labelledby="general-settings-title">
+    <h2 id="general-settings-title">${icon("settings")}${t("常规设置")}</h2>
+    <div class="setting-row">
+      <label for="interface-language">${t("选择语言")}</label>
+      <select id="interface-language" class="input">${Object.entries(LANGUAGES).map(([id, name]) =>
+        `<option value="${id}" lang="${id}" ${language === id ? "selected" : ""}>${name}</option>`).join("")}</select>
     </div>
   </section>`;
 }
@@ -2072,11 +2072,11 @@ function localAdminUrl(page) {
 function versionSettings() {
   const updateUrl = localAdminUrl("deployment");
   return `<section class="settings-card settings-version" aria-labelledby="version-settings-title">
-    <h2 id="version-settings-title">${icon("refresh")}版本与更新</h2>
-    <div class="setting-row"><strong>当前版本</strong><code data-server-version>${e(sync?.versionText ?? "—")}</code></div>
-    <div class="setting-row"><strong>更新版本</strong>
-      ${updateUrl ? `<a class="btn" href="${updateUrl}" target="_blank" rel="noopener noreferrer">${icon("external")}检查更新</a>` :
-        button("check-version", "检查版本", "refresh", "btn")}
+    <h2 id="version-settings-title">${icon("refresh")}${t("版本与更新")}</h2>
+    <div class="setting-row"><strong>${t("当前版本")}</strong><code data-server-version>${e(sync?.versionText ?? "—")}</code></div>
+    <div class="setting-row"><strong>${t("更新版本")}</strong>
+      ${updateUrl ? `<a class="btn" href="${updateUrl}" target="_blank" rel="noopener noreferrer">${icon("external")}${t("检查更新")}</a>` :
+        button("check-version", t("检查版本"), "refresh", "btn")}
     </div>
   </section>`;
 }
@@ -2086,25 +2086,25 @@ function showVersionNotice(version) {
   if (banner) banner.hidden = !version;
 }
 function workspaceSidebar(page) {
-  return `<aside class="sidebar" id="sidebar" aria-label="主导航">
+  return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
-      <a class="brand" href="#home" aria-label="智作台首页" title="智作台首页">
-        <span class="brand-mark">${icon("spark")}</span><span class="brand-name">智作台</span>
+      <a class="brand" href="#home" aria-label="${t("智作台首页")}" title="${t("智作台首页")}">
+        <span class="brand-mark">${icon("spark")}</span><span class="brand-name">${t("智作台")}</span>
       </a>
       ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
-        'aria-label="收起侧边栏" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button')}
+        `aria-label="${t("收起侧边栏")}" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button`)}
     </div>
-    <nav aria-label="工作空间导航">
-      ${button("new-chat", '<span class="sidebar-nav-label">新对话</span>', "plus", "btn btn-primary sidebar-new-chat",
-        `aria-label="新对话" title="新对话" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
+    <nav aria-label="${t("工作空间导航")}">
+      ${button("new-chat", `<span class="sidebar-nav-label">${t("新对话")}</span>`, "plus", "btn btn-primary sidebar-new-chat",
+        `aria-label="${t("新对话")}" title="${t("新对话")}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
       ${nav.filter(([id]) => id !== "settings").map(([id, label, name]) =>
-        `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" aria-label="${e(label)}" title="${e(label)}"
-          ${page === id ? 'aria-current="page"' : ""}>${icon(name)}<span class="sidebar-nav-label">${e(label)}</span></a>`,
+        `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" aria-label="${t(label)}" title="${t(label)}"
+          ${page === id ? 'aria-current="page"' : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span></a>`,
       ).join("")}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
-      <a href="#settings" class="nav-link sidebar-settings${page === "settings" ? " active" : ""}" aria-label="设置" title="设置"
-        ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">设置</span>${icon("chevron")}</a>
+      <a href="#settings" class="nav-link sidebar-settings${page === "settings" ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
+        ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">${t("设置")}</span>${icon("chevron")}</a>
     </div></div>
   </aside>`;
 }
@@ -2127,21 +2127,38 @@ function render() {
   }
   const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials" }[page] || "";
   applyTheme();
-  const title = internalPageTitles[page] || nav.find((n) => n[0] === page)[1];
+  setUiLanguage(state.settings.language);
+  document.documentElement.lang = language;
+  document.querySelector(".skip-link").textContent = t("跳到主要内容");
+  const title = t(internalPageTitles[page] || nav.find((n) => n[0] === page)[1]);
   const project = page === "projects" ? promptProject(current.id) : null;
-  document.title = project ? `${project.name} · ${title} · 智作台` : `${title} · 智作台`;
+  document.title = [project?.name, title, t("智作台")].filter(Boolean).join(" · ");
   document.body.classList.remove("sidebar-open");
   app.innerHTML = `<div class="app-shell">
     ${workspaceSidebar(page)}
-    <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="调整侧边栏宽度"
+    <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整侧边栏宽度")}"
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${SIDEBAR_MIN_WIDTH}" hidden></div>
-    <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="关闭侧边栏" tabindex="-1"></button>
+    <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
     <div class="workspace">
-      <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", "显示对话侧栏", "sidebar-open",
+      <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", t("显示对话侧栏"), "sidebar-open",
         'aria-controls="new-chat-list" aria-expanded="false" data-new-chat-toggle') : ""}</header>
-      <main class="main${pageLayout}" id="main" tabindex="-1"><div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}><span>其他页面有新修改。本页内容已保留，请选择同步版本。</span><button type="button" class="btn" data-action="export-all">导出本页副本</button><button type="button" class="btn" data-sync="use-server">采用服务器版本</button><button type="button" class="btn" data-sync="use-local">保留本页内容</button></div><div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}><span>新版本已部署。你的输入仍保留，刷新即可使用。</span><button type="button" class="btn" data-sync="reload">刷新到新版本</button></div>${{ home: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}</main></div></div>`;
+      <main class="main${pageLayout}" id="main" tabindex="-1">
+        <div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}>
+          <span>${t("其他页面有新修改。本页内容已保留，请选择同步版本。")}</span>
+          <button type="button" class="btn" data-action="export-all">${t("导出本页副本")}</button>
+          <button type="button" class="btn" data-sync="use-server">${t("采用服务器版本")}</button>
+          <button type="button" class="btn" data-sync="use-local">${t("保留本页内容")}</button>
+        </div>
+        <div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}>
+          <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
+          <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
+        </div>
+        ${{ home: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
+      </main>
+    </div>
+  </div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
-  if (page === "knowledge" || page === "settings") refreshMaterials();
+  if (page === "knowledge") refreshMaterials();
   if (page === "settings") void accountView.load();
   syncSidebar();
   syncNewChatList();
@@ -2177,7 +2194,7 @@ let confirmAction = null;
 function openDialog(title, content, className = "") {
   if (!dialog.open) dialogOrigin = document.activeElement;
   dialog.className = className;
-  dialog.innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${e(title)}</h2>${iconButton("close-dialog", "关闭弹窗", "close")}</div>${content}`;
+  dialog.innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${e(title)}</h2>${iconButton("close-dialog", t("关闭弹窗"), "close")}</div>${content}`;
   if (!dialog.open) dialog.showModal();
 }
 function closeDialog() {
@@ -2198,7 +2215,7 @@ function confirmDialog(title, description, label, fn) {
   confirmAction = fn;
   openDialog(
     title,
-    `<div class="dialog-body"><p>${e(description)}</p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}${button("confirm", e(label), "", "btn btn-danger")}</div></div>`,
+    `<div class="dialog-body"><p>${e(description)}</p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}${button("confirm", e(t(label)), "", "btn btn-danger")}</div></div>`,
   );
 }
 function conversationMenuFocus(id) {
@@ -2230,9 +2247,9 @@ function promptEditor(id = "", initial) {
       <label>一句话描述<input class="input" name="description" maxlength="200" value="${e(draft?.description || "")}" placeholder="选填"></label>
       <label>提示词内容<textarea class="input" name="content" maxlength="20000" required>${e(draft?.content || "")}</textarea></label>
       <p class="dialog-error" id="form-error" role="alert"></p>
-      <div class="dialog-actions">${saved ? button("delete-prompt", "删除", "trash", "btn btn-danger", actions) +
+      <div class="dialog-actions">${saved ? button("delete-prompt", t("删除"), "trash", "btn btn-danger", actions) +
         button("duplicate-prompt", "复制为新提示词", "copy", "btn btn-quiet", actions) : ""}
-        ${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存提示词</button></div>
+        ${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">保存提示词</button></div>
     </form>`);
 }
 function projectEditor(id = "") {
@@ -2243,23 +2260,23 @@ function projectEditor(id = "") {
       <label>项目名称<input class="input" name="name" maxlength="${MAX_PROMPT_PROJECT_NAME}" value="${e(project?.name || "")}" required autofocus></label>
       <label>描述<textarea class="input project-description-input" name="description" maxlength="${MAX_PROMPT_PROJECT_DESCRIPTION}" rows="3" placeholder="选填">${e(project?.description || "")}</textarea></label>
       <p class="dialog-error" id="form-error" role="alert"></p>
-      <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存项目</button></div>
+      <div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">保存项目</button></div>
     </form>`);
   dialog.querySelector('[name="name"]').focus();
 }
 function projectPromptPicker(id) {
   if (!promptProject(id)) throw new Error("项目已不存在。");
   openDialog("管理提示词", `<form id="project-prompts-form" class="dialog-body project-prompt-picker" data-id="${e(id)}">
-    ${searchField("project-picker-search", "搜索提示词…", "")}
+    ${searchField("project-picker-search", t("搜索提示词…"), "")}
     <div class="project-prompt-choices" role="group" aria-label="选择项目内的提示词">
       ${state.prompts.map(prompt => `<label class="project-prompt-choice">
         <input type="checkbox" name="prompts" value="${e(prompt.id)}" ${prompt.projectIds?.includes(id) ? "checked" : ""}>
         <span>${e(prompt.title)}</span>${category(prompt.category)}
       </label>`).join("")}
-      <p class="project-picker-empty" role="status" hidden>没有匹配的提示词</p>
+      <p class="project-picker-empty" role="status" hidden>${t("没有匹配的提示词")}</p>
     </div>
     <p class="dialog-error" id="form-error" role="alert"></p>
-    <div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存选择</button></div>
+    <div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">保存选择</button></div>
   </form>`);
   dialog.querySelector("#project-picker-search").focus();
 }
@@ -2282,14 +2299,14 @@ async function showMaterial(id) {
   }
   if (cycle !== chatAccountCycle || path !== location.hash || !sync.authenticated) return;
   const session = state.sessions.find(session => session.id === item.sessionId);
-  const source = materialOrigins[item.simple ? "simple" : "chat"];
+  const source = t(materialOrigins[item.simple ? "simple" : "chat"]);
   const [kind, glyph, tone] = materialKinds[item.kind] || materialKinds.file;
-  if (!preview) preview = `<div class="material-preview-fallback material-tone-${tone}">${icon(glyph)}<span>${kind}</span></div>`;
+  if (!preview) preview = `<div class="material-preview-fallback material-tone-${tone}">${icon(glyph)}<span>${t(kind)}</span></div>`;
   openDialog(item.name, `<div class="dialog-body">
     <p class="metadata">${source} · ${e(session?.title || item.sessionTitle)} · ${materialSize(item.size)}</p>
     ${preview}<div class="dialog-actions">
-    ${session ? `<a class="btn" href="${conversationHref(session)}">${icon("chat")}查看来源</a>` : ""}
-    <a class="btn btn-primary" href="${fileUrl}?download=1" download>${icon("download")}下载</a></div></div>`, "material-dialog");
+    ${session ? `<a class="btn" href="${conversationHref(session)}">${icon("chat")}${t("查看来源")}</a>` : ""}
+    <a class="btn btn-primary" href="${fileUrl}?download=1" download>${icon("download")}${t("下载")}</a></div></div>`, "material-dialog");
 }
 function showDocument(id) {
   const d = state.documents.find((d) => d.id === id);
@@ -2302,20 +2319,20 @@ function showDocument(id) {
 function showSearch() {
   searchScope = "all";
   openDialog(
-    "搜索工作空间",
+    t("搜索工作空间"),
     `<div class="global-search-input">${icon("search")}<input type="search" id="global-search" role="combobox"
-      aria-label="搜索任务、提示词、对话与资料" aria-controls="global-results" aria-expanded="false"
-      aria-autocomplete="list" maxlength="100" placeholder="搜索工作空间…" autocomplete="off" autofocus /></div>
-    <div class="global-search-scopes" role="group" aria-label="搜索范围">
-      ${searchScopes.map(([id, label]) => button("search-scope", label, "", "global-search-scope",
+      aria-label="${t("搜索任务、提示词、对话与资料")}" aria-controls="global-results" aria-expanded="false"
+      aria-autocomplete="list" maxlength="100" placeholder="${t("搜索工作空间…")}" autocomplete="off" autofocus /></div>
+    <div class="global-search-scopes" role="group" aria-label="${t("搜索范围")}">
+      ${searchScopes.map(([id, label]) => button("search-scope", t(label), "", "global-search-scope",
         `data-id="${id}" aria-pressed="${id === searchScope}"`)).join("")}
     </div>
     <div class="search-results">
-      <div id="global-results" role="listbox" aria-label="搜索结果"></div>
+      <div id="global-results" role="listbox" aria-label="${t("搜索结果")}"></div>
       <p class="global-search-empty" data-search-empty hidden></p>
     </div>
     <span class="visually-hidden" data-search-status aria-live="polite"></span>
-    <div class="search-help" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span></div>`,
+    <div class="search-help" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> ${t("选择")}</span><span><kbd>↵</kbd> ${t("打开")}</span><span><kbd>Esc</kbd> ${t("关闭")}</span></div>`,
     "search-dialog",
   );
   dialog.querySelector("#dialog-title").classList.add("visually-hidden");
@@ -2569,7 +2586,7 @@ function syncNewChatList() {
   workspace.querySelector(".new-chat-list-backdrop").hidden = !drawer;
   workspace.querySelector("[data-chat-list-resize]").hidden = mobile.matches || !visible;
   const toggle = app.querySelector("[data-new-chat-toggle]");
-  const label = visible ? "隐藏对话侧栏" : "显示对话侧栏";
+  const label = t(visible ? "隐藏对话侧栏" : "显示对话侧栏");
   toggle.setAttribute("aria-expanded", String(visible));
   toggle.setAttribute("aria-label", label);
   toggle.title = label;
@@ -2619,7 +2636,7 @@ function syncSidebar() {
     toggle.focus({ preventScroll: true });
   sidebar.setAttribute("aria-hidden", String(hidden));
   document.querySelector(".main").inert = drawerOpen;
-  const label = expanded ? "收起侧边栏" : "展开侧边栏";
+  const label = t(expanded ? "收起侧边栏" : "展开侧边栏");
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.setAttribute("aria-label", label);
   toggle.innerHTML = icon(expanded ? "sidebar-close" : "sidebar-open") + `<span data-sidebar-toggle-label aria-hidden="true">${label}</span>`;
@@ -2835,9 +2852,9 @@ async function handleAction(target) {
       if (roomRuns.busy() || chatPending) throw new Error("请先完成当前回复。");
       const item = session?.messages.find(message => message.id === id && message.role === "user");
       if (!item) break;
-      openDialog("编辑消息", `<form id="room-message-form" class="dialog-body" data-id="${e(id)}">
+      openDialog(t("编辑消息"), `<form id="room-message-form" class="dialog-body" data-id="${e(id)}">
         <label>消息<textarea name="content" class="input" required maxlength="20000" rows="7">${e(item.content)}</textarea></label>
-        <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}
+        <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}
         <button type="submit" class="btn btn-primary">保存消息</button></div></form>`);
       break;
     }
@@ -3167,9 +3184,9 @@ async function handleAction(target) {
     case "rename-session": {
       const record = state.sessions.find(item => item.id === id);
       if (!record) throw new Error("这段对话已不存在。");
-      openDialog("重命名对话",
+      openDialog(t("重命名对话"),
         `<form id="session-name-form" class="dialog-body" data-id="${e(id)}"><label>对话名称<input class="input" name="title" maxlength="80" required autofocus value="${e(record.title)}"></label>
-          <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存名称</button></div></form>`);
+          <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">保存名称</button></div></form>`);
       break;
     }
     case "open-session":
@@ -3307,11 +3324,11 @@ async function handleAction(target) {
     case "document-tag": {
       const document = state.documents.find(item => item.id === id);
       if (!document) throw new Error("这份资料已不存在。");
-      openDialog("编辑资料",
+      openDialog(t("编辑资料"),
         `<form class="dialog-body" id="tag-form" data-id="${e(id)}">
           <label>名称<input class="input" name="name" required maxlength="300" value="${e(document.name)}"></label>
           <label>标签名称<input class="input" name="tag" required maxlength="30" value="${e(document.tag)}"></label>
-          <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", "取消", "", "btn")}<button class="btn btn-primary" type="submit">保存资料</button></div>
+          <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">保存资料</button></div>
         </form>`);
       break;
     }
@@ -3397,7 +3414,7 @@ async function handleAction(target) {
       }
       break;
     case "export-all":
-      exportJSON("智作台-工作空间备份.json", state);
+      exportJSON(language === "en" ? "zhizuotai-workspace-backup.json" : "智作台-工作空间备份.json", state);
       break;
     case "export-history":
       exportJSON("智作台-历史对话.json", sortedConversations());
@@ -3407,8 +3424,8 @@ async function handleAction(target) {
       break;
     case "reset":
       confirmDialog(
-        "重置整个工作台？",
-        "任务、对话、手动导入的资料和提示词项目将被清除，提示词和设置恢复初始值。此操作无法撤销。",
+        t("重置整个工作台？"),
+        t("任务、对话、手动导入的资料和提示词项目将被清除，提示词和设置恢复初始值。此操作无法撤销。"),
         "确认重置",
         () => {
           const next = createInitialState();
@@ -3442,7 +3459,9 @@ async function handleAction(target) {
           throw new Error("暂时无法读取运行版本，请稍后重试。");
         const newer = status.version !== sync.version;
         showVersionNotice(newer ? status.version : "");
-        toast(newer ? `服务端已部署 ${status.version.slice(0, 12)}，刷新后使用。` : `当前运行 ${status.version.slice(0, 12)}。`);
+        const version = status.version.slice(0, 12);
+        if (language === "en") toast(newer ? `Version ${version} is available. Refresh to load it.` : `Running version ${version}.`);
+        else toast(newer ? `服务端已部署 ${version}，刷新后使用。` : `当前运行 ${version}。`);
       } finally { target.disabled = false; }
       break;
     }
@@ -3454,8 +3473,8 @@ async function handleAction(target) {
     }
     case "help":
       openDialog(
-        "欢迎使用智作台",
-        `<div class="dialog-body"><ol class="help-list"><li>从新对话开始，或在提示词库选择一个模板。</li><li>发送后调用服务端配置的模型，保存真实回答和任务结果。</li><li>支持多轮会话、重新生成、复制和导出。Token 用量可在服务端总览查看。</li><li>在任务中记录待办；在插件中连接外部服务，选择对话工具并确认具体操作。</li><li>使用 Ctrl / ⌘ + K 搜索，按 Esc 关闭弹窗。</li></ol>${notice("会话由本机数据库保存。发送的消息和所选文本会交给配置的模型服务处理。")}</div>`,
+        t("欢迎使用智作台"),
+        `<div class="dialog-body"><ol class="help-list"><li>${t("从新对话开始，或在提示词库选择一个模板。")}</li><li>${t("发送后调用服务端配置的模型，保存真实回答和任务结果。")}</li><li>${t("支持多轮会话、重新生成、复制和导出。Token 用量可在服务端总览查看。")}</li><li>${t("在任务中记录待办；在插件中连接外部服务，选择对话工具并确认具体操作。")}</li><li>${t("使用 Ctrl / ⌘ + K 搜索，按 Esc 关闭弹窗。")}</li></ol>${notice(t("会话由本机数据库保存。发送的消息和所选文本会交给配置的模型服务处理。"))}</div>`,
       );
       break;
   }
@@ -3837,6 +3856,11 @@ document.addEventListener("change", async (event) => {
       documentFilter = "全部";
       syncDocumentResults();
     }
+    if (target.id === "interface-language" && Object.hasOwn(LANGUAGES, target.value) && target.value !== language) {
+      mutate(next => { next.settings.language = target.value; });
+      render();
+      app.querySelector("#interface-language")?.focus({ preventScroll: true });
+    }
     if (target.id === "file-input" && target.files.length) {
       const files = [...target.files];
       await queueFiles(files);
@@ -3855,12 +3879,17 @@ document.addEventListener("change", async (event) => {
       if (cycle !== chatAccountCycle) return;
       if (!validateState(next))
         throw new Error("备份格式不符合智作台的数据规范，未修改当前数据。");
+      const { prompts, promptProjects = [], sessions, documents, todos = [] } = next;
+      const backupSummary = language === "en"
+        ? `This replaces the current workspace. The backup contains ${prompts.length} prompts, ${promptProjects.length} prompt projects, ${sessions.length} conversations, ${documents.length} materials, and ${todos.length} tasks.`
+        : `将替换当前工作空间。备份包含 ${prompts.length} 条提示词、${promptProjects.length} 个提示词项目、${sessions.length} 段会话、${documents.length} 份资料和 ${todos.length} 项任务。`;
       confirmDialog(
-        "恢复这份备份？",
-        `将替换当前工作空间。备份包含 ${next.prompts.length} 条提示词、${(next.promptProjects || []).length} 个提示词项目、${next.sessions.length} 段会话、${next.documents.length} 份资料和 ${(next.todos || []).length} 项任务。`,
+        t("恢复这份备份？"),
+        backupSummary,
         "替换并恢复",
         () => {
           if (cycle !== chatAccountCycle || chatPending) throw new Error("工作空间状态已变化，请结束当前回复并重新选择备份。");
+          if (next.settings.language === undefined && state.settings.language !== undefined) next.settings.language = state.settings.language;
           persist(next);
           drafts.clear();
           draftTypes.clear();
@@ -3876,7 +3905,7 @@ document.addEventListener("change", async (event) => {
         },
       );
       const actions = dialog.querySelector(".dialog-actions");
-      actions.insertAdjacentHTML("afterbegin", button("export-all", "先导出当前副本", "download", "btn btn-quiet"));
+      actions.insertAdjacentHTML("afterbegin", button("export-all", t("先导出当前副本"), "download", "btn btn-quiet"));
       target.value = "";
     }
   } catch (error) {

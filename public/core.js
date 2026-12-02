@@ -1,4 +1,5 @@
 import { validateWorkflows } from "./workflow-core.js";
+import { LANGUAGES } from "./locale.js";
 
 export const STORAGE_KEY = "zhizuotai.workspace.v1";
 export const CATEGORIES = ["写作", "营销", "编程", "办公", "学习"];
@@ -237,6 +238,8 @@ export function validateState(value) {
   if (!value || value.version !== 1 || !value.settings) return false;
   if (
     !["light", "dark", "system"].includes(value.settings.theme) ||
+    (value.settings.language !== undefined &&
+      (typeof value.settings.language !== "string" || !Object.hasOwn(LANGUAGES, value.settings.language))) ||
     !Object.hasOwn(MODELS, value.settings.model) ||
     (value.settings.modelKey !== undefined && value.settings.modelKey !== '' && !isModelKey(value.settings.modelKey))
   )

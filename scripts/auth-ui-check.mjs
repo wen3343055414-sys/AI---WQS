@@ -704,7 +704,12 @@ try {
   await page.locator('#sidebar a[href="#settings"]').click();
   await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
   await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
-  await page.getByRole("heading", { name: "我的工作空间", exact: true }).waitFor();
+  const general = page.getByRole("region", { name: "常规设置", exact: true });
+  await general.waitFor();
+  assert.equal(await page.locator("#main").getByText(/^(我的工作空间|收藏提示词|资料|累计对话|导出工作空间|恢复备份)$/).count(), 0);
+  const languagePicker = page.locator("#interface-language");
+  assert.equal(await general.getByRole("combobox", { name: "选择语言", exact: true }).inputValue(), "zh-CN");
+  assert.deepEqual(await languagePicker.locator("option").allTextContents(), ["简体中文", "English"]);
   assert.equal(await page.locator("[data-current-account]").innerText(), "admin");
   assert.equal(await page.getByRole("heading", { name: "使用帮助", exact: true }).count(), 1);
   const versions = page.getByRole("region", { name: "版本与更新", exact: true });
@@ -946,7 +951,8 @@ try {
     await page.locator('#sidebar a[href="#settings"]').click();
     await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
     await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
-    await page.getByRole("heading", { name: "我的工作空间", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "常规设置", exact: true }).waitFor();
+    assert.ok(await page.getByRole("combobox", { name: "选择语言", exact: true }).isVisible());
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Settings must fit mobile width");
     await page.screenshot({ path: path.join(output, "settings-account-mobile-" + width + ".png") });
     await page.goto(base + "/#home");
@@ -1126,6 +1132,59 @@ try {
     await page.screenshot({ path: path.join(output, "register-mobile-" + width + ".png") });
     await page.getByRole("button", { name: "去登录", exact: true }).click();
   }
+  const settingsContext = await browser.newContext({ viewport: { width: 1440, height: 960 } });
+  const settingsPage = await settingsContext.newPage();
+  settingsPage.on("pageerror", error => errors.push(error.message));
+  try {
+    const signIn = async (account, password) =>
+      assert.equal((await settingsContext.request.post(base + "/api/login", { data: { account, password } })).status(), 200);
+    await signIn("admin", password);
+    await settingsPage.goto(base + "/#settings");
+    await settingsPage.waitForFunction(() => !document.body.classList.contains("server-locked"));
+    const languagePicker = settingsPage.locator("#interface-language");
+    const backupDownload = settingsPage.waitForEvent("download");
+    await settingsPage.getByRole("button", { name: "数据备份", exact: true }).click();
+    const backup = JSON.parse(await readFile(await (await backupDownload).path(), "utf8"));
+    assert.ok(backup.prompts.some(prompt => prompt.title === "原有工作空间记录"));
+    delete backup.settings.language;
+    const savedLanguage = value => settingsPage.waitForFunction(async expected => {
+      const result = await (await fetch("/api/workspace", { cache: "no-store" })).json();
+      return result.state?.settings.language === expected;
+    }, value, { polling: 150 });
+
+    await languagePicker.selectOption("en");
+    await settingsPage.getByRole("heading", { name: "General settings", exact: true }).waitFor();
+    assert.equal(await settingsPage.locator("html").getAttribute("lang"), "en");
+    assert.equal(await settingsPage.getByRole("combobox", { name: "Choose language", exact: true }).inputValue(), "en");
+    assert.ok(await settingsPage.locator("#sidebar").getByRole("link", { name: "Settings", exact: true }).isVisible());
+    assert.ok(await settingsPage.getByRole("heading", { name: "Account and security", exact: true }).isVisible());
+    assert.ok(await settingsPage.getByRole("button", { name: "Edit profile", exact: true }).isVisible());
+    await savedLanguage("en");
+    await settingsPage.reload();
+    await settingsPage.getByRole("heading", { name: "General settings", exact: true }).waitFor();
+    assert.equal(await languagePicker.inputValue(), "en");
+    await settingsPage.goto(base + "/#new-chat");
+    await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
+    assert.equal(await settingsPage.locator("#message-input").getAttribute("placeholder"), "Ask a question or describe what you want to do…");
+    await settingsPage.goto(base + "/#settings");
+    const backupChooser = settingsPage.waitForEvent("filechooser");
+    await settingsPage.getByRole("button", { name: "Upload backup", exact: true }).click();
+    await (await backupChooser).setFiles({ name: "workspace.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+    await settingsPage.getByRole("heading", { name: "Restore this backup?", exact: true }).waitFor();
+    await settingsPage.getByRole("button", { name: "Replace and restore", exact: true }).click();
+    await settingsPage.getByText("Backup restored", { exact: true }).waitFor();
+    assert.equal(await languagePicker.inputValue(), "en");
+    await languagePicker.selectOption("zh-CN");
+    await savedLanguage("zh-CN");
+    await settingsPage.getByRole("heading", { name: "常规设置", exact: true }).waitFor();
+    await languagePicker.selectOption("en");
+    await savedLanguage("en");
+    await signIn("bob", bobPassword);
+    await settingsPage.reload();
+    await settingsPage.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "bob" &&
+      !document.body.classList.contains("server-locked"));
+    assert.equal(await languagePicker.inputValue(), "zh-CN");
+  } finally { await settingsContext.close(); }
   assert.deepEqual(errors, []);
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
@@ -1134,6 +1193,7 @@ try {
   console.log("Sidebar verification passed: brand-side toggle, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
   console.log("Personal profile and account security passed: avatar chooser, saved photo and bio after reload, email and phone changes, password confirmation, session and history dialogs, account closure, account switching and responsive settings.");
+  console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();
