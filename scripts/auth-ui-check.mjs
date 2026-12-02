@@ -146,15 +146,16 @@ try {
   const assertNavigation = async () => {
     await assertSidebarHeaderToggle();
     assert.deepEqual(await page.locator("#sidebar nav .nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-      ["#todo", "#home", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
+      ["#home", "#todo", "#usage", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
-    assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "模型用量");
+    assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
+    assert.equal(await page.locator('#sidebar nav a[href="#usage"]').innerText(), "模型用量");
     assert.ok(await page.locator("#sidebar").evaluate(element => {
       const start = element.querySelector(".sidebar-new-chat").getBoundingClientRect();
       const home = element.querySelector('a.nav-link[href="#home"]').getBoundingClientRect();
-      return start.bottom <= home.top;
-    }), "New conversation must appear above Home");
+      return home.bottom <= start.top;
+    }), "Home must appear above New conversation");
   };
   const waitDesktopSidebar = async (expanded, width) => {
     await page.waitForFunction(({ expanded, width }) => {
@@ -266,7 +267,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
   assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
   const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
-  assert.equal(await railControls.count(), 11);
+  assert.equal(await railControls.count(), 12);
   assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
     control.title && control.title === control.getAttribute("aria-label") &&
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
@@ -274,6 +275,8 @@ try {
   await page.locator("#sidebar .brand").focus();
   await page.keyboard.press("Tab");
   assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator('#sidebar nav a[href="#home"]').evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
   assert.ok(await page.locator("#sidebar .sidebar-new-chat").evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
@@ -332,13 +335,37 @@ try {
   assert.equal(await storageFallback.locator("[data-menu-button]").getAttribute("aria-expanded"), "true");
   await storageFallback.close();
 
-  await page.goto(base + "/#home");
+  await page.goto(base + "/");
   await assertNavigation();
   assert.equal(await page.locator("#chat-session-list, #sidebar-search").count(), 0);
   const syncedPin = (await (await context.request.get(base + "/api/workspace")).json()).state.sessions.find(session => session.id === olderSessionId);
   assert.equal(syncedPin.pinned, true);
-  await page.getByRole("heading", { name: "模型用量", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "首页", exact: true }).waitFor();
+  const home = page.locator(".main-home");
+  const homeNav = page.locator('#sidebar nav a[href="#home"]');
+  assert.equal(await homeNav.getAttribute("aria-current"), "page");
+  await page.waitForFunction(() => document.querySelector(".home-hero-art")?.naturalWidth > 0);
+  const recent = home.getByRole("region", { name: "最近对话", exact: true });
+  await recent.getByRole("link", { name: "整理产品方案", exact: true }).waitFor();
+  assert.deepEqual(await recent.locator("li a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
+    ["#chat/" + newerSessionId, "#chat/" + olderSessionId]);
+  assert.deepEqual(await home.locator(".home-shortcut").evaluateAll(links => links.map(link => link.getAttribute("href"))),
+    ["#chat", "#projects", "#workflows", "#knowledge"]);
+  const homeSearch = home.getByRole("button", { name: "搜索工作空间", exact: true });
+  await homeSearch.click();
+  await quickInput.waitFor();
+  await page.keyboard.press("Escape");
+  assert.ok(await homeSearch.evaluate(element => element === document.activeElement));
   await page.screenshot({ path: path.join(output, "navigation-home-desktop.png") });
+  await recent.getByRole("link", { name: "整理产品方案", exact: true }).click();
+  await page.waitForURL("**/#chat/" + olderSessionId);
+  await page.locator('#sidebar nav a[href="#usage"]').click();
+  await page.getByRole("heading", { name: "模型用量", exact: true }).waitFor();
+  await page.waitForURL("**/#usage");
+  await page.locator("#sidebar .brand").click();
+  await home.getByRole("heading", { name: "首页", exact: true }).waitFor();
+  await home.getByRole("button", { name: "新对话", exact: true }).click();
+  await page.waitForURL("**/#new-chat");
   await page.locator('#sidebar a[href="#todo"]').click();
   await page.getByRole("heading", { name: "任务", exact: true }).waitFor();
   assert.equal(await page.locator('#sidebar a[href="#todo"]').getAttribute("aria-current"), "page");
@@ -896,6 +923,10 @@ try {
     await page.goto(base + "/#home");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator(".topbar [data-menu-button]").count(), 1);
+    await home.getByRole("heading", { name: "首页", exact: true }).waitFor();
+    assert.ok(await home.evaluate(main => main.scrollWidth === main.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await home.locator(".home-shortcut-grid").evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(" ").length), 2);
+    await page.screenshot({ path: path.join(output, "navigation-home-mobile-" + width + ".png") });
     await openQuickSearch();
     await quickInput.fill("整理");
     await quickResults.getByRole("option", { name: /整理产品方案/ }).waitFor();
@@ -919,6 +950,8 @@ try {
     await drawerBrand.focus();
     await page.keyboard.press("Tab");
     assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
+    await page.keyboard.press("Tab");
+    assert.ok(await homeNav.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Tab");
     assert.ok(await page.locator("#sidebar .sidebar-new-chat").evaluate(element => element === document.activeElement));
     await drawerSettings.focus();
@@ -1002,7 +1035,7 @@ try {
     assert.equal(await page.locator(".plugin-catalog-card").count(), 2);
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Plugins must fit mobile width");
     await page.screenshot({ path: path.join(output, "features-plugins-mobile-" + width + ".png") });
-    for (const [route, heading] of [["home", "模型用量"], ["models", "模型广场"], ["prompts", "提示词库"], ["knowledge", "资料空间"]]) {
+    for (const [route, heading] of [["usage", "模型用量"], ["models", "模型广场"], ["prompts", "提示词库"], ["knowledge", "资料空间"]]) {
       await page.goto(base + "/#" + route);
       await page.getByRole("heading", { name: heading, exact: true }).waitFor();
       assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), route + " must fit mobile width " + width);
@@ -1168,6 +1201,9 @@ try {
     await settingsPage.reload();
     await settingsPage.getByRole("heading", { name: "General settings", exact: true }).waitFor();
     assert.equal(await languagePicker.inputValue(), "en");
+    await settingsPage.locator('#sidebar nav a[href="#home"]').click();
+    await settingsPage.getByRole("heading", { name: "Home", exact: true }).waitFor();
+    await settingsPage.getByRole("region", { name: "Pending tasks", exact: true }).waitFor();
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
     assert.equal(await settingsPage.locator("#message-input").getAttribute("placeholder"), "Ask a question or describe what you want to do…");
@@ -1199,8 +1235,27 @@ try {
     await settingsPage.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "bob" &&
       !document.body.classList.contains("server-locked"));
     assert.equal(await languagePicker.inputValue(), "zh-CN");
+    await settingsPage.goto(base + "/#home");
+    const pending = settingsPage.getByRole("region", { name: "待办任务", exact: true });
+    await pending.getByText("暂无待办任务", { exact: true }).waitFor();
+    await settingsPage.getByRole("region", { name: "最近对话", exact: true }).getByText("暂无对话").waitFor();
+    await pending.getByRole("button", { name: "新建任务", exact: true }).click();
+    const task = settingsPage.locator("#todo-form");
+    await task.getByLabel("任务名称", { exact: true }).fill("首页联调待办");
+    await task.getByLabel("截止日期", { exact: true }).fill("2024-06-20");
+    await task.getByRole("button", { name: "保存任务", exact: true }).click();
+    await pending.getByRole("button", { name: /首页联调待办.*已逾期/ }).click();
+    await task.getByLabel("任务名称", { exact: true }).fill("首页联调待办已编辑");
+    await task.getByRole("button", { name: "保存任务", exact: true }).click();
+    await pending.getByRole("button", { name: /首页联调待办已编辑/ }).waitFor();
+    await settingsPage.waitForURL("**/#home");
+    await settingsPage.waitForFunction(async () => {
+      const result = await (await fetch("/api/workspace", { cache: "no-store" })).json();
+      return result.state?.todos?.some(item => item.title === "首页联调待办已编辑");
+    }, undefined, { polling: 150 });
   } finally { await settingsContext.close(); }
   assert.deepEqual(errors, []);
+  console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");

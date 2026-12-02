@@ -6,6 +6,8 @@ await mkdir(output, { recursive: true });
 for (const name of [
   "index.html",
   "styles.css",
+  "home.css",
+  "home-orbit.webp",
   "app.js",
   "core.js",
   "locale.js",

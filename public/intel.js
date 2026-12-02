@@ -127,7 +127,7 @@ export class IntelligenceView {
       if (this.notificationsEnabled()) {
         try {
           const notification = new Notification('智作台 · 订阅提醒', { body: fresh.length === 1 ? fresh[0].title : `${fresh.length} 条新提醒`, tag: 'wqs-intelligence' });
-          notification.onclick = () => { window.focus(); this.setView('alerts'); location.hash = '#home'; };
+          notification.onclick = () => { window.focus(); this.setView('alerts'); location.hash = '#intelligence'; };
         }
         catch { /* In-app alerts are kept even if device notifications are unavailable. */ }
       }

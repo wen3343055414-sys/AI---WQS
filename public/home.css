@@ -1,0 +1,218 @@
+.main-home {
+  max-width: 1420px;
+  container-type: inline-size;
+}
+.sidebar nav > .nav-link[href="#home"] { margin-bottom: 8px; }
+
+.home-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: 264px;
+  padding: 35px clamp(24px, 4.5cqi, 62px);
+  overflow: hidden;
+  border: 1px solid #2c466c;
+  border-radius: 20px;
+  color: #f5f8ff;
+  background: radial-gradient(ellipse at 70% 15%, #1c3355, transparent 64%), #101d35;
+  box-shadow: var(--panel-shadow);
+}
+.home-hero-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -2;
+  width: min(68%, 655px);
+  height: 100%;
+  object-fit: cover;
+  object-position: 65% 47%;
+  mask-image: linear-gradient(90deg, transparent, #000 28%);
+}
+.home-hero::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #101d35 12%, #101d35e3 29%, #101d3520 64%, transparent);
+  content: "";
+  pointer-events: none;
+}
+.home-hero-content { min-width: 0; }
+.home-hero time {
+  color: #adcaed;
+  font-size: 13px;
+  font-weight: 550;
+}
+.home-hero h1 {
+  margin: 8px 0 23px;
+  font-size: clamp(36px, 5.3cqi, 56px);
+  font-weight: 740;
+  letter-spacing: -.035em;
+  line-height: 1.1;
+}
+.home-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.home-hero-actions .btn { min-height: 42px; border-radius: 9px; }
+.home-hero .home-start {
+  border-color: #b5d5ff;
+  color: #123159;
+  background: #b5d5ff;
+}
+.home-hero .home-start:hover { background: #e8f3ff; border-color: #e8f3ff; }
+.home-hero .home-search {
+  border-color: #6d8bb283;
+  color: #e4efff;
+  background: #253c6094;
+}
+.home-hero .home-search:hover { background: #33537d; border-color: #82a8d7; }
+.home-hero :focus-visible { outline-color: #c3e3ff; }
+
+.home-shortcuts { margin-block: 26px 23px; }
+.home-shortcuts h2, .home-panel h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 680;
+  line-height: 1.4;
+}
+.home-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+  margin-top: 12px;
+}
+.home-tone-blue { --home-icon: var(--blue); --home-wash: var(--blue-bg); }
+.home-tone-purple { --home-icon: var(--purple); --home-wash: var(--purple-bg); }
+.home-tone-green { --home-icon: var(--green); --home-wash: var(--green-bg); }
+.home-tone-cyan {
+  --home-icon: color-mix(in srgb, var(--blue) 60%, var(--green));
+  --home-wash: color-mix(in srgb, var(--blue-bg) 45%, var(--green-bg));
+}
+.home-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 69px;
+  padding: 10px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+  transition: border-color .15s, background .15s;
+}
+.home-shortcut:hover { border-color: var(--home-icon); background: var(--soft); }
+.home-shortcut-icon, .home-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 10px;
+  color: var(--home-icon);
+  background: var(--home-wash);
+}
+.home-shortcut-icon .icon { width: 20px; height: 20px; }
+.home-shortcut strong { min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.home-shortcut > .icon { width: 15px; height: 15px; margin-inline-start: auto; color: var(--muted); }
+
+.home-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  gap: 13px;
+  align-items: start;
+}
+.home-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+.home-panel > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 55px;
+  padding: 16px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.home-panel > header a {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.home-panel > header a:hover { color: var(--primary); }
+.home-panel > header a .icon { width: 14px; height: 14px; }
+.home-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 7px;
+  list-style: none;
+}
+.home-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--text);
+  background: transparent;
+  text-align: start;
+}
+.home-row:hover { background: var(--soft); }
+.home-row-icon { width: 35px; height: 35px; border-radius: 8px; }
+.home-row-icon .icon { width: 17px; height: 17px; }
+.home-row-text { flex: 1; min-width: 0; }
+.home-row-text :is(strong, small, time) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-row-text strong { font-weight: 640; }
+.home-row-text small, .home-task-date, .home-row-date { color: var(--muted); font-size: 11px; }
+.home-row-date { flex-shrink: 0; }
+.home-task-date.is-overdue { color: var(--danger); }
+.home-row > .icon { width: 15px; height: 15px; color: var(--muted); }
+.home-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  min-height: 130px;
+  margin: 0;
+  padding: 19px;
+  color: var(--muted);
+  text-align: center;
+}
+.home-empty p { margin: 0; }
+
+@container (max-width: 740px) {
+  .home-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 580px) {
+  .home-hero { min-height: 204px; border-radius: 15px; padding: 24px 19px; }
+  .home-hero-art { width: 77%; opacity: .78; object-position: 63% center; }
+  .home-hero::after { background: linear-gradient(90deg, #101d35, #101d35d6 30%, #101d3500 90%); }
+  .home-shortcuts { margin-block: 20px 17px; }
+  .home-shortcut-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .home-shortcut { min-height: 56px; padding-inline: 9px; gap: 8px; }
+  .home-shortcut-icon { width: 32px; height: 32px; border-radius: 8px; }
+  .home-shortcut-icon .icon { width: 17px; height: 17px; }
+  .home-panel > header { padding-inline: 13px; }
+  .home-row { padding-inline: 6px; gap: 8px; }
+}
+@container (max-width: 330px) {
+  .home-shortcut > .icon { display: none; }
+  .home-hero-actions .btn { padding-inline: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-shortcut { transition: none; }
+}

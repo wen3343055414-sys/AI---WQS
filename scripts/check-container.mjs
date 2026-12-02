@@ -31,12 +31,14 @@ try {
     ["/intel.js", "javascript"],
     ["/intel.css", "text/css"],
     ["/styles.css", "text/css"],
+    ["/home.css", "text/css"],
+    ["/home-orbit.webp", "image/webp"],
     ["/favicon.svg", "image/svg+xml"],
   ]) {
     const asset = await get(path);
     assert.equal(asset.status, 200, path);
     assert.ok(asset.headers.get("content-type").includes(mime), path);
-    assert.ok((await asset.text()).length > 0, path);
+    assert.ok((await asset.arrayBuffer()).byteLength > 0, path);
   }
 
   for (const path of ["/.env", "/.git/config", "/src/server.js", "/package.json"]) {

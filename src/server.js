@@ -24,6 +24,8 @@ if (!host.trim() || !/^\d+$/.test(portValue) || Number(portValue) > 65535) {
 const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
+  ["/home.css", ["home.css", "text/css; charset=utf-8"]],
+  ["/home-orbit.webp", ["home-orbit.webp", "image/webp"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/chat-center.js", ["chat-center.js", "text/javascript; charset=utf-8"]],
   ["/model-brand.js", ["model-brand.js", "text/javascript; charset=utf-8"]],
