@@ -55,6 +55,7 @@ import { AIChatLayout, ConversationSidebar, ConversationList, ChatHeader, AgentM
 
 const paths = {
   square: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+  home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9Z"/><path d="M9 21v-7h6v7"/>',
   spark:
     '<path d="m14 3 2.5 6.5L23 12l-6.5 2.5L14 21l-2.5-6.5L5 12l6.5-2.5L14 3Z"/><path d="m4 2 .8 2.2L7 5l-2.2.8L4 8l-.8-2.2L1 5l2.2-.8L4 2Z"/>',
   puzzle: '<path d="M8 3H3v5a3 3 0 1 1 0 6v7h7a3 3 0 1 1 6 0h5v-7a3 3 0 1 0 0-6V3h-7a3 3 0 1 1-6 0Z"/>',
@@ -142,8 +143,9 @@ function rowActions(label, ...actions) {
   return `<details class="row-actions"><summary class="icon-button" aria-label="${e(label)}" title="${e(label)}">${icon("more")}</summary><div class="row-action-list">${actions.join("")}</div></details>`;
 }
 const nav = [
+  ["home", "首页", "home"],
   ["todo", "任务", "list"],
-  ["home", "模型用量", "chart"],
+  ["usage", "模型用量", "chart"],
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
   ["models", "模型广场", "orbit"],
@@ -154,6 +156,7 @@ const nav = [
   ["settings", "设置", "settings"],
 ];
 const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析" };
+const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
 const searchScopes = [
   ["all", "全部"],
   ["chat", "对话", ["session", "task"]],
@@ -1290,6 +1293,74 @@ function todoPage() {
       <div id="todo-results" aria-live="polite">${todoResults()}</div>
     </section>`;
 }
+function homeConversations(sessions, formatDate) {
+  if (!sessions.length) return `<p class="home-empty">${t("暂无对话")}</p>`;
+  return `<ul class="home-list">${sessions.map(session => {
+    const kind = session.simple ? "新对话" : "AI 对话";
+    const preview = session.messages.findLast(message => !message.demo)?.content.trim().replace(/\s+/g, " ") || "";
+    return `<li><a class="home-row" href="${conversationHref(session)}" aria-label="${e(session.title)}">
+      <span class="home-row-icon home-tone-blue">${icon(session.simple ? "chat" : "users")}</span>
+      <span class="home-row-text"><strong>${e(session.title)}</strong>
+        <small>${t(kind)}${preview ? " · " + e(truncateText(preview, 100)) : ""}</small></span>
+      <time class="home-row-date" datetime="${e(session.updatedAt)}">${formatDate(new Date(session.updatedAt))}</time>
+      ${icon("chevron")}
+    </a></li>`;
+  }).join("")}</ul>`;
+}
+function homeTasks(tasks, today, formatDate) {
+  if (!tasks.length) return `<div class="home-empty"><p>${t("暂无待办任务")}</p>
+    ${button("new-todo", t("新建任务"), "plus", "btn btn-tinted")}</div>`;
+  return `<ul class="home-list">${tasks.map(task => {
+    const due = task.dueDate;
+    const overdue = due && due < today;
+    const day = due && (due.slice(0, 4) === today.slice(0, 4) ? formatDate(new Date(due)) : due);
+    const label = overdue ? `${t("已逾期")} · ${day}` : due === today ? t("今天到期") : day;
+    return `<li>${button("edit-todo", `<span class="home-row-icon home-tone-green">${icon("list")}</span>
+      <span class="home-row-text"><strong>${e(task.title)}</strong>
+        ${due ? `<time class="home-task-date${overdue ? " is-overdue" : ""}" datetime="${e(due)}">${label}</time>` : ""}</span>
+      ${icon("chevron")}`, "", "home-row", `data-id="${e(task.id)}"`)}</li>`;
+  }).join("")}</ul>`;
+}
+function homePage() {
+  const [today] = todoDateRange();
+  const displayedDay = new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: "Asia/Shanghai" });
+  const formatDate = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "Asia/Shanghai" }).format;
+  const recent = sortedConversations().filter(session => !session.archived).slice(0, 4);
+  const pending = (state.todos || []).filter(task => !task.done).sort(compareTodos).slice(0, 4);
+  return `<section class="home-hero" aria-labelledby="page-title">
+      <img class="home-hero-art" src="./home-orbit.webp" alt="" width="1200" height="800" fetchpriority="high">
+      <div class="home-hero-content">
+        <time datetime="${today}">${displayedDay.format(new Date(today))}</time>
+        <h1 id="page-title" tabindex="-1">${t("首页")}</h1>
+        <div class="home-hero-actions">
+          ${button("new-chat", t("新对话"), "plus", "btn home-start")}
+          ${button("open-search", t("搜索工作空间"), "search", "btn home-search")}
+        </div>
+      </div>
+    </section>
+    <section class="home-shortcuts" aria-labelledby="home-shortcuts-title">
+      <h2 id="home-shortcuts-title">${t("常用功能")}</h2>
+      <div class="home-shortcut-grid">${homeShortcuts.map(([id, tone]) => {
+        const [, label, glyph] = nav.find(([key]) => key === id);
+        return `<a class="home-shortcut home-tone-${tone}" href="#${id}">
+          <span class="home-shortcut-icon">${icon(glyph)}</span>
+          <strong>${t(label)}</strong>${icon("arrow")}
+        </a>`;
+      }).join("")}</div>
+    </section>
+    <div class="home-columns">
+      <section class="home-panel" aria-labelledby="home-recent-title">
+        <header><h2 id="home-recent-title">${t("最近对话")}</h2>
+          <a href="#tasks">${t("历史对话")}${icon("arrow")}</a></header>
+        ${homeConversations(recent, formatDate)}
+      </section>
+      <section class="home-panel" aria-labelledby="home-pending-title">
+        <header><h2 id="home-pending-title" tabindex="-1">${t("待办任务")}</h2>
+          <a href="#todo">${t("全部任务")}${icon("arrow")}</a></header>
+        ${homeTasks(pending, today, formatDate)}
+      </section>
+    </div>`;
+}
 function pluginReady(connection) {
   return Boolean(connection.enabled && connection.status === "connected" && connection.selectedCount > 0);
 }
@@ -1462,13 +1533,13 @@ function todoEditor(id = "", sourceMessage) {
   const firstLine = text.split(/\r?\n/, 1)[0].replace(/^(?:#{1,6}|[-+*])\s+/, "").trim();
   const title = todo?.title ?? truncateText(firstLine || (sourceMessage ? source?.title || "" : ""), 100);
   const notes = todo?.notes ?? truncateText(text, 2000);
-  openDialog(todo ? "编辑任务" : "新建任务",
+  openDialog(t(todo ? "编辑任务" : "新建任务"),
     `<form id="todo-form" class="dialog-body" data-id="${e(id)}" data-source-session-id="${e(sourceSessionId)}">
     ${source ? `<div class="todo-form-source">${icon("chat")}<span>来自「${e(source.title)}」</span></div>` : ""}
-    <label>任务名称<input class="input" name="title" maxlength="100" required value="${e(title)}" autofocus /></label>
-    <label>截止日期<input class="input" name="dueDate" type="date" min="0001-01-01" max="9999-12-31" value="${e(todo?.dueDate || "")}" /></label>
-    <label>备注<textarea class="input" name="notes" maxlength="2000" placeholder="选填">${e(notes)}</textarea></label>
-    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">保存任务</button></div></form>`);
+    <label>${t("任务名称")}<input class="input" name="title" maxlength="100" required value="${e(title)}" autofocus /></label>
+    <label>${t("截止日期")}<input class="input" name="dueDate" type="date" min="0001-01-01" max="9999-12-31" value="${e(todo?.dueDate || "")}" /></label>
+    <label>${t("备注")}<textarea class="input" name="notes" maxlength="2000" placeholder="${t("选填")}">${e(notes)}</textarea></label>
+    <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions">${button("close-dialog", t("取消"), "", "btn")}<button class="btn btn-primary" type="submit">${t("保存任务")}</button></div></form>`);
 }
 async function handlePluginForm(form, data) {
   const cycle = chatAccountCycle, submit = form.querySelector('button[type="submit"]');
@@ -2120,6 +2191,10 @@ function showVersionNotice(version) {
   if (banner) banner.hidden = !version;
 }
 function workspaceSidebar(page) {
+  const [home, ...links] = nav;
+  const link = ([id, label, name]) =>
+    `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" aria-label="${t(label)}" title="${t(label)}"
+      ${page === id ? 'aria-current="page"' : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span></a>`;
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
       <a class="brand" href="#home" aria-label="${t("智作台首页")}" title="${t("智作台首页")}">
@@ -2129,12 +2204,10 @@ function workspaceSidebar(page) {
         `aria-label="${t("收起侧边栏")}" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button`)}
     </div>
     <nav aria-label="${t("工作空间导航")}">
+      ${link(home)}
       ${button("new-chat", `<span class="sidebar-nav-label">${t("新对话")}</span>`, "plus", "btn btn-primary sidebar-new-chat",
         `aria-label="${t("新对话")}" title="${t("新对话")}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
-      ${nav.filter(([id]) => id !== "settings").map(([id, label, name]) =>
-        `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" aria-label="${t(label)}" title="${t(label)}"
-          ${page === id ? 'aria-current="page"' : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span></a>`,
-      ).join("")}
+      ${links.filter(([id]) => id !== "settings").map(link).join("")}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
       <a href="#settings" class="nav-link sidebar-settings${page === "settings" ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
@@ -2159,7 +2232,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials" }[page] || "";
+  const pageLayout = { home: " main-home", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials" }[page] || "";
   applyTheme();
   setUiLanguage(state.settings.language);
   document.documentElement.lang = language;
@@ -2187,7 +2260,7 @@ function render() {
           <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
           <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
         </div>
-        ${{ home: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
+        ${{ home: homePage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
       </main>
     </div>
   </div>`;
@@ -2735,6 +2808,9 @@ async function handleAction(target) {
       break;
     case "close-menu":
       setMenu(false);
+      break;
+    case "open-search":
+      showSearch();
       break;
     case "toggle-new-chat-list":
       toggleNewChatList();
@@ -3719,16 +3795,18 @@ document.addEventListener("submit", async (event) => {
         dueDate: String(data.get("dueDate")),
         sourceSessionId: form.dataset.sourceSessionId || undefined,
       }));
-      const onTaskPage = route().page === "todo";
+      const { page } = route();
+      const onTaskPage = page === "todo";
       if (onTaskPage && !form.dataset.id) {
         todoFilter = "全部";
         todoDateFilter = "all";
         todoQuery = "";
       }
       closeDialog();
-      if (onTaskPage) {
+      if (onTaskPage || page === "home") {
         render();
-        app.querySelector(`[data-action="edit-todo"][data-id="${CSS.escape(id)}"]`)?.focus();
+        (app.querySelector(`[data-action="edit-todo"][data-id="${CSS.escape(id)}"]`) ||
+          app.querySelector("#home-pending-title"))?.focus({ preventScroll: page === "home" });
       }
       toast("任务已保存");
     } else if (form.id === "project-form") {
