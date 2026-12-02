@@ -7,6 +7,10 @@ import {
 const running = run => ["running", "stopping"].includes(run?.status);
 const privateStageType = "application/x-wqs-workflow-stage";
 const plane = WORKFLOW_PLANE;
+const panels = {
+  palette: { id: "flow-node-palette", label: "节点栏" },
+  inspector: { id: "flow-node-settings", label: "节点设置" },
+};
 const modelTones = ["blue", "green", "purple", "orange", "cyan"];
 const timeText = ms => {
   const secs = Math.max(0, Math.floor(ms / 1000));
@@ -65,7 +69,7 @@ export class WorkflowsView {
     this.resize?.disconnect();
     this.root = null;
     this.selected = "";
-    this.inspectorOpen = true;
+    this.panelOpen = { palette: true, inspector: true };
     this.from = "";
     this.drag = null;
     this.zoom = 1;
@@ -96,6 +100,25 @@ export class WorkflowsView {
   iconButton(action, label, glyph, extra = "") {
     return this.btn(action, "", glyph, "icon-button", `aria-label="${e(label)}" title="${e(label)}" ${extra}`);
   }
+  panelLabel(name) {
+    return (this.panelOpen[name] ? "收起" : "展开") + panels[name].label;
+  }
+  panelButton(name) {
+    const label = this.panelLabel(name);
+    return this.btn("toggle-panel", "", "chevron", "icon-button flow-panel-toggle flow-" + name + "-toggle",
+      `data-flow-panel="${name}" aria-controls="${panels[name].id}" aria-expanded="${this.panelOpen[name]}" aria-label="${label}" title="${label}"`);
+  }
+  togglePanel(button) {
+    const name = button.dataset.flowPanel;
+    const open = this.panelOpen[name] = !this.panelOpen[name];
+    const panel = this.root.querySelector("#" + panels[name].id);
+    panel.hidden = !open;
+    panel.closest(".flow-workspace").dataset[name + "Open"] = String(open);
+    const label = this.panelLabel(name);
+    button.setAttribute("aria-expanded", String(open));
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  }
   render() {
     return `<div id="workflow-board">${this.layout()}</div>`;
   }
@@ -105,8 +128,8 @@ export class WorkflowsView {
     const preview = flow === this.preview;
     const selected = flow.nodes.find(node => node.id === this.selected) || flow.nodes[0];
     this.selected = selected?.id || "";
-    return this.heading("工作流量化", this.btn("new", "新建工作流", "plus", "btn btn-primary")) +
-      `<section class="flow-sheet" aria-label="工作流编辑器">
+    return `<h1 id="page-title" class="visually-hidden" tabindex="-1">智能工作流</h1>
+      <section class="flow-sheet" aria-labelledby="page-title">
         <div class="flow-toolbar">
           <div class="flow-title-group">${this.icon("workflow")}
           ${preview ? `<strong>${e(flow.name)}</strong>` :
@@ -115,17 +138,25 @@ export class WorkflowsView {
             ${this.iconButton("edit-flow", "编辑工作流", "pen")}
             ${this.iconButton("delete-flow", "删除工作流", "trash")}`}
           </div>
-          <div class="flow-run-action" data-flow-run-action></div>
+          <div class="flow-toolbar-actions">
+            <div class="flow-run-action" data-flow-run-action></div>
+            ${this.btn("new", "新建工作流", "plus", "btn btn-tinted")}
+          </div>
         </div>
         <div class="flow-metrics" data-flow-metrics></div>
-        <div class="flow-workspace" data-inspector-open="${this.inspectorOpen}">
-          <aside class="flow-palette" aria-label="添加节点">
-            <h2>节点</h2>
-            <div class="flow-stage-list">${Object.entries(WORKFLOW_STAGES).map(([key, stage]) =>
-              `<button type="button" class="flow-stage flow-tone-${stage.tone}" data-flow-action="add" data-flow-stage="${key}"
-                aria-label="添加${stage.title}" draggable="false"><span class="flow-glyph">${this.icon(stage.icon)}</span>
-                <span>${stage.title}</span></button>`).join("")}</div>
-          </aside>
+        <div class="flow-workspace" data-palette-open="${this.panelOpen.palette}" data-inspector-open="${this.panelOpen.inspector}">
+          <div class="flow-palette-wrap">
+            <aside class="flow-palette" id="flow-node-palette" aria-labelledby="flow-palette-title" ${this.panelOpen.palette ? "" : "hidden"}>
+              <div class="flow-palette-heading"><h2 id="flow-palette-title">节点</h2>
+                ${this.iconButton("add-custom", "添加自定义节点", "plus", "data-flow-edit")}
+              </div>
+              <div class="flow-stage-list">${Object.entries(WORKFLOW_STAGES).map(([key, stage]) =>
+                `<button type="button" class="flow-stage flow-tone-${stage.tone}" data-flow-action="add" data-flow-stage="${key}"
+                  aria-label="添加${stage.title}" draggable="false"><span class="flow-glyph">${this.icon(stage.icon)}</span>
+                  <span>${stage.title}</span></button>`).join("")}</div>
+            </aside>
+            ${this.panelButton("palette")}
+          </div>
           <section class="flow-canvas" aria-label="流程画布">
             <div class="flow-viewport" tabindex="0" role="region" aria-label="可滚动的节点画布">
               <div class="flow-spacer">
@@ -151,16 +182,14 @@ export class WorkflowsView {
             </div>
           </section>
           <div class="flow-inspector-wrap">
-            ${this.btn("toggle-inspector", "", "chevron", "icon-button flow-inspector-toggle",
-              `aria-controls="flow-node-settings" aria-expanded="${this.inspectorOpen}" aria-label="${this.inspectorOpen ? "收起节点设置" : "展开节点设置"}"
-              title="${this.inspectorOpen ? "收起节点设置" : "展开节点设置"}"`)}
-            <aside class="flow-inspector" id="flow-node-settings" aria-label="节点设置" data-flow-inspector ${this.inspectorOpen ? "" : "hidden"}></aside>
+            ${this.panelButton("inspector")}
+            <aside class="flow-inspector" id="flow-node-settings" aria-label="节点设置" data-flow-inspector ${this.panelOpen.inspector ? "" : "hidden"}></aside>
           </div>
         </div>
       </section>`;
   }
   nodeMarkup(node) {
-    const stage = WORKFLOW_STAGES[node.stage];
+    const stage = node.custom === true ? { icon: "spark", tone: "cyan" } : WORKFLOW_STAGES[node.stage];
     return `<article class="flow-node flow-tone-${stage.tone}" data-flow-node="${e(node.id)}">
       <button class="flow-node-handle" data-flow-action="select" data-flow-drag="${e(node.id)}" type="button"
         aria-label="选择节点 ${e(node.title)}" aria-pressed="${node.id === this.selected}" title="${e(node.title)}">
@@ -316,7 +345,7 @@ export class WorkflowsView {
     const config = this.getConfig();
     const canRun = this.getSync()?.authenticated && this.ready && (config.ready || config.models?.length) &&
       flow.goal.trim() && flow.nodes.length && !this.busy;
-    const html = flow === this.preview ? this.btn("new", "使用项目模板", "arrow", "btn btn-tinted") :
+    const html = flow === this.preview ? "" :
       running(this.run) ? this.btn("stop", "停止后续节点", "", "btn", this.busy || this.run.status === "stopping" ? "disabled" : "") :
       this.btn("run", this.busy ? "正在提交…" : "运行工作流", "send", "btn btn-primary", canRun ? "" : "disabled");
     const reason = this.error || (flow === this.preview ? "" : !flow.goal.trim() ? "请填写项目目标" :
@@ -334,6 +363,11 @@ export class WorkflowsView {
       models.map(model => `<option value="${e(model.key)}" ${key === model.key ? "selected" : ""}>
         ${e(model.name || model.id)}${model.provider ? " · " + e(model.provider) : ""}</option>`).join("");
   }
+  nodeFields({ title = "", modelKey = "", prompt = "" } = {}, disabled = "") {
+    return `<label>名称<input name="title" class="input" required maxlength="60" value="${e(title)}" data-flow-edit ${disabled}></label>
+      <label>模型<select name="modelKey" aria-label="模型" class="input" data-flow-edit ${disabled}>${this.modelOptions(modelKey)}</select></label>
+      <label>任务指令<textarea name="prompt" class="input" required maxlength="4000" rows="4" data-flow-edit ${disabled}>${e(prompt)}</textarea></label>`;
+  }
   renderInspector() {
     const target = this.root?.querySelector("[data-flow-inspector]");
     if (!target) return;
@@ -342,15 +376,13 @@ export class WorkflowsView {
       target.innerHTML = '<h2>节点设置</h2><p class="flow-muted">选择一个节点</p>';
       return;
     }
-    const stage = WORKFLOW_STAGES[node.stage], draft = this.drafts.get(node.id) || node;
+    const draft = this.drafts.get(node.id) || node;
     const upstream = flow.edges.filter(edge => edge.to === node.id);
     const disabled = this.editable() ? "" : "disabled";
     target.innerHTML = `<div class="flow-inspector-top"><h2>节点设置</h2>
       ${flow === this.preview ? "" : this.iconButton("remove-node", "删除节点", "trash", "data-flow-edit " + disabled)}</div>
       <form data-flow-form="node" data-flow-id="${e(node.id)}" class="flow-node-form">
-        <label>名称<input name="title" class="input" required maxlength="60" value="${e(draft.title)}" data-flow-edit ${disabled}></label>
-        <label>模型<select name="modelKey" aria-label="模型" class="input" data-flow-edit ${disabled}>${this.modelOptions(draft.modelKey)}</select></label>
-        <label>任务指令<textarea name="prompt" class="input" required maxlength="4000" rows="4" data-flow-edit ${disabled}>${e(draft.prompt)}</textarea></label>
+        ${this.nodeFields(draft, disabled)}
         ${flow === this.preview ? "" : '<button class="btn btn-tinted" type="submit" data-flow-edit ' + disabled + '>保存节点</button>'}
       </form>
       ${upstream.length ? `<div class="flow-dependencies"><h3>上游节点</h3>${upstream.map(edge => {
@@ -417,7 +449,7 @@ export class WorkflowsView {
     });
     for (const node of drafts) this.drafts.delete(node.id);
   }
-  addNode(stage, point) {
+  addNode(stage, point, customFields) {
     const flow = this.graph();
     if (!Object.hasOwn(WORKFLOW_STAGES, stage)) return;
     if (flow.nodes.length >= MAX_WORKFLOW_NODES) throw new Error("每个工作流最多 " + MAX_WORKFLOW_NODES + " 个节点。");
@@ -426,10 +458,13 @@ export class WorkflowsView {
     const x = point ? point.x - plane.nodeWidth / 2 : this.viewport.scrollLeft / this.zoom + 42 + 48 * (index % 6);
     const y = point ? point.y - plane.nodeHeight / 2 : this.viewport.scrollTop / this.zoom + 45 + 38 * (index % 6);
     const node = workflowNode(id, stage, x, y);
+    if (customFields) Object.assign(node, customFields, { custom: true });
     this.replaceGraph(item => item.nodes.push(node));
     this.selected = id;
     this.redraw();
-    this.nodes.get(id)?.querySelector("[data-flow-drag]")?.focus({ preventScroll: true });
+    const handle = this.nodes.get(id)?.querySelector("[data-flow-drag]");
+    if (!customFields) handle?.focus({ preventScroll: true });
+    return handle;
   }
   connect(from, to) {
     if (!canConnectWorkflow(this.graph(), from, to)) throw new Error("请选择无重复或循环依赖的两个节点。");
@@ -514,6 +549,13 @@ export class WorkflowsView {
       <div class="dialog-actions"><button class="btn btn-primary" type="submit">${flow ? "保存工作流" : "创建工作流"}</button></div>
     </form>`);
   }
+  customNodeDialog() {
+    this.openDialog("添加自定义节点", `<form class="dialog-body flow-dialog-form" data-flow-form="custom-node">
+      ${this.nodeFields()}
+      <div class="dialog-actions"><button class="btn btn-primary" type="submit">添加节点</button></div>
+    </form>`);
+    this.dialog.querySelector('[data-flow-form="custom-node"] [name="title"]')?.focus();
+  }
   submit(event) {
     const form = event.target.closest("[data-flow-form]");
     if (!form) return;
@@ -524,6 +566,15 @@ export class WorkflowsView {
         this.saveDrafts(form.dataset.flowId);
         this.redraw();
         this.toast("节点已保存");
+        return;
+      }
+      if (form.dataset.flowForm === "custom-node") {
+        const title = field(form, "title"), prompt = field(form, "prompt");
+        if (!title || !prompt) throw new Error("请填写节点的名称和任务指令。");
+        // Reuse the general assistant stage so saved custom nodes also open in older workbench versions.
+        const handle = this.addNode("plan", null, { title, prompt, modelKey: field(form, "modelKey") });
+        this.closeDialog();
+        handle?.focus({ preventScroll: true });
         return;
       }
       const id = form.dataset.flowId, name = field(form, "name"), goal = field(form, "goal");
@@ -559,17 +610,10 @@ export class WorkflowsView {
     }
     const flow = this.graph();
     if (action === "new") this.editDialog();
-    else if (action === "toggle-inspector") {
-      this.inspectorOpen = !this.inspectorOpen;
-      const panel = this.root.querySelector("[data-flow-inspector]");
-      panel.hidden = !this.inspectorOpen;
-      panel.closest(".flow-workspace").dataset.inspectorOpen = String(this.inspectorOpen);
-      const label = this.inspectorOpen ? "收起节点设置" : "展开节点设置";
-      button.setAttribute("aria-expanded", String(this.inspectorOpen));
-      button.setAttribute("aria-label", label);
-      button.title = label;
-    } else if (action === "edit-flow") this.editDialog(flow);
+    else if (action === "toggle-panel") this.togglePanel(button);
+    else if (action === "edit-flow") this.editDialog(flow);
     else if (action === "add") this.addNode(button.dataset.flowStage);
+    else if (action === "add-custom") this.customNodeDialog();
     else if (action === "select") this.select(button.dataset.flowDrag);
     else if (action === "output") {
       this.from = this.from === button.dataset.flowOutput ? "" : button.dataset.flowOutput;

@@ -34,7 +34,7 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
     <div id="models-workspace" class="panel model-table-panel" role="tabpanel" aria-labelledby="model-tab-models" hidden><div class="panel-heading"><h2>可选模型</h2><button class="btn" data-ms-action="add-model">＋ 手动添加模型</button></div><div class="model-filters"><label class="model-search"><span aria-hidden="true">⌕</span><input id="model-search" type="search" placeholder="搜索模型名称或 ID…" aria-label="搜索模型"></label><select id="model-provider-filter" aria-label="按服务商筛选模型"></select><span id="model-filter-count"></span></div><div class="table-scroll"><table class="models-table"><thead><tr><th>模型 / ID</th><th>服务商</th><th>状态</th><th>今日 Token</th><th>工作台默认</th><th class="right">操作</th></tr></thead><tbody id="all-models"></tbody></table></div></div>
     <div id="usage-workspace" role="tabpanel" aria-labelledby="model-tab-usage" hidden><div class="panel"><div class="table-scroll"><table class="models-table"><thead><tr><th>服务商</th><th>本月 Token / 限额</th><th>累计输入 / 输出</th><th>成功 / 失败</th><th>用量未知</th><th class="right">设置</th></tr></thead><tbody id="provider-usage"></tbody></table></div></div><details class="panel panel-disclosure model-usage-rules"><summary>用量规则</summary><p>按北京时间统计本机请求。限额达到后暂停新请求，进行中的请求可能超额。用量未知的请求无法计入限额。</p></details></div>
     <dialog id="provider-picker" class="model-dialog provider-picker" aria-labelledby="provider-picker-title"><div class="dialog-title-row"><h2 id="provider-picker-title">添加服务商</h2><button class="icon-btn" data-ms-close="provider-picker" aria-label="关闭服务商选择">×</button></div><label class="model-search"><span aria-hidden="true">⌕</span><input id="preset-search" type="search" placeholder="搜索国内、海外或本机服务商…" aria-label="搜索服务商模板"></label><div id="preset-grid" class="preset-grid"></div></dialog>
-    <dialog id="model-editor-dialog" class="model-dialog" aria-labelledby="model-dialog-title"><div class="dialog-title-row"><h2 id="model-dialog-title">手动添加模型</h2><button class="icon-btn" data-ms-close="model-editor-dialog" aria-label="关闭模型编辑">×</button></div><form id="model-editor-form"><label>所属服务商<select id="manual-provider" required></select></label><label>模型 ID<input id="manual-model-id" required maxlength="200" spellcheck="false"></label><label>显示名称<input id="manual-model-name" maxlength="100" placeholder="选填，例如：日常写作"></label><div id="manual-model-error" class="form-error" role="alert"></div><div class="dialog-buttons"><button type="button" class="btn" data-ms-close="model-editor-dialog">取消</button><button class="btn primary" type="submit">保存模型</button></div></form></dialog>
+    <dialog id="model-editor-dialog" class="model-dialog" aria-labelledby="model-dialog-title"><div class="dialog-title-row"><h2 id="model-dialog-title">手动添加模型</h2><button class="icon-btn" data-ms-close="model-editor-dialog" aria-label="关闭模型编辑">×</button></div><form id="model-editor-form"><label>所属服务商<select id="manual-provider" required></select></label><label>模型 ID<input id="manual-model-id" required maxlength="200" spellcheck="false"></label><label>显示名称<input id="manual-model-name" maxlength="100" placeholder="选填，例如：日常写作"></label><label>模型用途<select id="manual-model-purpose"><option value="chat">对话模型</option><option value="video">视频模型</option></select></label><div id="manual-model-error" class="form-error" role="alert"></div><div class="dialog-buttons"><button type="button" class="btn" data-ms-close="model-editor-dialog">取消</button><button class="btn primary" type="submit">保存模型</button></div></form></dialog>
     <dialog id="model-confirm-dialog" class="model-dialog" aria-labelledby="model-confirm-title" aria-describedby="model-confirm-message"><h2 id="model-confirm-title"></h2><p id="model-confirm-message"></p><div class="dialog-buttons"><button class="btn" id="model-confirm-cancel">取消</button><button class="btn primary" id="model-confirm-accept">确认</button></div></dialog>`;
   function error(message = '') { $('model-error').textContent = message; $('model-error').hidden = !message; }
   function confirm(title, message, accept = '确认') {
@@ -72,9 +72,27 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
     const state = $('provider-save-state');
     if (state) { state.textContent = busy ? '处理中…' : dirty ? '未保存' : ''; state.classList.toggle('dirty', dirty); }
   }
+  function modelSwitch(model) {
+    return `<button class="model-switch ${model.enabled ? 'on' : ''}" role="switch" aria-checked="${model.enabled}"
+      aria-label="${model.enabled ? '停用' : '启用'}模型 ${e(model.modelId)}" data-ms-action="toggle-model" data-id="${e(model.id)}"><span></span></button>`;
+  }
+  function defaultModelControl(model, ready) {
+    if (model.video) return '—';
+    return data.defaultModelKey === model.id ? badge('默认模型', 'info') : `<button class="text-btn" data-ms-action="default-model"
+      data-id="${e(model.id)}" ${ready ? '' : 'disabled'}>设为默认</button>`;
+  }
   function providerModels(p) {
     const list = data.models.filter(m => m.providerId === p.id), test = p.lastTest;
-    return `<section class="panel provider-model-panel"><div class="panel-heading"><div><h2>模型</h2></div><button class="text-btn" data-ms-action="add-model" data-id="${e(p.id)}">＋ 手动添加</button></div>${test ? `<div class="model-test-result ${test.state}">${icon(test.ok ? 'check' : 'info')}<span>${e(test.message)}<small>${e(date(test.testedAt, true))} · ${test.latencyMs} ms</small></span></div>` : ''}<div class="provider-model-list">${list.length ? list.map(model => `<div class="provider-model-row"><button class="model-switch ${model.enabled ? 'on' : ''}" role="switch" aria-checked="${model.enabled}" aria-label="${e(model.enabled ? '停用' : '启用')}模型 ${e(model.modelId)}" data-ms-action="toggle-model" data-id="${e(model.id)}"><span></span></button><div><strong>${e(model.name)}</strong><code>${e(model.modelId)}</code></div>${data.defaultModelKey === model.id ? badge('默认模型', 'info') : `<button class="text-btn" data-ms-action="default-model" data-id="${e(model.id)}" ${!model.enabled || !p.enabled || p.authMode !== 'none' && !p.hasApiKey ? 'disabled' : ''}>设为默认</button>`}</div>`).join('') : '<div class="model-empty"><strong>暂无模型</strong></div>'}</div></section>`;
+    return `<section class="panel provider-model-panel">
+      <div class="panel-heading"><div><h2>模型</h2></div><button class="text-btn" data-ms-action="add-model" data-id="${e(p.id)}">＋ 手动添加</button></div>
+      ${test ? `<div class="model-test-result ${test.state}">${icon(test.ok ? 'check' : 'info')}<span>${e(test.message)}<small>${e(date(test.testedAt, true))} · ${test.latencyMs} ms</small></span></div>` : ''}
+      <div class="provider-model-list">${list.length ? list.map(model => `<div class="provider-model-row">
+        ${model.video ? badge('视频') : modelSwitch(model)}
+        <div><strong>${e(model.name)}</strong><code>${e(model.modelId)}</code></div>
+        ${model.video ? `<button class="text-btn" data-ms-action="edit-model" data-id="${e(model.id)}">编辑</button>` :
+          defaultModelControl(model, model.enabled && p.enabled && (p.authMode === 'none' || p.hasApiKey))}
+      </div>`).join('') : '<div class="model-empty"><strong>暂无模型</strong></div>'}</div>
+    </section>`;
   }
   function editor() {
     if (!draft) {
@@ -138,7 +156,14 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
     $('all-models').innerHTML = list.length ? list.map(m => {
       const p = providerOf(m.providerId), metric = usage?.byModel?.find(row => row.modelKey === m.id);
       const ready = m.enabled && p?.enabled && (p.authMode === 'none' || p.hasApiKey);
-      return `<tr><td><strong>${e(m.name)}</strong>${m.name !== m.modelId ? `<code>${e(m.modelId)}</code>` : ""}</td><td><span class="table-provider">${logo(p)}${e(p?.name)}</span></td><td><button class="model-switch ${m.enabled ? 'on' : ''}" role="switch" aria-checked="${m.enabled}" aria-label="${e(m.enabled ? '停用' : '启用')}模型 ${e(m.modelId)}" data-ms-action="toggle-model" data-id="${e(m.id)}"><span></span></button>${!ready && m.enabled ? '<span class="model-ready-text">连接未就绪</span>' : ''}</td><td class="model-numeric">${number(metric?.todayTokens || 0)}</td><td>${data.defaultModelKey === m.id ? badge('默认模型', 'info') : `<button class="text-btn" data-ms-action="default-model" data-id="${e(m.id)}" ${ready ? '' : 'disabled'}>设为默认</button>`}</td><td class="right"><button class="text-btn" data-ms-action="edit-model" data-id="${e(m.id)}">编辑</button><button class="text-btn model-danger" data-ms-action="delete-model" data-id="${e(m.id)}">移除</button></td></tr>`;
+      return `<tr>
+        <td><strong>${e(m.name)}</strong>${m.name !== m.modelId ? `<code>${e(m.modelId)}</code>` : ""}</td>
+        <td><span class="table-provider">${logo(p)}${e(p?.name)}</span></td>
+        <td>${m.video ? badge('视频模型') : modelSwitch(m) + (!ready && m.enabled ? '<span class="model-ready-text">连接未就绪</span>' : '')}</td>
+        <td class="model-numeric">${number(metric?.todayTokens || 0)}</td>
+        <td>${defaultModelControl(m, ready)}</td>
+        <td class="right"><button class="text-btn" data-ms-action="edit-model" data-id="${e(m.id)}">编辑</button><button class="text-btn model-danger" data-ms-action="delete-model" data-id="${e(m.id)}">移除</button></td>
+      </tr>`;
     }).join('') : `<tr><td colspan="6" class="empty">${modelQuery.trim() || modelProvider !== 'all'
       ? '没有匹配的模型 <button type="button" class="text-btn" data-ms-action="clear-model-filter">清除筛选</button>'
       : '暂无模型'}</td></tr>`;
@@ -192,11 +217,14 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
     if (!data.providers.length) { toast('请先添加服务商连接。'); return; }
     const m = id ? modelOf(id) : null;
     $('model-editor-form').dataset.id = id || '';
-    $('model-dialog-title').textContent = m ? '编辑模型名称' : '手动添加模型';
+    $('model-dialog-title').textContent = m ? '编辑模型' : '手动添加模型';
     $('manual-provider').innerHTML = data.providers.map(p => `<option value="${e(p.id)}">${e(p.name)}</option>`).join('');
     $('manual-provider').value = m?.providerId || providerId || selectedId || data.providers[0].id;
     $('manual-provider').disabled = Boolean(m); $('manual-model-id').disabled = Boolean(m);
-    $('manual-model-id').value = m?.modelId || ''; $('manual-model-name').value = m?.name || ''; $('manual-model-error').textContent = '';
+    $('manual-model-id').value = m?.modelId || '';
+    $('manual-model-name').value = m?.name || '';
+    $('manual-model-purpose').value = m?.video ? 'video' : 'chat';
+    $('manual-model-error').textContent = '';
     $('model-editor-dialog').showModal();
   }
   root.addEventListener('input', event => {
@@ -299,8 +327,9 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
       delete body.apiKey;
     } else if (event.target.id === 'model-editor-form') {
       const id = event.target.dataset.id, p = providerOf($('manual-provider').value), m = modelOf(id);
-      const body = id ? { revision: m.revision, enabled: m.enabled, name: $('manual-model-name').value || m.modelId.slice(0, 100) }
-        : { providerRevision: p.revision, modelId: $('manual-model-id').value.trim(), name: $('manual-model-name').value.trim() };
+      const video = $('manual-model-purpose').value === 'video';
+      const body = id ? { revision: m.revision, enabled: m.enabled, name: $('manual-model-name').value || m.modelId.slice(0, 100), video }
+        : { providerRevision: p.revision, modelId: $('manual-model-id').value.trim(), name: $('manual-model-name').value.trim(), video };
       busy = true;
       try { await post(id ? `/api/model-catalog/${id}` : `/api/model-providers/${p.id}/models`, body); $('model-editor-dialog').close(); if (await load(true)) toast('模型已保存。'); }
       catch (failure) { $('manual-model-error').textContent = failure.message; }

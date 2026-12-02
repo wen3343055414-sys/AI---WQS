@@ -31,6 +31,8 @@ const bridge = await bridgeFixture({ images: true, stream: () => 25, decorateCon
   catalog.push(
     { ...models[1], key: 'model_fixture_paused', id: 'fixture-writer', name: 'Draft Writer', availability: 'disabled' },
     { ...models[0], key: 'model_fixture_setup', id: 'fixture-vision-pro', name: 'Atlas Vision Pro', availability: 'needs-setup' },
+    { key: 'model_fixture_video', id: 'fixture-video', name: 'Studio Video', providerId: 'video-fixture',
+      provider: '联调视频服务', video: true, availability: 'catalog-only' },
   );
   return { models, catalog };
 }, async decorateReply(input) {
@@ -90,12 +92,24 @@ try {
   assert.equal(await squareLink.getAttribute('aria-current'), 'page');
   assert.equal(await page.getByRole('link', { name: '接入设置', exact: true }).getAttribute('href'), 'http://127.0.0.1:3100/#api-settings');
 
+  const videoTab = page.getByRole('button', { name: '视频模型', exact: true });
+  await videoTab.click();
+  await page.getByRole('heading', { name: '暂无视频模型', exact: true }).waitFor();
+  await page.getByRole('button', { name: '全部', exact: true }).click();
+
   exposeCatalog = true;
   await page.goto(base + '/#settings');
   await squareLink.click();
-  await modelCards.nth(3).waitFor();
-  const textModels = page.getByRole('region', { name: '文本对话', exact: true });
-  const visionModels = page.getByRole('region', { name: '图文对话', exact: true });
+  await modelCards.nth(4).waitFor();
+  const textModels = page.getByRole('region', { name: '常用模型', exact: true });
+  const visionModels = page.getByRole('region', { name: '图文模型', exact: true });
+  const videoModels = page.getByRole('region', { name: '视频模型', exact: true });
+  await videoModels.getByRole('heading', { name: 'Studio Video', exact: true }).waitFor();
+  await videoTab.click();
+  assert.equal(await modelCards.count(), 1);
+  assert.equal(await videoModels.getByRole('button', { name: /开始对话/ }).count(), 0);
+  await videoModels.getByText('视频生成待接入', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '全部', exact: true }).click();
   assert.equal(await textModels.locator('.model-square-card').count(), 2);
   assert.equal(await visionModels.locator('.model-square-card').count(), 2);
   assert.equal(await textModels.getByText('已停用', { exact: true }).count(), 1);
@@ -106,10 +120,10 @@ try {
   const providerFilter = page.getByRole('combobox', { name: '筛选服务商', exact: true });
   await providerFilter.selectOption('联调文本服务');
   assert.equal(await modelCards.count(), 2);
-  await page.getByRole('button', { name: '图文对话', exact: true }).click();
+  await page.getByRole('button', { name: '图文模型', exact: true }).click();
   await page.getByRole('heading', { name: '没有匹配的模型', exact: true }).waitFor();
   await page.getByRole('button', { name: '清除筛选', exact: true }).click();
-  assert.equal(await modelCards.count(), 4);
+  assert.equal(await modelCards.count(), 5);
   await page.locator('#model-square-search').fill('hArBoR');
   assert.equal(await modelCards.count(), 1);
   await page.locator('#model-square-search').fill('fixture-text');
@@ -119,6 +133,7 @@ try {
   const selectedModel = page.getByRole('combobox', { name: '选择 AI 模型', exact: true });
   await selectedModel.waitFor();
   assert.equal(await selectedModel.inputValue(), 'model_fixture_text');
+  assert.equal(await selectedModel.locator('option[value="model_fixture_video"]').count(), 0);
   assert.equal(bridge.state.calls.length, 0);
   await selectedModel.selectOption('');
   await squareLink.click();
@@ -136,7 +151,7 @@ try {
   await page.getByRole('button', { name: '深色', exact: true }).click();
   assert.ok((await darkSaved).ok());
   await squareLink.click();
-  await modelCards.nth(3).waitFor();
+  await modelCards.nth(4).waitFor();
   await page.screenshot({ path: path.join(output, 'model-square-dark.png') });
 
   await page.goto(base + '/#settings');
@@ -470,9 +485,9 @@ try {
     await page.screenshot({ path: path.join(output, 'material-space-mobile-' + width + '.png') });
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.locator('#sidebar').getByRole('link', { name: '工作流量化', exact: true }).click();
-  await page.getByRole('heading', { name: '工作流量化', exact: true }).waitFor();
+  await page.locator('#sidebar').getByRole('link', { name: '智能工作流', exact: true }).click();
   const board = page.locator('#workflow-board');
+  assert.equal(await board.locator('h1.visually-hidden').textContent(), '智能工作流');
   await board.getByRole('button', { name: '新建工作流', exact: true }).click();
   const definition = page.locator('[data-flow-form="definition"]');
   await definition.getByLabel('名称').fill('并行开发联调');
@@ -482,6 +497,15 @@ try {
   await board.getByRole('combobox', { name: '切换工作流' }).waitFor();
   const boardNodes = board.locator('.flow-node');
   assert.equal(await boardNodes.count(), 5);
+  const palette = board.locator('#flow-node-palette');
+  const canvas = board.locator('.flow-viewport');
+  const beforePaletteCollapse = (await canvas.boundingBox()).width;
+  await board.getByRole('button', { name: '收起节点栏', exact: true }).click();
+  await palette.waitFor({ state: 'hidden' });
+  assert.ok((await canvas.boundingBox()).width > beforePaletteCollapse + 80);
+  await page.screenshot({ path: path.join(output, 'workflow-palette-collapsed.png') });
+  await board.getByRole('button', { name: '展开节点栏', exact: true }).click();
+  await palette.waitFor();
   const designHandle = board.getByRole('button', { name: '选择节点 界面设计', exact: true });
   await designHandle.scrollIntoViewIfNeeded();
   const design = designHandle.locator('..'), handle = await designHandle.boundingBox();
@@ -502,10 +526,22 @@ try {
   await design.getByRole('button', { name: '从 界面设计 连线', exact: true }).click();
   await review.getByRole('button', { name: '连接到 测试审查', exact: true }).click();
   assert.equal(await board.locator('.flow-edge').count(), 6);
+  await palette.getByRole('button', { name: '添加自定义节点', exact: true }).click();
+  const customForm = page.locator('[data-flow-form="custom-node"]');
+  const customPrompt = '核对交付清单并整理需要跟进的事项。';
+  await customForm.getByLabel('名称').fill('需求核对');
+  await customForm.getByLabel('模型', { exact: true }).selectOption('model_fixture_text');
+  await customForm.getByLabel('任务指令').fill(customPrompt);
+  await customForm.getByRole('button', { name: '添加节点', exact: true }).click();
+  const customHandle = board.getByRole('button', { name: '选择节点 需求核对', exact: true });
+  await customHandle.waitFor();
+  assert.equal(await boardNodes.count(), 7);
+  await board.getByRole('button', { name: '从 交付汇总 连线', exact: true }).click();
+  await board.getByRole('button', { name: '连接到 需求核对', exact: true }).click();
+  assert.equal(await board.locator('.flow-edge').count(), 7);
   await board.getByRole('button', { name: '选择节点 功能开发', exact: true }).click();
   const nodeForm = board.locator('[data-flow-form="node"]');
   assert.equal(await nodeForm.getByLabel('模型', { exact: true }).inputValue(), 'model_fixture_text');
-  const canvas = board.locator('.flow-viewport');
   const inspector = board.locator('#flow-node-settings');
   await page.waitForFunction(() => {
     const editor = document.querySelector('.flow-sheet').getBoundingClientRect();
@@ -521,7 +557,9 @@ try {
   await page.screenshot({ path: path.join(output, 'workflow-inspector-collapsed.png') });
   await board.getByRole('button', { name: '展开节点设置', exact: true }).click();
   assert.equal(await nodeForm.getByLabel('任务指令').inputValue(), '交付演示站的实现和验证步骤。');
-  await nodeForm.getByRole('button', { name: '保存节点', exact: true }).click();
+  const saveNode = nodeForm.getByRole('button', { name: '保存节点', exact: true });
+  assert.ok(await saveNode.evaluate(node => Math.abs(node.getBoundingClientRect().right - node.form.getBoundingClientRect().right) < 2));
+  await saveNode.click();
   const startFlow = board.getByRole('button', { name: '运行工作流', exact: true });
   await startFlow.click();
   await page.waitForFunction(() => document.querySelectorAll('.flow-cursor:not([hidden])').length === 2);
@@ -530,14 +568,20 @@ try {
   await page.screenshot({ path: path.join(output, 'workflow-parallel-desktop.png') });
   await page.waitForFunction(() => String(document.querySelector('.flow-run-status')?.dataset.status) === 'success');
   const workflowCalls = bridge.state.calls.filter(call => call.messages.at(-1).content.includes('制作工作流联调演示站'));
-  assert.equal(workflowCalls.length, 6);
+  assert.equal(workflowCalls.length, 7);
+  const customCall = workflowCalls.find(call => call.messages.at(-1).content.includes(customPrompt));
+  assert.equal(customCall?.modelKey, 'model_fixture_text');
+  assert.match(customCall.messages.at(-1).content, /交付汇总联调结果/);
   const reviewInput = workflowCalls.find(call => call.messages.at(-1).content.includes('界面设计联调结果') &&
     call.messages.at(-1).content.includes('功能开发联调结果'));
   assert.ok(reviewInput, 'The shared review gets the results of both upstream models');
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForFunction(() => String(document.querySelector('.flow-run-status')?.dataset.status) === 'success');
   assert.equal(await design.evaluate(node => node.style.left), moved);
-  assert.equal(await board.locator('.flow-edge').count(), 6);
+  assert.equal(await board.locator('.flow-edge').count(), 7);
+  await customHandle.click();
+  assert.equal(await nodeForm.getByLabel('任务指令').inputValue(), customPrompt);
+  assert.equal(await nodeForm.getByLabel('模型', { exact: true }).inputValue(), 'model_fixture_text');
   await designHandle.click();
   await board.getByRole('button', { name: '查看结果', exact: true }).click();
   await page.getByText('界面设计联调结果', { exact: true }).waitFor();
@@ -545,6 +589,10 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => Math.abs(document.querySelector('.workspace').getBoundingClientRect().left) < 0.5);
   assert.ok(await board.evaluate(element => element.scrollWidth <= element.clientWidth));
+  await board.getByRole('button', { name: '收起节点栏', exact: true }).click();
+  await palette.waitFor({ state: 'hidden' });
+  await board.getByRole('button', { name: '展开节点栏', exact: true }).click();
+  await palette.waitFor();
   await board.getByRole('button', { name: '适应画布', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'workflow-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -599,8 +647,8 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log('Model usage passed: real model events, periods, trend, source and model filters, status, export, and mobile layout.');
-  console.log('Workflow passed: sidebar navigation, creation, drag, linking, model selection, concurrent cursors, downstream inputs, persistence, results, and mobile layout.');
-  console.log('Model square passed: bridge catalog updates, fallback, categories, provider filter, model name and ID search, availability, chat selection, and mobile layout.');
+  console.log('Smart workflow passed: title and navigation, folding panels, custom node creation and execution, linked inputs, right-aligned save, persistence, and mobile layout.');
+  console.log('Model square passed: catalog updates, text, vision and video categories, empty video state, provider filter, text chat selection, and responsive layout.');
   console.log('Material space passed: both conversation modes, streamed file replies, image thumbnails, video preview, type and source filters, search, view switch, download, original conversation, reload, and responsive layout.');
   console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
   console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, isolation from AI chat, and mobile layout.');

@@ -64,6 +64,7 @@ const paths = {
   "square-plus": '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/>',
   toggle: '<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="15.8" cy="12" r="2.1"/>',
   monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6m-3-4v4"/>',
+  video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/>',
   chat: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0Z"/><path d="M7 9h9M7 13h6"/>',
   layers: '<path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/>',
   book: '<path d="M12 5C8 2 5 3 2 4v15c3-1 6-2 10 1 4-3 7-2 10-1V4c-3-1-6-2-10 1v15"/>',
@@ -144,7 +145,7 @@ const nav = [
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
   ["models", "模型广场", "orbit"],
-  ["workflows", "工作流量化", "workflow"],
+  ["workflows", "智能工作流", "workflow"],
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件", "puzzle"],
   ["tasks", "历史对话", "history"],
@@ -180,8 +181,9 @@ let sync;
 let modelConfig = { ready: false, model: '', provider: '', message: '正在读取服务端模型配置' };
 let modelConfigPending = null, modelConfigChecked = 0, chatPending = null, chatAccountCycle = 0;
 const modelSquareGroups = [
-  { name: "文本对话", icon: "chat", tone: "blue", imageInput: false },
-  { name: "图文对话", icon: "monitor", tone: "purple", imageInput: true },
+  { id: "text", name: "常用模型", icon: "chat", tone: "blue" },
+  { id: "vision", name: "图文模型", icon: "monitor", tone: "purple" },
+  { id: "video", name: "视频模型", icon: "video", tone: "green" },
 ];
 let modelSquareCategory = "全部", modelSquareProvider = "", modelSquareQuery = "";
 let newServerVersion = "";
@@ -236,7 +238,7 @@ const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => a
   icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
   getSync: () => sync, getConfig: () => modelConfig, flush: () => flushWorkspace(chatAccountCycle),
-  heading, icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
+  icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
 const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
@@ -911,11 +913,13 @@ function modelSquareTabs() {
   return tabs(["全部", ...modelSquareGroups.map(group => group.name)], modelSquareCategory, "model-square-category");
 }
 function modelSquareCard(model, group) {
-  const usable = !model.availability || model.availability === "available";
+  const usable = group.id !== "video" && (!model.availability || model.availability === "available");
   const isDefault = usable && modelConfig.ready && model.key === (modelConfig.defaultModelKey || "");
+  const status = model.availability === "disabled" ? "已停用" :
+    model.availability === "needs-setup" ? "待配置" : group.id === "video" ? "视频生成待接入" : "已停用";
   const action = usable
     ? button("model-square-use", "开始对话", "arrow", "btn btn-tinted", `data-id="${e(model.key)}" aria-label="与 ${e(model.name)} 开始对话"`)
-    : `<span class="model-square-status">${model.availability === "needs-setup" ? "待配置" : "已停用"}</span>`;
+    : `<span class="model-square-status">${status}</span>`;
   return `<article class="model-square-card">
     <div class="model-square-card-top">
       <span class="tile-icon tone-${group.tone}">${icon(group.icon)}</span>
@@ -932,30 +936,32 @@ function modelSquareResults(models) {
     if (modelConfigPending || (sync?.authenticated && !modelConfigChecked)) return empty("refresh", "正在读取模型", "");
     if (modelConfig.catalogStatus === "unavailable") return empty("orbit", "暂时无法读取模型", e(modelConfig.message),
       button("model-square-refresh", "重试", "refresh", "btn"));
-    return empty("orbit", "暂无接入模型", "");
+    return modelSquareCategory === "视频模型" ? empty("video", "暂无视频模型", "") : empty("orbit", "暂无接入模型", "");
   }
   const query = modelSquareQuery.trim().toLocaleLowerCase();
   const results = models.filter(model => (!modelSquareProvider || model.provider === modelSquareProvider) &&
     (!query || `${model.name} ${model.id} ${model.provider}`.toLocaleLowerCase().includes(query)));
   const groups = modelSquareGroups.filter(group => modelSquareCategory === "全部" || group.name === modelSquareCategory);
   const content = groups.map(group => {
-    const matches = results.filter(model => (model.imageInput === true) === group.imageInput);
+    const matches = results.filter(model => group.id === (model.video === true ? "video" : model.imageInput === true ? "vision" : "text"));
     if (!matches.length) return "";
     return `<section class="model-square-group" aria-label="${group.name}">
       <div class="model-square-group-heading"><h2>${group.name}</h2><span>${matches.length}</span></div>
       <div class="model-square-grid">${matches.map(model => modelSquareCard(model, group)).join("")}</div>
     </section>`;
   }).join("");
-  return content || empty("search", "没有匹配的模型", "", button("model-square-clear", "清除筛选", "", "btn"));
+  if (content) return content;
+  if (modelSquareCategory === "视频模型" && !query && !modelSquareProvider) return empty("video", "暂无视频模型", "");
+  return empty("search", "没有匹配的模型", "", button("model-square-clear", "清除筛选", "", "btn"));
 }
 function modelsPage() {
   const models = modelSquareModels();
   const admin = localAdminUrl("api-settings");
   const settings = admin ? `<a class="btn" href="${admin}" target="_blank" rel="noopener noreferrer">${icon("settings")}接入设置</a>` :
     button("connection-help", "接入设置", "settings", "btn");
-  return heading("模型广场", settings) + `<div id="model-square-tools" class="toolbar model-square-toolbar" ${models.length ? "" : "hidden"}>
+  return heading("模型广场", settings) + `<div id="model-square-tools" class="toolbar model-square-toolbar">
     <div id="model-square-tabs">${modelSquareTabs()}</div>
-    <div class="model-square-filters"><select class="input" id="model-square-provider" aria-label="筛选服务商">${modelSquareProviders(models)}</select>
+    <div class="model-square-filters" id="model-square-filters" ${models.length ? "" : "hidden"}><select class="input" id="model-square-provider" aria-label="筛选服务商">${modelSquareProviders(models)}</select>
       ${searchField("model-square-search", "搜索模型…", modelSquareQuery)}</div>
   </div><div id="model-square-results" aria-live="polite">${modelSquareResults(models)}</div>`;
 }
@@ -965,7 +971,7 @@ function syncModelSquare(updateProviders = false) {
   const models = modelSquareModels();
   if (updateProviders) {
     if (modelSquareProvider && !models.some(model => model.provider === modelSquareProvider)) modelSquareProvider = "";
-    app.querySelector("#model-square-tools").hidden = !models.length;
+    app.querySelector("#model-square-filters").hidden = !models.length;
     app.querySelector("#model-square-provider").innerHTML = modelSquareProviders(models);
   }
   results.innerHTML = modelSquareResults(models);
