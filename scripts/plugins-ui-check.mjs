@@ -328,11 +328,13 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('.new-chat-thread #messages .message.assistant').nth(1).waitFor();
   const threadId = threadHash.split('/')[1];
-  const pinSaved = page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().method() === 'PUT');
-  const simpleMenu = page.locator('.new-chat-thread-header .row-actions');
+  const simpleMenu = page.locator('#new-chat-list [data-new-chat-session="' + threadId + '"] .row-actions');
   await simpleMenu.locator('summary').click();
-  await simpleMenu.getByRole('button', { name: '置顶会话', exact: true }).click();
-  assert.ok((await pinSaved).ok());
+  const [pinSaved] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/api/workspace') && response.request().method() === 'PUT'),
+    simpleMenu.getByRole('button', { name: '置顶会话', exact: true }).click(),
+  ]);
+  assert.ok(pinSaved.ok());
   await page.goto(base + '/#chat');
   const aiList = page.locator('#chat-session-list');
   await aiList.waitFor();
