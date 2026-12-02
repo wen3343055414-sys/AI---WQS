@@ -221,10 +221,13 @@ try {
   assert.equal(await sidebarHint.innerText(), "收起侧边栏");
   const pinnedGroup = page.locator("#chat-session-list .chat-pinned-group");
   const pinnedConversation = pinnedGroup.locator('a[href="#chat/' + olderSessionId + '"]');
-  const pinSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
-  await page.locator('.chat-header summary[aria-label="会话操作"]').click();
-  await page.getByRole("button", { name: "置顶会话", exact: true }).click();
-  assert.ok((await pinSaved).ok());
+  const conversationActions = page.locator('[data-chat-session="' + olderSessionId + '"] > .row-actions');
+  await conversationActions.locator("summary").click();
+  const [pinSaved] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT"),
+    conversationActions.getByRole("button", { name: "置顶会话", exact: true }).click(),
+  ]);
+  assert.ok(pinSaved.ok());
   assert.equal(await pinnedConversation.getAttribute("aria-current"), "page");
   const chatLinks = page.locator("#chat-session-list a");
   assert.equal(await chatLinks.count(), 2);
@@ -1107,10 +1110,12 @@ try {
   await selectTheme("浅色");
   await page.goto(base + "/#chat/" + olderSessionId);
   await page.locator("#messages .message").nth(3).waitFor();
-  const unpinSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
-  await page.locator('.chat-header summary[aria-label="会话操作"]').click();
-  await page.getByRole("button", { name: "取消置顶", exact: true }).click();
-  assert.ok((await unpinSaved).ok());
+  await conversationActions.locator("summary").click();
+  const [unpinSaved] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT"),
+    conversationActions.getByRole("button", { name: "取消置顶", exact: true }).click(),
+  ]);
+  assert.ok(unpinSaved.ok());
   assert.equal(await pinnedGroup.count(), 0);
   assert.equal(await page.locator('#chat-session-list a[href="#chat/' + olderSessionId + '"]').count(), 1);
   await logout();
