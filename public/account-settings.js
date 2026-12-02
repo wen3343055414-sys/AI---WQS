@@ -1,4 +1,5 @@
 import { escapeHtml as e } from "./core.js";
+import { language, t } from "./locale.js";
 
 const profileDefaults = { displayName: "", bio: "", avatar: "", phone: "" };
 const methods = { account: "账号密码", email: "邮箱密码", register: "注册登录" };
@@ -9,7 +10,6 @@ const operations = {
   phone: ["更改手机号", "手机号已更新"],
   delete: ["注销账号"],
 };
-const dateTime = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 
 function avatarContent(name, url = "") {
   return url ? `<img src="${e(url)}" alt="" width="320" height="320">` : e(Array.from(name)[0]?.toUpperCase() || "我");
@@ -50,40 +50,40 @@ export class AccountSettingsView {
   }
 
   action(id, label, icon, style, enabled = Boolean(this.user)) {
-    return this.button("account-settings", label, icon, style, `data-id="${id}" ${enabled ? "" : "disabled"}`);
+    return this.button("account-settings", t(label), icon, style, `data-id="${id}" ${enabled ? "" : "disabled"}`);
   }
 
   profileContent() {
-    const name = this.displayName || "未登录";
-    const intro = this.profile?.bio || (this.user ? "未填写自我介绍" : "登录后可设置个人资料。");
+    const name = this.displayName || t("未登录");
+    const intro = this.profile?.bio || t(this.user ? "未填写自我介绍" : "登录后可设置个人资料。");
     return `<div class="profile-identity"><span class="account-avatar" aria-hidden="true">${avatarContent(name, this.profile?.avatar)}</span>
       <div class="profile-identity-copy"><strong data-profile-name>${e(name)}</strong><p data-profile-bio>${e(intro)}</p></div></div>
-      ${this.loadError ? `<div class="profile-load-error"><span role="status">${e(this.loadError)}</span>${this.action("retry", "重试", "refresh", "btn btn-quiet")}</div>` : ""}`;
+      ${this.loadError ? `<div class="profile-load-error"><span role="status">${e(t(this.loadError))}</span>${this.action("retry", "重试", "refresh", "btn btn-quiet")}</div>` : ""}`;
   }
 
   profileCard() {
     return `<section class="settings-card profile-settings" aria-labelledby="profile-settings-title">
-      <div class="profile-card-heading"><h2 id="profile-settings-title">${this.icon("user")}个人资料</h2>
-        ${this.action("profile", "编辑资料", "pen", "btn", Boolean(this.user && this.profile))}</div>
+      <div class="profile-card-heading"><h2 id="profile-settings-title">${this.icon("user")}${t("个人资料")}</h2>
+        ${this.action("profile", language === "en" ? t("编辑个人资料") : "编辑资料", "pen", "btn", Boolean(this.user && this.profile))}</div>
       <div data-profile-content>${this.profileContent()}</div>
     </section>`;
   }
 
   securityRow(id, label, icon, value = "", attribute = "") {
-    return this.action(id, `${this.icon(icon)}<span class="account-setting-label">${label}</span>
+    return this.action(id, `${this.icon(icon)}<span class="account-setting-label">${t(label)}</span>
       ${value ? `<span class="account-setting-value" ${attribute}>${e(value)}</span>` : ""}${this.icon("chevron")}`, "", "account-setting");
   }
 
   securityCard() {
     const user = this.user;
-    const account = user?.account || (this.getSync()?.mode === "local" ? "浏览器模式" : "未登录");
+    const account = user?.account || t(this.getSync()?.mode === "local" ? "浏览器模式" : "未登录");
     return `<section class="settings-card account-settings" data-account-management aria-labelledby="account-settings-title">
-      <h2 id="account-settings-title">${this.icon("shield")}账号安全与登录</h2>
-      <div class="security-account"><span>登录账号</span><strong data-current-account>${e(account)}</strong></div>
+      <h2 id="account-settings-title">${this.icon("shield")}${t("账号安全与登录")}</h2>
+      <div class="security-account"><span>${t("登录账号")}</span><strong data-current-account>${e(account)}</strong></div>
       <div class="account-security-rows" data-account-security-rows>${this.securityRows()}</div>
       <div class="settings-actions">
-        <button type="button" class="btn btn-tinted" data-sync="add-account" ${user ? "" : "disabled"}>${this.icon("plus")}添加其他账号登录</button>
-        <button type="button" class="btn btn-quiet" data-sync="logout" ${user ? "" : "disabled"}>退出当前账号</button>
+        <button type="button" class="btn btn-tinted" data-sync="add-account" ${user ? "" : "disabled"}>${this.icon("plus")}${t("添加其他账号登录")}</button>
+        <button type="button" class="btn btn-quiet" data-sync="logout" ${user ? "" : "disabled"}>${t("退出当前账号")}</button>
         ${this.action("delete", "注销账号", "", "btn btn-quiet account-delete")}
       </div>
     </section>`;
@@ -91,8 +91,8 @@ export class AccountSettingsView {
 
   securityRows() {
     return this.securityRow("password", "更改密码", "lock") +
-      this.securityRow("email", "更改邮箱", "mail", this.user?.email || "未设置", "data-current-email") +
-      this.securityRow("phone", "更改手机号", "phone", this.profile?.phone || "未设置", "data-current-phone") +
+      this.securityRow("email", "更改邮箱", "mail", this.user?.email || t("未设置"), "data-current-email") +
+      this.securityRow("phone", "更改手机号", "phone", this.profile?.phone || t("未设置"), "data-current-phone") +
       this.securityRow("sessions", "登录记录", "monitor") +
       this.securityRow("history", "历史登录记录", "history");
   }
@@ -106,8 +106,8 @@ export class AccountSettingsView {
     }
     const rows = this.app.querySelector("[data-account-security-rows]");
     if (rows) {
-      rows.querySelector("[data-current-email]").textContent = this.user?.email || "未设置";
-      rows.querySelector("[data-current-phone]").textContent = this.profile?.phone || "未设置";
+      rows.querySelector("[data-current-email]").textContent = this.user?.email || t("未设置");
+      rows.querySelector("[data-current-phone]").textContent = this.profile?.phone || t("未设置");
     }
     this.onProfile?.(this.displayName);
   }
@@ -138,10 +138,10 @@ export class AccountSettingsView {
 
   form(id, fields, label = "保存") {
     const [title] = operations[id];
-    this.openDialog(title, `<form id="account-settings-form" class="dialog-body account-editor" data-operation="${id}" data-user-id="${this.user.id}">
+    this.openDialog(t(title), `<form id="account-settings-form" class="dialog-body account-editor" data-operation="${id}" data-user-id="${this.user.id}">
       ${fields}<div class="dialog-error" role="alert"></div>
-      <div class="dialog-actions">${this.button("close-dialog", "取消")}
-        <button type="submit" class="btn ${id === "delete" ? "btn-danger" : "btn-primary"}">${label}</button></div></form>`);
+      <div class="dialog-actions">${this.button("close-dialog", t("取消"))}
+        <button type="submit" class="btn ${id === "delete" ? "btn-danger" : "btn-primary"}">${t(label)}</button></div></form>`);
     return this.dialog.querySelector("#account-settings-form");
   }
 
@@ -150,12 +150,12 @@ export class AccountSettingsView {
     const name = displayName || this.user.account;
     const form = this.form("profile", `<div class="profile-edit-photo">
       <span class="account-avatar" data-avatar-preview aria-hidden="true">${avatarContent(name, avatar)}</span>
-      <div class="profile-edit-actions"><button type="button" class="btn btn-tinted" data-pick-avatar>${this.icon("upload")}上传头像</button>
-        <button type="button" class="btn btn-quiet" data-remove-avatar ${avatar ? "" : "hidden"}>移除头像</button></div>
-      <input type="file" id="account-avatar-input" accept="image/png,image/jpeg,image/webp" aria-label="头像照片" hidden>
+      <div class="profile-edit-actions"><button type="button" class="btn btn-tinted" data-pick-avatar>${this.icon("upload")}${t("上传头像")}</button>
+        <button type="button" class="btn btn-quiet" data-remove-avatar ${avatar ? "" : "hidden"}>${t("移除头像")}</button></div>
+      <input type="file" id="account-avatar-input" accept="image/png,image/jpeg,image/webp" aria-label="${t("头像照片")}" hidden>
       </div>
-      <label>用户名<input class="input" name="displayName" autocomplete="nickname" maxlength="40" placeholder="${e(this.user.account)}" value="${e(displayName)}"></label>
-      <label>自我介绍<textarea class="input" name="bio" maxlength="240" rows="3">${e(bio)}</textarea></label>`);
+      <label>${t("用户名")}<input class="input" name="displayName" autocomplete="nickname" maxlength="40" placeholder="${e(this.user.account)}" value="${e(displayName)}"></label>
+      <label>${t("自我介绍")}<textarea class="input" name="bio" maxlength="240" rows="3">${e(bio)}</textarea></label>`);
     const chooser = form.querySelector("#account-avatar-input");
     const remove = form.querySelector("[data-remove-avatar]");
     const submit = form.querySelector('button[type="submit"]');
@@ -180,7 +180,7 @@ export class AccountSettingsView {
         if (form.isConnected && this.dialog.open && selected === selection) updateAvatar(image);
       } catch (error) {
         if (form.isConnected && this.dialog.open && selected === selection)
-          feedback.textContent = error.name === "Error" ? error.message : "这张照片无法读取，请选择其他图片。";
+          feedback.textContent = t(error.name === "Error" ? error.message : "这张照片无法读取，请选择其他图片。");
       } finally { if (selected === selection && form.dataset.saving !== "true") submit.disabled = false; }
     });
   }
@@ -190,33 +190,34 @@ export class AccountSettingsView {
     if (id === "retry") { await this.load(true); return; }
     if (id === "profile") { this.editProfile(); return; }
     if (id === "sessions" || id === "history") { await this.showRecords(id === "history"); return; }
-    const current = '<label>当前密码<input class="input" type="password" name="currentPassword" autocomplete="current-password" maxlength="128" required></label>';
+    const current = `<label>${t("当前密码")}<input class="input" type="password" name="currentPassword" autocomplete="current-password" maxlength="128" required></label>`;
     if (id === "password") this.form(id, current + `
-      <label>新密码<input class="input" type="password" name="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
-      <label>确认新密码<input class="input" type="password" name="confirmPassword" autocomplete="new-password" minlength="10" maxlength="128" required></label>
-      <p class="field-help">密码需为 10–128 个字符。保存后其他会话会退出。</p>`);
-    if (id === "email") this.form(id, `<label>新邮箱<input class="input" type="email" name="email" autocomplete="email" maxlength="254" required></label>
-      <p class="field-help">保存后可用新邮箱和密码登录。</p>${current}`);
-    if (id === "phone") this.form(id, `<label>新手机号<input class="input" type="tel" name="phone" autocomplete="tel" maxlength="32" required></label>
-      <p class="field-help">手机号用于联系，短信登录暂未开通。</p>${current}`);
+      <label>${t("新密码")}<input class="input" type="password" name="password" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+      <label>${t("确认新密码")}<input class="input" type="password" name="confirmPassword" autocomplete="new-password" minlength="10" maxlength="128" required></label>
+      <p class="field-help">${t("密码需为 10–128 个字符。保存后其他会话会退出。")}</p>`);
+    if (id === "email") this.form(id, `<label>${t("新邮箱")}<input class="input" type="email" name="email" autocomplete="email" maxlength="254" required></label>
+      <p class="field-help">${t("保存后可用新邮箱和密码登录。")}</p>${current}`);
+    if (id === "phone") this.form(id, `<label>${t("新手机号")}<input class="input" type="tel" name="phone" autocomplete="tel" maxlength="32" required></label>
+      <p class="field-help">${t("手机号用于联系，短信登录暂未开通。")}</p>${current}`);
     if (id === "delete" && this.getSync().canChangeAccount("delete-account")) this.form(id, `
-      <p class="account-delete-note">注销会删除当前账号的资料、工作空间和登录记录，并退出所有会话。此操作无法撤销。已有备份仍会保留。</p>
-      ${current}<label>输入「注销」确认<input class="input" name="confirmation" autocomplete="off" maxlength="2" required></label>`, "确认注销");
+      <p class="account-delete-note">${t("注销会删除当前账号的资料、工作空间和登录记录，并退出所有会话。此操作无法撤销。已有备份仍会保留。")}</p>
+      ${current}<label>${t("输入「注销」确认")}<input class="input" name="confirmation" autocomplete="off" maxlength="2" required></label>`, "确认注销");
   }
 
   async showRecords(history) {
     const sync = this.getSync(), userId = this.user.id, cycle = sync.authCycle;
-    this.openDialog(history ? "历史登录记录" : "登录记录",
-      `<div class="dialog-body"><div class="account-records" role="status" data-login-records>正在读取记录…</div></div>`);
+    this.openDialog(t(history ? "历史登录记录" : "登录记录"),
+      `<div class="dialog-body"><div class="account-records" role="status" data-login-records>${t("正在读取记录…")}</div></div>`);
     const panel = this.dialog.querySelector("[data-login-records]");
     try {
       const result = await sync.request(history ? "/api/account/login-history" : "/api/account/sessions");
       if (!panel.isConnected || !this.dialog.open || cycle !== sync.authCycle || result.userId !== userId) return;
+      const dateTime = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
       const entries = result.entries.map(entry => `<li>
         <span class="account-record-icon">${this.icon("monitor")}</span><div><strong>${e(entry.device)}</strong>
-        <small>${e(dateTime.format(entry.signedInAt))}${entry.method ? " · " + e(methods[entry.method] || "") : ""}</small></div>
-        ${entry.current ? '<span class="account-current-session">当前会话</span>' : ""}</li>`).join("");
-      panel.innerHTML = entries ? `<ul>${entries}</ul>` : `<p>${history ? "成功登录后会在这里生成记录。" : "暂无有效登录会话。"}</p>`;
+        <small>${e(dateTime.format(entry.signedInAt))}${entry.method ? " · " + t(methods[entry.method] || "") : ""}</small></div>
+        ${entry.current ? `<span class="account-current-session">${t("当前会话")}</span>` : ""}</li>`).join("");
+      panel.innerHTML = entries ? `<ul>${entries}</ul>` : `<p>${t(history ? "成功登录后会在这里生成记录。" : "暂无有效登录会话。")}</p>`;
     } catch (error) {
       if (panel.isConnected && this.dialog.open && cycle === sync.authCycle) panel.textContent = error.message;
     }
@@ -230,7 +231,7 @@ export class AccountSettingsView {
     const submit = form.querySelector('button[type="submit"]');
     if (submit.disabled) return;
     errorOutput.textContent = "";
-    if (id === "password" && input.password !== confirmPassword) { errorOutput.textContent = "两次输入的新密码不一致。"; return; }
+    if (id === "password" && input.password !== confirmPassword) { errorOutput.textContent = t("两次输入的新密码不一致。"); return; }
     if ("avatar" in form.dataset) input.avatar = form.dataset.avatar;
     form.dataset.saving = "true";
     submit.disabled = true;

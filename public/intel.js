@@ -1,3 +1,4 @@
+import { t } from "./locale.js";
 import { escapeHtml as e, markdown, INTEL_TOPICS } from './core.js';
 
 const views = { feed: '信息流', sources: '信源', alerts: '提醒', saved: '收藏' };
@@ -244,11 +245,11 @@ export class IntelligenceView {
     const rows = this.articles();
     const filtered = Boolean(this.query.trim() || this.topic || this.source || this.todayOnly);
     const filter = this.todayOnly ? '今日发布' : this.source ? this.data.sources.find(source => source.id === this.source)?.name : '';
-    return `${filter ? `<div class="intel-filter-indicator">${this.control('clear-filter', e(filter) + this.icon('close'), '', { kind: 'intel-chip', extra: 'aria-label="清除筛选"' })}</div>` : ''}
+    return `${filter ? `<div class="intel-filter-indicator">${this.control('clear-filter', e(filter) + this.icon('close'), '', { kind: 'intel-chip', extra: `aria-label="${t("清除筛选")}"` })}</div>` : ''}
       ${rows.length ? rows.slice(0, this.limit).map(article => this.articleCard(article)).join('') :
         this.empty(this.view === 'saved' ? 'bookmark' : 'rss', filtered ? '没有符合条件的信息' :
           this.view === 'saved' ? '暂无收藏' : this.data.sources.some(source => source.updating) ? '正在采集第一批信息' : '暂无可用信息',
-        filtered ? this.control('reset-filters', '清除筛选', 'close') :
+        filtered ? this.control('reset-filters', t("清除筛选"), 'close') :
           this.view === 'feed' ? this.control('view', '查看信源', 'arrow', { id: 'sources' }) : '')}
       ${rows.length > this.limit ? `<div class="intel-more">${this.control('more', '显示更多', 'down')}</div>` : ''}`;
   }
@@ -326,7 +327,7 @@ export class IntelligenceView {
   }
   render() {
     return `<div id="intel-desk" class="intel-desk"><section class="intel-hero" aria-labelledby="page-title"><div class="intel-hero-copy">
-      <div data-intel-status role="status">${this.statusMarkup()}</div><h1 id="page-title" tabindex="-1">信息收集与分析</h1>
+      <div data-intel-status role="status">${this.statusMarkup()}</div><h1 id="page-title" tabindex="-1">${t("信息收集与分析")}</h1>
       <div class="intel-hero-actions" data-intel-hero-actions>${this.heroActions()}</div></div>
       <div class="intel-hero-art" aria-hidden="true"><div class="intel-orbit"></div><div class="intel-globe"><div class="intel-globe-meridian"></div><div class="intel-globe-latitude"></div></div><i></i><i></i><i></i><i></i></div></section>
       <section class="intel-metrics" data-intel-metrics aria-label="采集概况">${this.metrics()}</section>
@@ -368,12 +369,12 @@ export class IntelligenceView {
     this.openDialog('添加信源', `<form class="dialog-body intel-dialog" data-intel-form="sources"><label>RSS 或 Atom 地址<input class="input" type="url" name="url" placeholder="https://…" maxlength="1800" required autofocus></label>
       <label>信源名称<input class="input" name="name" maxlength="60" placeholder="选填"></label><div class="intel-dialog-row">
       ${topicField(false)}<label>地区<input class="input" name="region" maxlength="28" placeholder="全球"></label></div>
-      <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="btn" data-action="close-dialog">取消</button>
+      <p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="btn" data-action="close-dialog">${t("取消")}</button>
       <button type="submit" class="btn btn-primary">添加信源</button></div></form>`);
   }
   showRuleForm() {
     this.openDialog('订阅关键词', `<form class="dialog-body intel-dialog" data-intel-form="subscriptions"><label>关键词<input class="input" name="keyword" maxlength="80" placeholder="例如 AI Agent" required autofocus></label>
-      ${topicField(true)}<p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="btn" data-action="close-dialog">取消</button>
+      ${topicField(true)}<p class="dialog-error" id="form-error" role="alert"></p><div class="dialog-actions"><button type="button" class="btn" data-action="close-dialog">${t("取消")}</button>
       <button type="submit" class="btn btn-primary">保存订阅</button></div></form>`);
   }
   async submit(form) {

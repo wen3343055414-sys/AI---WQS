@@ -1,3 +1,4 @@
+import { t } from "./locale.js";
 import { escapeHtml as e } from "./core.js";
 import { USAGE_PERIODS, USAGE_SOURCES, USAGE_STATUSES, usageDate, usageWindow } from "./usage-core.js";
 
@@ -67,7 +68,7 @@ export class ModelUsageView {
     else if (this.root() && !this.error) this.refresh();
   }
   render() {
-    return `<section id="usage-dashboard" aria-label="模型用量统计">${this.content()}</section>`;
+    return `<section id="usage-dashboard" aria-label="${t("模型用量统计")}">${this.content()}</section>`;
   }
   button(action, label, icon = "", style = "btn", extra = "") {
     return `<button type="button" class="${style}" data-usage-action="${action}" ${extra}>${icon ? this.icon(icon) : ""}${e(label)}</button>`;
@@ -83,33 +84,33 @@ export class ModelUsageView {
     const range = usageWindow(filters.period, filters.date);
     const rangeLabel = range ? range.firstDate === range.lastDate ? range.firstDate : range.firstDate + " 至 " + range.lastDate : "";
     return this.heading("模型用量", `<div class="usage-actions">
-      ${this.button("refresh", "刷新", "refresh", "btn", this.request ? "disabled" : "")}
-      ${this.button("export", "导出统计", "download", "btn btn-primary", data?.total.requests ? "" : "disabled")}
+      ${this.button("refresh", t("刷新"), "refresh", "btn", this.request ? "disabled" : "")}
+      ${this.button("export", t("导出统计"), "download", "btn btn-primary", data?.total.requests ? "" : "disabled")}
     </div>`) + `<div class="usage-toolbar">
-      <div class="segmented usage-period" role="group" aria-label="统计周期">${Object.entries(USAGE_PERIODS).map(([key, name]) =>
-        this.button("period", name, "", filters.period === key ? "active" : "", `data-value="${key}" aria-pressed="${filters.period === key}"`)).join("")}</div>
+      <div class="segmented usage-period" role="group" aria-label="${t("统计周期")}">${Object.entries(USAGE_PERIODS).map(([key, name]) =>
+        this.button("period", t(name), "", filters.period === key ? "active" : "", `data-value="${key}" aria-pressed="${filters.period === key}"`)).join("")}</div>
       <div class="usage-calendar">
-        ${this.button("previous", "", "chevron", "icon-button usage-previous", 'aria-label="上一周期" title="上一周期"')}
-        <input class="input" type="date" id="usage-date" aria-label="统计日期" data-usage-filter="date" value="${e(filters.date)}" max="${date}">
-        ${this.button("next", "", "chevron", "icon-button", 'aria-label="下一周期" title="下一周期" ' + (!range || range.nextDate > date ? "disabled" : ""))}
-        ${this.button("current", "本期", "", "btn btn-quiet", filters.date === date ? "disabled" : "")}
+        ${this.button("previous", "", "chevron", "icon-button usage-previous", `aria-label="${t("上一周期")}" title="${t("上一周期")}"`)}
+        <input class="input" type="date" id="usage-date" aria-label="${t("统计日期")}" data-usage-filter="date" value="${e(filters.date)}" max="${date}">
+        ${this.button("next", "", "chevron", "icon-button", `aria-label="${t("下一周期")}" title="${t("下一周期")}" ` + (!range || range.nextDate > date ? "disabled" : ""))}
+        ${this.button("current", t("本期"), "", "btn btn-quiet", filters.date === date ? "disabled" : "")}
       </div>
       <div class="usage-filters">
-        <select class="input" id="usage-model" aria-label="筛选模型" data-usage-filter="model">
-          ${option("", "全部模型", filters.model)}
+        <select class="input" id="usage-model" aria-label="${t("筛选模型")}" data-usage-filter="model">
+          ${option("", t("全部模型"), filters.model)}
           ${[...this.models.values()].map(model => option(model.id, model.model + (model.provider ? " · " + model.provider : ""), filters.model)).join("")}
         </select>
-        <select class="input" id="usage-source" aria-label="筛选调用来源" data-usage-filter="source">
-          ${option("", "全部来源", filters.source)}${Object.entries(USAGE_SOURCES).map(([key, name]) => option(key, name, filters.source)).join("")}
+        <select class="input" id="usage-source" aria-label="${t("筛选调用来源")}" data-usage-filter="source">
+          ${option("", t("全部来源"), filters.source)}${Object.entries(USAGE_SOURCES).map(([key, name]) => option(key, t(name), filters.source)).join("")}
         </select>
       </div>
-    </div><div class="usage-range"><span>${e(rangeLabel)} · 北京时间</span>
+    </div><div class="usage-range"><span>${e(rangeLabel)} · ${t("北京时间")}</span>
       ${data?.since && range?.from < data.since ? `<span>记录始于 ${e(usageDate(data.since))}</span>` : ""}
     </div>${this.error ? `<p class="usage-notice" role="status">${e(this.error)}</p>` : ""}
     ${data ? this.report(data) : this.empty(this.error ? "读取用量失败" : this.getSync()?.mode === "local" ? "连接服务后查看实际用量" : "正在读取用量")}`;
   }
   empty(message) {
-    return `<div class="usage-empty">${this.icon("chart")}<span>${message}</span></div>`;
+    return `<div class="usage-empty">${this.icon("chart")}<span>${t(message)}</span></div>`;
   }
   summary(data) {
     const { total, comparison, window } = data;
@@ -118,17 +119,17 @@ export class ModelUsageView {
     const delta = (now, then) => comparisonText(now, then, comparable, label);
     const unfinished = total.running + total.interrupted;
     return `<div class="usage-summary">
-      ${this.kpi("总 Token", countText(tokenCount(total)), "layers", "blue",
+      ${this.kpi(t("总 Token"), countText(tokenCount(total)), "layers", "blue",
         total.metered ? "输入 " + countText(total.inputTokens) + " · 输出 " + countText(total.outputTokens) :
           total.requests ? "服务商未回传 Token" : "",
         delta(tokenCount(total), tokenCount(comparison)))}
-      ${this.kpi("调用次数", countText(total.requests), "chart", "green",
+      ${this.kpi(t("调用次数"), countText(total.requests), "chart", "green",
         data.byModel.length ? data.byModel.length + " 个模型 · " + total.metered + " 次报告 Token" : "",
         delta(total.requests, comparison.requests))}
-      ${this.kpi("成功率", rate(total), "check", "orange",
+      ${this.kpi(t("成功率"), rate(total), "check", "orange",
         countText(total.succeeded) + " 成功 · " + countText(total.failed) + " 失败",
         unfinished ? total.running + " 进行中 · " + total.interrupted + " 已中断" : "")}
-      ${this.kpi("平均耗时", elapsed(total.averageMs), "history", "purple",
+      ${this.kpi(t("平均耗时"), elapsed(total.averageMs), "history", "purple",
         total.p95 !== null ? "P95 " + elapsed(total.p95) + " · " + total.timed + " 次成功调用" : "",
         total.cacheReported && total.cacheInput ? "缓存命中 " + percent(total.cachedTokens / total.cacheInput) : "")}
     </div>`;
@@ -148,9 +149,9 @@ export class ModelUsageView {
     const unit = calls ? "调用" : "Token";
     const parts = calls ? ["其余调用", "失败"] : ["输入", "输出"];
     return `<section class="usage-panel usage-chart">
-      <header><h2>用量趋势</h2><div class="segmented" role="group" aria-label="趋势指标">
+      <header><h2>${t("用量趋势")}</h2><div class="segmented" role="group" aria-label="趋势指标">
         ${this.button("metric", "Token", "", calls ? "" : "active", `data-value="tokens" aria-pressed="${!calls}"`)}
-        ${this.button("metric", "调用", "", calls ? "active" : "", `data-value="calls" aria-pressed="${calls}"`)}</div></header>
+        ${this.button("metric", t("调用"), "", calls ? "active" : "", `data-value="calls" aria-pressed="${calls}"`)}</div></header>
       ${data.total.requests ? `<div class="usage-scrubber" data-usage-point-detail></div>
         <div class="usage-plot">
           <div class="usage-y-axis" aria-hidden="true">${[1, .75, .5, .25, 0].map(ratio =>
@@ -169,7 +170,7 @@ export class ModelUsageView {
                 <span class="usage-x-tick" aria-hidden="true">${tick ? when : ""}</span></button>`;
             }).join("")}
           </div></div>
-        </div><div class="usage-legend"><span>${parts[0]}</span><span>${parts[1]}</span></div>` : this.empty("该周期暂无模型调用")}
+        </div><div class="usage-legend"><span>${t(parts[0])}</span><span>${t(parts[1])}</span></div>` : this.empty(t("该周期暂无模型调用"))}
     </section>`;
   }
   breakdown(data) {
@@ -177,7 +178,7 @@ export class ModelUsageView {
     const models = this.models;
     const useTokens = data.total.totalTokens > 0;
     const total = useTokens ? data.total.totalTokens : data.total.requests;
-    return `<section class="usage-panel usage-breakdown"><header><h2>模型占比</h2>${total ? `<span>${useTokens ? "Token" : "调用"}</span>` : ""}</header>
+    return `<section class="usage-panel usage-breakdown"><header><h2>${t("模型占比")}</h2>${total ? `<span>${useTokens ? "Token" : "调用"}</span>` : ""}</header>
       ${rows.length ? `<div class="usage-shares">${rows.map(item => {
         const value = useTokens ? item.totalTokens : item.requests;
         const name = models.get(item.id)?.model || item.model;
@@ -185,10 +186,10 @@ export class ModelUsageView {
           aria-label="查看 ${e(name)} 的用量">
           <span class="usage-share-name" title="${e(name)}">${e(name)}</span><strong>${percent(value / total)}</strong>
           <progress aria-label="${e(name)} 占比" max="${total || 1}" value="${value}"></progress></button>`;
-      }).join("")}</div>` : this.empty("暂无模型占比")}
-      ${data.bySource.length ? `<div class="usage-source-summary"><h3>调用来源</h3>
+      }).join("")}</div>` : this.empty(t("暂无模型占比"))}
+      ${data.bySource.length ? `<div class="usage-source-summary"><h3>${t("调用来源")}</h3>
         ${data.bySource.map(item => `<button type="button" data-usage-action="source" data-value="${e(item.source)}">
-          <span>${e(USAGE_SOURCES[item.source] || "其他调用")}</span><strong>${countText(item.requests)}</strong></button>`).join("")}</div>` : ""}
+          <span>${t(USAGE_SOURCES[item.source] || "其他调用")}</span><strong>${countText(item.requests)}</strong></button>`).join("")}</div>` : ""}
     </section>`;
   }
   modelRows(data) {
@@ -207,11 +208,11 @@ export class ModelUsageView {
   }
   modelTable(data) {
     const rows = this.modelRows(data);
-    return `<section class="usage-panel usage-models"><header><h2>各模型用量</h2>
+    return `<section class="usage-panel usage-models"><header><h2>${t("各模型用量")}</h2>
       <select aria-label="模型统计排序" class="input" id="usage-sort" data-usage-filter="sort">
         ${Object.entries(sorts).map(([id, name]) => option(id, "按" + name + "排序", this.sort)).join("")}</select></header>
       ${rows.length ? `<div class="usage-table-scroll" tabindex="0" role="region" aria-label="模型统计表">
-        <table><thead><tr>${["模型", "调用", "失败", "成功率", "总 Token", "输入", "输出", "缓存", "推理", "平均耗时"].map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
+        <table><thead><tr>${["模型", "调用", "失败", "成功率", "总 Token", "输入", "输出", "缓存", "推理", "平均耗时"].map(name => `<th scope="col">${t(name)}</th>`).join("")}</tr></thead>
         <tbody>${rows.map(row => `<tr>
           <th scope="row"><button type="button" class="usage-model-name" data-usage-action="model" data-value="${e(row.id)}">
             <strong>${e(row.model)}</strong>${row.provider ? `<small>${e(row.provider)}</small>` : ""}</button></th>
@@ -220,27 +221,27 @@ export class ModelUsageView {
           <td>${countText(row.metered || !row.requests ? row.outputTokens : null)}</td>
           <td>${countText(row.cacheReported ? row.cachedTokens : null)}</td><td>${countText(row.reasoningReported ? row.reasoningTokens : null)}</td>
           <td>${elapsed(row.averageMs)}</td>
-        </tr>`).join("")}</tbody></table></div>` : this.empty("暂无模型统计")}
+        </tr>`).join("")}</tbody></table></div>` : this.empty(t("暂无模型统计"))}
     </section>`;
   }
   log(data) {
     const models = this.models;
-    return `<section class="usage-panel usage-log"><header><h2>请求明细</h2>
+    return `<section class="usage-panel usage-log"><header><h2>${t("请求明细")}</h2>
       <select aria-label="筛选请求状态" class="input" id="usage-status" data-usage-filter="status">
-        ${option("", "全部状态", this.filters.status)}${Object.entries(USAGE_STATUSES).map(([id, name]) => option(id, name, this.filters.status)).join("")}</select></header>
+        ${option("", t("全部状态"), this.filters.status)}${Object.entries(USAGE_STATUSES).map(([id, name]) => option(id, t(name), this.filters.status)).join("")}</select></header>
       ${data.recent.length ? `<div class="usage-table-scroll" tabindex="0" role="region" aria-label="模型调用明细表"><table>
-        <thead><tr>${["时间", "模型", "来源", "状态", "总 Token", "输入", "输出", "缓存", "推理", "耗时"].map(name => `<th scope="col">${name}</th>`).join("")}</tr></thead>
+        <thead><tr>${["时间", "模型", "来源", "状态", "总 Token", "输入", "输出", "缓存", "推理", "耗时"].map(name => `<th scope="col">${t(name)}</th>`).join("")}</tr></thead>
         <tbody>${data.recent.map(row => `<tr>
           <td><time datetime="${new Date(row.time).toISOString()}">${e(stamp(row.time))}</time></td>
           <td><span>${e(models.get(row.modelId)?.model || row.model)}</span>${row.provider ? `<small>${e(row.provider)}</small>` : ""}</td>
-          <td>${e(USAGE_SOURCES[row.source] || "其他调用")}</td>
-          <td><span class="usage-status" data-state="${e(row.status)}">${e(USAGE_STATUSES[row.status] || "未知")}</span>${row.httpStatus ? `<small>HTTP ${row.httpStatus}</small>` : ""}</td>
+          <td>${t(USAGE_SOURCES[row.source] || "其他调用")}</td>
+          <td><span class="usage-status" data-state="${e(row.status)}">${t(USAGE_STATUSES[row.status] || "未知")}</span>${row.httpStatus ? `<small>HTTP ${row.httpStatus}</small>` : ""}</td>
           <td>${countText(row.totalTokens)}</td><td>${countText(row.inputTokens)}</td><td>${countText(row.outputTokens)}</td>
           <td>${countText(row.cachedTokens)}</td><td>${countText(row.reasoningTokens)}</td><td>${elapsed(row.latencyMs)}</td>
         </tr>`).join("")}</tbody></table></div>
         <footer class="usage-pagination"><span>${countText(data.logTotal)} 条 · 第 ${data.page} / ${data.pages} 页</span>
-          ${this.button("log-back", "上一页", "", "btn", data.page <= 1 ? "disabled" : "")}
-          ${this.button("log-next", "下一页", "", "btn", data.page >= data.pages ? "disabled" : "")}</footer>` : this.empty("没有符合条件的请求")}
+          ${this.button("log-back", t("上一页"), "", "btn", data.page <= 1 ? "disabled" : "")}
+          ${this.button("log-next", t("下一页"), "", "btn", data.page >= data.pages ? "disabled" : "")}</footer>` : this.empty(t("没有符合条件的请求"))}
     </section>`;
   }
   selectPoint(index) {

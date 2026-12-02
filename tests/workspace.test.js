@@ -149,6 +149,22 @@ test("持久化恢复和坏数据处理不静默覆盖原始记录", () => {
   assert.throws(() => saveState(quota, state), /尚未保存/);
 });
 
+test("界面语言随工作空间保存，旧备份仍可读取", () => {
+  const storage = memory();
+  const state = createInitialState();
+  delete state.settings.language;
+  assert.equal(validateState(state), true);
+  state.settings.language = "en";
+  saveState(storage, state);
+  const restored = readState(storage).state;
+  assert.equal(restored.settings.language, "en");
+  assert.deepEqual(restored.prompts, state.prompts);
+  for (const value of ["unsupported", "toString", ["en"]]) {
+    state.settings.language = value;
+    assert.equal(validateState(state), false);
+  }
+});
+
 test("全局搜索覆盖模板、会话正文、知识正文与任务", () => {
   const state = createInitialState();
   recordExchange(state, "", "讨论火星基地", "资料讨论");
