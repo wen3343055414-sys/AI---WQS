@@ -35,3 +35,22 @@ test('provider streaming emits real text fragments and keeps final usage for eac
     assert.equal(answer.usage.totalTokens, 11);
   }
 });
+
+test('OpenAI-compatible streams preserve image, video, document and file parts for archiving', async () => {
+  const image = { image_url: { url: 'https://files.example.test/cover.png' }, name: '封面.png' };
+  const video = { type: 'video_url', video_url: { url: 'https://files.example.test/clip.mp4' }, name: '短片.mp4' };
+  const document = { type: 'file', file: { filename: '报告.pdf', mime_type: 'application/pdf', file_data: 'JVBERg==' } };
+  const file = { name: '素材.zip', mime: 'application/zip', url: 'https://files.example.test/assets.zip' };
+  const events = [
+    { choices: [{ delta: { content: [{ type: 'text', text: '交付结果' }, video], images: [image] } }] },
+    { choices: [{ delta: { attachments: [document, file] }, finish_reason: 'stop' }] },
+  ].map(value => Buffer.from('data: ' + JSON.stringify(value) + '\n\n'));
+  const text = [];
+  const result = parseReply({ protocol: 'openai' }, await readProviderStream('openai', Readable.from(events), part => text.push(part)));
+  assert.deepEqual(text, ['交付结果']);
+  assert.deepEqual(result.files, [
+    { name: '短片.mp4', mime: 'video/mp4', url: video.video_url.url },
+    { name: '封面.png', mime: 'image/png', url: image.image_url.url },
+    { name: '报告.pdf', mime: 'application/pdf', data: 'JVBERg==' }, file,
+  ]);
+});

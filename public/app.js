@@ -82,6 +82,9 @@ const paths = {
     '<path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6l8-4Z"/><path d="m8 12 3 3 5-6"/>',
   pen: '<path d="m16 3 5 5-12 12-6 1 1-6L16 3Zm-3 3 5 5M3 21l3-3"/>',
   file: '<path d="M14 2H5v20h14V7l-5-5v5h5M8 12h8M8 16h6"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m3 16 5-4 4 3 4-5 5 5"/>',
+  video: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="m10 8 6 4-6 4Z"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   languages:
     '<path d="M3 5h12M9 2v3M5 5c1 6 5 9 9 11M13 5c-1 6-5 9-10 12M13 21l4-10 4 10M14.5 17h5"/>',
   chart: '<path d="M4 3v17h17M8 15v-4M13 15V7M18 15V4"/>',
@@ -215,8 +218,12 @@ let dialogOrigin;
 let searchScope = "all";
 let uploadQueue = Promise.resolve();
 let materialItems = [], materialRequest = null, materialChecked = 0, materialError = "";
-let materialType = "全部";
-const materialLabels = { image: "图片", video: "视频", document: "文档", file: "文件" };
+let materialType = "all", materialOrigin = "all", materialView = "grid";
+const materialKinds = {
+  all: ["全部", "layers", "blue"], image: ["图片", "image", "green"], video: ["视频", "video", "purple"],
+  document: ["文档", "file", "blue"], file: ["文件", "folder", "orange"],
+};
+const materialOrigins = { all: "全部来源", simple: "新对话", chat: "AI 对话", manual: "手动添加" };
 const dialog = document.querySelector("#dialog");
 const app = document.querySelector("#app");
 const usage = new ModelUsageView({ host: app, getSync: () => sync, getConfig: () => modelConfig, heading, icon, download });
@@ -528,7 +535,7 @@ function applyRoomRun(run) {
       const rows = document.querySelector("#chat-session-list");
       if (rows) rows.innerHTML = chatConversationRows(chatSession());
       refreshChatActivity(run.sessionId, true);
-    }
+    } else if (route().page === "knowledge") refreshMaterials(true);
   } catch (error) { toast(error.message, true); }
 }
 async function performChatPlan(taskId) {
@@ -1037,48 +1044,84 @@ function materialSize(bytes) {
   if (bytes < 1024) return bytes + " B";
   return bytes < 1048576 ? (bytes / 1024).toFixed(1) + " KB" : (bytes / 1048576).toFixed(1) + " MB";
 }
+function manualMaterialKind(item) {
+  if (item.kind === "text" || /\.(?:pdf|docx?|xlsx?|pptx?|od[ts]|rtf)$/i.test(item.name)) return "document";
+  if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(item.name)) return "image";
+  if (/\.(?:mp4|webm|ogv|mov)$/i.test(item.name)) return "video";
+  return "file";
+}
 function storedDocuments() {
+  const sessions = new Map(state.sessions.map(session => [session.id, session]));
   return [
-    ...state.documents.map(item => ({ ...item, materialType: item.kind === "text" || /\.(?:pdf|docx?|xlsx?|pptx?|od[ts])$/i.test(item.name) ? "文档" : "文件" })),
-    ...materialItems.map(item => ({ ...item, archived: true, materialType: materialLabels[item.kind] || "文件" })),
+    ...state.documents.map(item => ({ ...item, type: manualMaterialKind(item), source: "manual" })),
+    ...materialItems.map(item => {
+      const session = sessions.get(item.sessionId);
+      return { ...item, archived: true, type: Object.hasOwn(materialKinds, item.kind) ? item.kind : "file",
+        source: item.simple ? "simple" : "chat", sourceHref: session ? conversationHref(session) : "",
+        sessionTitle: session?.title || item.sessionTitle };
+    }),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
-function documentResults() {
-  const query = documentQuery.trim().toLocaleLowerCase();
-  const filtered = materialType !== "全部" || documentFilter !== "全部" || Boolean(query);
-  const list = storedDocuments().filter(item =>
-    (materialType === "全部" || item.materialType === materialType) &&
-    (documentFilter === "全部" || item.tag === documentFilter) &&
-    [item.name, item.tag, item.content, item.sessionTitle, item.materialType].join(" ").toLocaleLowerCase().includes(query));
-  const status = materialError ? `<p class="material-status" role="status">${e(materialError)} ${button("refresh-materials", "重试", "", "btn btn-quiet")}</p>` : "";
-  if (!list.length) {
-    if (!filtered && sync?.authenticated && !materialChecked && !materialError) return '<p class="material-status" role="status">正在加载资料…</p>';
-    return status + empty("folder", filtered ? "没有匹配的资料" : "暂无资料", "",
-      filtered ? button("document-clear", "清除筛选", "", "btn") : "");
-  }
-  return status + `<div class="document-grid">${list.map(item => {
-    const target = `data-id="${e(item.id)}"`;
-    const actions = item.archived ? rowActions("资料操作：" + item.name,
-      `<a class="btn btn-quiet" href="${materialUrl(item.id)}?download=1" download>${icon("download")}下载</a>`,
-      button("delete-material", "删除资料", "trash", "btn btn-quiet menu-danger", target)) :
-      rowActions("资料操作：" + item.name,
-        button("document-tag", "编辑资料", "pen", "btn btn-quiet", target),
-        button("delete-document", "删除资料", "trash", "btn btn-quiet menu-danger", target));
-    const caption = item.archived ? (item.simple ? "新对话" : "AI 对话") : item.tag;
-    const glyph = item.kind === "image" || item.kind === "video" ? "monitor" : "file";
-    return `<article class="document-card">
-      <div class="document-top"><span class="tile-icon tone-blue">${icon(glyph)}</span>${actions}</div>
-      ${item.archived && item.kind === "image" ? `<img class="material-thumb" src="${materialUrl(item.id)}" loading="lazy" alt="">` : ""}
-      <h3>${e(item.name)}</h3>
-      <p class="metadata">${materialSize(item.size)} · ${dateText(item.createdAt)}${item.kind === "metadata" ? " · 仅文件信息" : ""}</p>
-      <div class="document-bottom"><span class="category">${e(caption)}</span>${button(item.archived ? "view-material" : "view-document", "查看", "arrow", "btn btn-quiet", target)}</div>
-    </article>`;
-  }).join("")}</div>`;
+function materialCard(item) {
+  const [type, glyph, tone] = materialKinds[item.type];
+  const titleId = "material-name-" + e(item.id);
+  const target = `data-id="${e(item.id)}"`;
+  const ext = /\.([a-z0-9]{1,7})$/i.exec(item.name)?.[1]?.toUpperCase() || type;
+  const actions = item.archived ? rowActions("资料操作：" + item.name,
+    `<a class="btn btn-quiet" href="${materialUrl(item.id)}?download=1" download>${icon("download")}下载</a>`,
+    button("delete-material", "删除资料", "trash", "btn btn-quiet menu-danger", target)) :
+    rowActions("资料操作：" + item.name,
+      button("document-tag", "编辑资料", "pen", "btn btn-quiet", target),
+      button("delete-document", "删除资料", "trash", "btn btn-quiet menu-danger", target));
+  const origin = materialOrigins[item.source];
+  const detail = item.sessionTitle || (item.tag !== "未分类" && item.tag) || "";
+  const source = `${icon(item.archived ? "chat" : "upload")}<span>${origin}</span>${detail ? `<span class="material-source-detail">${e(detail)}</span>` : ""}`;
+  return `<article class="document-card material-card" aria-labelledby="${titleId}">
+    <button type="button" class="material-visual material-tone-${tone}" data-action="${item.archived ? "view-material" : "view-document"}"
+      ${target} aria-label="查看" aria-describedby="${titleId}">
+      ${icon(glyph)}${item.archived && item.type === "image" ? `<img src="${materialUrl(item.id)}" loading="lazy" decoding="async" alt="">` : ""}
+      <span class="material-format" aria-hidden="true">${e(ext)}</span>
+    </button>
+    <div class="material-card-info">
+      <h3 id="${titleId}" title="${e(item.name)}">${e(item.name)}</h3>
+      <p class="material-meta">${materialSize(item.size)} · ${dateText(item.createdAt)}${item.kind === "metadata" ? " · 仅文件信息" : ""}</p>
+      ${item.sourceHref ? `<a class="material-source" href="${item.sourceHref}" title="回到 ${e(detail)}">${source}${icon("external")}</a>` : `<span class="material-source">${source}</span>`}
+    </div>
+    <div class="material-card-menu">${actions}</div>
+  </article>`;
 }
-function documentTabs() {
+function documentResults(items) {
+  const query = documentQuery.trim().toLocaleLowerCase();
+  const filtered = materialType !== "all" || materialOrigin !== "all" || documentFilter !== "全部" || Boolean(query);
+  const list = items.filter(item =>
+    (materialType === "all" || item.type === materialType) &&
+    (materialOrigin === "all" || item.source === materialOrigin) &&
+    (documentFilter === "全部" || item.tag === documentFilter) &&
+    (!query || [item.name, item.tag, item.content, item.sessionTitle, materialKinds[item.type][0]].join(" ").toLocaleLowerCase().includes(query)));
+  const status = materialError ? `<div class="material-status" role="status">${e(materialError)} ${button("refresh-materials", "重试", "", "btn btn-quiet")}</div>` : "";
+  if (!list.length) {
+    if (sync?.authenticated && !materialChecked && !materialError) return '<p class="material-status" role="status">正在读取资料…</p>';
+    if (materialError && !items.length) return status;
+    return status + `<div class="material-empty">
+      <span class="material-empty-icon">${icon(filtered ? "search" : "folder")}</span>
+      <h2>${filtered ? "没有匹配的资料" : "暂无资料"}</h2>
+      ${filtered ? button("document-clear", "清除筛选", "", "btn") :
+        `<p>新对话和 AI 对话中的文件会自动归档。</p><a href="#new-chat" class="btn btn-tinted">${icon("chat")}开始对话</a>`}
+    </div>`;
+  }
+  return status + `<div class="material-items" data-view="${materialView}">${list.map(materialCard).join("")}</div>`;
+}
+function documentTabs(items) {
+  const counts = { all: items.length, image: 0, video: 0, document: 0, file: 0 };
+  for (const { type } of items) if (type !== "all") counts[type]++;
+  return Object.entries(materialKinds).map(([id, [label, glyph, tone]]) => button("material-filter",
+    `<span class="material-category-icon">${icon(glyph)}</span><span>${label}</span><strong aria-hidden="true">${counts[id]}</strong>`,
+    "", `material-category material-tone-${tone}`, `data-id="${id}" aria-pressed="${materialType === id}" aria-description="${counts[id]} 份资料"`)).join("");
+}
+function documentTags() {
+  if (materialOrigin !== "all" && materialOrigin !== "manual") return "";
   const tags = [...new Set(state.documents.map(item => item.tag))];
-  return tabs(["全部", ...Object.values(materialLabels)], materialType, "material-filter") +
-    (tags.length ? `<select id="document-tag-filter" class="input" aria-label="资料标签"><option value="全部">全部标签</option>${tags.filter(tag => tag !== "全部").map(tag => `<option value="${e(tag)}"${tag === documentFilter ? " selected" : ""}>${e(tag)}</option>`).join("")}</select>` : "");
+  return tags.length ? `<select id="document-tag-filter" class="input" aria-label="资料标签"><option value="全部">全部标签</option>${tags.filter(tag => tag !== "全部").map(tag => `<option value="${e(tag)}"${tag === documentFilter ? " selected" : ""}>${e(tag)}</option>`).join("")}</select>` : "";
 }
 async function refreshMaterials(force = false) {
   if (!sync?.authenticated || sync.mode !== "server") return false;
@@ -1111,20 +1154,27 @@ async function refreshMaterials(force = false) {
   return materialRequest;
 }
 function knowledgePage() {
-  const source = sync?.mode === "server" ? "资料保存到工作空间。" : "资料保存在此浏览器。";
-  return heading("资料空间", button("upload", "添加资料", "plus", "btn btn-primary")) +
-    `<div class="knowledge-tools">
-      <div class="upload-zone" id="upload-zone" aria-label="拖放文件">
-        ${icon("upload")}<span>拖放文件 · 每份 1 MB 以内</span>
-        <input type="file" id="file-input" multiple hidden />
+  const items = storedDocuments();
+  const upload = button("upload", "添加资料", "upload", "btn btn-primary", 'title="选取或拖入文件 · 每份 1 MB 以内"');
+  return `<div class="material-library" id="upload-zone">
+    ${heading("资料空间", upload)}
+    <input type="file" id="file-input" multiple hidden />
+    <div id="document-tabs" class="material-categories" role="group" aria-label="资料类型">${documentTabs(items)}</div>
+    <div class="material-toolbar">
+      ${searchField("document-search", "搜索资料或对话…", documentQuery)}
+      <div class="material-filters">
+        <select class="input" id="material-origin" aria-label="资料来源">${Object.entries(materialOrigins).map(([id, label]) =>
+          `<option value="${id}" ${id === materialOrigin ? "selected" : ""}>${label}</option>`).join("")}</select>
+        <div id="document-tags">${documentTags()}</div>
+        <div class="material-view" role="group" aria-label="显示方式">
+          ${iconButton("material-view", "网格视图", "grid", `data-id="grid" aria-pressed="${materialView === "grid"}"`)}
+          ${iconButton("material-view", "列表视图", "list", `data-id="list" aria-pressed="${materialView === "list"}"`)}
+        </div>
       </div>
-      <details class="inline-details">
-        <summary>支持的格式</summary>
-        <p>${source}支持读取 TXT、Markdown、CSV、JSON。其他格式仅保存文件信息。</p>
-      </details>
     </div>
-    <div class="toolbar"><div id="document-tabs">${documentTabs()}</div>${searchField("document-search", "搜索资料…", documentQuery)}</div>
-    <div id="document-results" aria-live="polite">${documentResults()}</div>`;
+    <div id="document-results" aria-live="polite">${documentResults(items)}</div>
+    <div class="material-drop-feedback" aria-hidden="true">${icon("upload")}松开添加资料</div>
+  </div>`;
 }
 const todoDay = new Intl.DateTimeFormat("en-CA", {
   year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai",
@@ -2069,7 +2119,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow" }[page] || "";
+  const pageLayout = { chat: " main-chat", "new-chat": " main-new-chat", home: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials" }[page] || "";
   applyTheme();
   const title = internalPageTitles[page] || nav.find((n) => n[0] === page)[1];
   const project = page === "projects" ? promptProject(current.id) : null;
@@ -2217,9 +2267,11 @@ async function showMaterial(id) {
   }
   if (cycle !== chatAccountCycle || path !== location.hash || !sync.authenticated) return;
   const session = state.sessions.find(session => session.id === item.sessionId);
-  const source = item.simple ? "新对话" : "AI 对话";
+  const source = materialOrigins[item.simple ? "simple" : "chat"];
+  const [kind, glyph, tone] = materialKinds[item.kind] || materialKinds.file;
+  if (!preview) preview = `<div class="material-preview-fallback material-tone-${tone}">${icon(glyph)}<span>${kind}</span></div>`;
   openDialog(item.name, `<div class="dialog-body">
-    <p class="metadata">${e(source)} · ${e(item.sessionTitle)} · ${materialSize(item.size)}</p>
+    <p class="metadata">${source} · ${e(session?.title || item.sessionTitle)} · ${materialSize(item.size)}</p>
     ${preview}<div class="dialog-actions">
     ${session ? `<a class="btn" href="${conversationHref(session)}">${icon("chat")}查看来源</a>` : ""}
     <a class="btn btn-primary" href="${fileUrl}?download=1" download>${icon("download")}下载</a></div></div>`, "material-dialog");
@@ -2366,10 +2418,14 @@ function syncPromptResults() {
 function syncDocumentResults() {
   const target = document.querySelector("#document-results");
   if (target) {
-    target.innerHTML = documentResults();
+    const items = storedDocuments();
+    target.innerHTML = documentResults(items);
     const tabs = document.querySelector("#document-tabs");
-    const markup = documentTabs();
+    const markup = documentTabs(items);
     if (tabs.innerHTML !== markup) tabs.innerHTML = markup;
+    const tags = document.querySelector("#document-tags");
+    const tagMarkup = documentTags();
+    if (tags.innerHTML !== tagMarkup) tags.innerHTML = tagMarkup;
   }
 }
 function queueFiles(files) {
@@ -3008,8 +3064,18 @@ async function handleAction(target) {
       syncDocumentResults();
       app.querySelector('[data-action="material-filter"][aria-pressed="true"]')?.focus();
       break;
+    case "material-view": {
+      if (id !== "grid" && id !== "list") break;
+      materialView = id;
+      for (const control of app.querySelectorAll('[data-action="material-view"]'))
+        control.setAttribute("aria-pressed", String(control.dataset.id === id));
+      const items = app.querySelector(".material-items");
+      if (items) items.dataset.view = id;
+      break;
+    }
     case "document-clear":
-      materialType = documentFilter = "全部";
+      materialType = materialOrigin = "all";
+      documentFilter = "全部";
       documentQuery = "";
       render();
       app.querySelector("#document-search")?.focus();
@@ -3721,6 +3787,11 @@ document.addEventListener("change", async (event) => {
       syncDocumentResults();
       app.querySelector("#document-tag-filter")?.focus();
     }
+    if (target.id === "material-origin") {
+      materialOrigin = target.value;
+      documentFilter = "全部";
+      syncDocumentResults();
+    }
     if (target.id === "file-input" && target.files.length) {
       const files = [...target.files];
       await queueFiles(files);
@@ -3911,12 +3982,10 @@ for (const name of ["dragenter", "dragover", "dragleave", "drop"]) {
       return;
     }
     const zone = event.target.closest("#upload-zone");
-    if (!zone) return;
+    if (!zone || !event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
-    zone.classList.toggle(
-      "dragging",
-      name === "dragenter" || name === "dragover",
-    );
+    if (name !== "dragleave" || !zone.contains(event.relatedTarget))
+      zone.classList.toggle("dragging", name === "dragenter" || name === "dragover");
     if (name === "drop" && event.dataTransfer.files.length) {
       const files = [...event.dataTransfer.files];
       queueFiles(files);
@@ -3946,6 +4015,7 @@ window.addEventListener("hashchange", () => {
   projectPromptQuery = "";
   render();
   if (route().page === "models") refreshModelConfig(true);
+  if (route().page === "knowledge") refreshMaterials(true);
   if (route().page === "settings") void accountView.load(true);
   (document.querySelector("#prompt-project-title") || document.querySelector("#page-title"))?.focus({ preventScroll: true });
 });
@@ -3966,7 +4036,8 @@ function clearAccountView() {
   accountView.clear();
   chatAccountCycle++;
   uploadQueue = Promise.resolve();
-  materialItems = []; materialRequest = null; materialChecked = 0; materialError = ""; materialType = "全部";
+  materialItems = []; materialRequest = null; materialChecked = 0; materialError = "";
+  materialType = materialOrigin = "all"; materialView = "grid";
   chatPending = null;
   pluginConnections = []; pluginHistory = []; pluginError = ""; pluginsLoaded = false; pluginLoading = null; pluginChecked = 0; pluginViewDirty = false;
   selectedPluginIds.clear(); pluginDetailsCache.clear(); pluginApprovals.clear();

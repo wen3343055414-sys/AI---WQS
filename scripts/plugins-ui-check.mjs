@@ -19,9 +19,10 @@ const mcp = await mcpFixture({ sse: true, delayMs: 200, decorateResult(call, res
   } }] };
 } });
 const standInPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHQsAAAAASUVORK5CYII=';
+const sampleWebm = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHFEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggETTbuMU6uEHFO7a1OsggGv7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPQAAAAAAAFlSua8iuAQAAAAAAAD/XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgkLCBILqBEpqBAlWwhFW5gQESVMNn0HNzzWPAi2PFiAAAAAAAAAABZ8iYRaOHRU5DT0RFUkSHi0xhdmMgbGlidnB4Z8ihRaOIRFVSQVRJT05Eh5MwMDowMDowMS4wMDAwMDAwMDAAH0O2dcLngQCjvYEAAIAQAwCdASogABIAAEcIhYWImYSIAgICdaoD+AP6AghZLpBw/vCwN/+p0DNlkH/U6f/w4+owoP/C/gAcU7trkbuPs4EAt4r3gQHxggFo8IED';
 const fence = '\x60'.repeat(3);
 let exposeCatalog = false;
-const bridge = await bridgeFixture({ images: true, decorateConfig(config) {
+const bridge = await bridgeFixture({ images: true, stream: () => 25, decorateConfig(config) {
   const [vision, text] = config.models;
   const models = [{ ...vision, name: 'Atlas Vision' },
     { ...text, name: 'Harbor Text', providerId: 'text-fixture', provider: '联调文本服务' }];
@@ -45,7 +46,9 @@ const bridge = await bridgeFixture({ images: true, decorateConfig(config) {
   };
   if (content === '生成 AI 对话资料空间报告') return {
     content: '资料空间报告已生成。',
-    files: [{ name: '联调报告.pdf', mime: 'application/pdf', data: Buffer.from('%PDF fixture').toString('base64') }],
+    files: [{ name: '联调报告.pdf', mime: 'application/pdf', data: Buffer.from('%PDF fixture').toString('base64') },
+      { name: '联调短片.webm', mime: 'application/octet-stream', data: sampleWebm },
+      { name: '联调交付.zip', mime: 'application/zip', data: Buffer.from('fixture archive').toString('base64') }],
   };
 } });
 const tokenFile = path.join(directory, 'bridge-token'); await writeFile(tokenFile, bridge.token);
@@ -413,13 +416,34 @@ try {
   await page.locator('#message-input').fill('生成 AI 对话资料空间报告');
   await page.locator('#message-input').press('Enter');
   await page.getByRole('group', { name: '已归档附件' }).getByRole('button', { name: '联调报告.pdf', exact: true }).waitFor();
+  assert.doesNotMatch(await page.locator('#toast').textContent(), /Stack overflow|Maximum call stack/i);
+  assert.equal(await page.locator('#messages').getByRole('button', { name: '联调报告.pdf', exact: true }).count(), 1);
   await page.locator('#sidebar').getByRole('link', { name: '资料空间', exact: true }).click();
   await page.getByRole('heading', { name: '资料空间', exact: true }).waitFor();
   await page.getByRole('heading', { name: '联调报告.pdf', exact: true }).waitFor();
   const materialResult = page.locator('#document-results');
+  const originFilter = page.getByRole('combobox', { name: '资料来源', exact: true });
+  await originFilter.selectOption('chat');
+  assert.equal(await materialResult.getByRole('heading', { name: '联调计划.md', exact: true }).count(), 0);
+  await page.getByRole('button', { name: '列表视图', exact: true }).click();
+  assert.equal(await materialResult.locator('.material-items').getAttribute('data-view'), 'list');
+  await page.locator('#document-search').fill('生成 AI 对话资料空间报告');
+  assert.equal(await materialResult.locator('.document-card').count(), 3);
+  await page.locator('#document-search').fill('');
+  await page.getByRole('button', { name: '文件', exact: true }).click();
+  await materialResult.getByRole('heading', { name: '联调交付.zip', exact: true }).waitFor();
+  await page.getByRole('button', { name: '视频', exact: true }).click();
+  const videoCard = materialResult.locator('.document-card').filter({ hasText: '联调短片.webm' });
+  await videoCard.getByRole('button', { name: '查看', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('#dialog video')?.videoWidth === 32);
+  assert.equal(await page.locator('#dialog video').evaluate(video => video.controls), true);
+  await page.getByRole('button', { name: '关闭弹窗', exact: true }).click();
+  await originFilter.selectOption('all');
+  await page.getByRole('button', { name: '网格视图', exact: true }).click();
   await page.getByRole('button', { name: '图片', exact: true }).click();
   assert.equal(await materialResult.locator('.document-card').count(), 2);
   await page.getByRole('heading', { name: '封面.png', exact: true }).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll('#document-results .material-visual img')].some(image => image.naturalWidth > 0));
   await page.getByRole('button', { name: '文档', exact: true }).click();
   const generatedDoc = materialResult.locator('.document-card').filter({ has: page.getByRole('heading', { name: '联调计划.md', exact: true }) });
   await generatedDoc.getByRole('button', { name: '查看', exact: true }).click();
@@ -431,7 +455,9 @@ try {
   assert.equal(await readFile(await downloaded.path(), 'utf8'), '# 资料空间计划');
   const source = page.locator('#dialog').getByRole('link', { name: '查看来源', exact: true });
   assert.equal(await source.getAttribute('href'), '#new-chat/' + attachedId);
-  await page.getByRole('button', { name: '关闭弹窗', exact: true }).click();
+  await source.click();
+  await page.waitForURL(url => url.hash === '#new-chat/' + attachedId);
+  await page.locator('#sidebar').getByRole('link', { name: '资料空间', exact: true }).click();
   await page.getByRole('button', { name: '全部', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'material-space-desktop.png') });
   await page.reload({ waitUntil: 'networkidle' });
@@ -575,7 +601,7 @@ try {
   console.log('Model usage passed: real model events, periods, trend, source and model filters, status, export, and mobile layout.');
   console.log('Workflow passed: sidebar navigation, creation, drag, linking, model selection, concurrent cursors, downstream inputs, persistence, results, and mobile layout.');
   console.log('Model square passed: bridge catalog updates, fallback, categories, provider filter, model name and ID search, availability, chat selection, and mobile layout.');
-  console.log('Material space passed: archived model files from both conversation modes, uploaded attachments, type filters, download, original conversation, reload, and responsive layout.');
+  console.log('Material space passed: both conversation modes, streamed file replies, image thumbnails, video preview, type and source filters, search, view switch, download, original conversation, reload, and responsive layout.');
   console.log('New conversation upload passed: native chooser, image preview, document content, removal, text-only model guard, real bridge payload, persistence, and mobile layout.');
   console.log('Standalone chat browser flow passed: model selection, empty and IME guards, Enter and Shift+Enter, first and follow-up replies, persistence, history reopening, isolation from AI chat, and mobile layout.');
   console.log('MCP browser flow passed: real HTTP discovery and execution, auth failure, secret isolation, native tool catalog, manual calls, consent/cancel, model continuation, account isolation, persistence, disconnect, and desktop/320/390px layouts.');

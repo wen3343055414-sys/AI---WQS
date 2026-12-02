@@ -23,7 +23,7 @@ test("both conversation entry points archive real files by account without repla
   const api = createApi(store, "materials-test", { chat: async input => ({
     requestId: input.requestId, model: "fixture", finishReason: "stop",
     content: ["生成结果", fence + 'markdown filename="计划.md"', "# 交付清单", fence, fence + "js", "42", fence].join("\n"),
-    files: [attach("插图.png", "image/png", png), attach("成片.mp4", "video/mp4", video),
+    files: [attach("插图.png", "image/png", png), attach("成片.mp4", "application/octet-stream", video),
       attach("合同.pdf", "application/pdf", Buffer.from("%PDF test")),
       attach("素材.zip", "application/zip", Buffer.from("archive bytes"))],
   }) });
@@ -72,6 +72,9 @@ test("both conversation entry points archive real files by account without repla
   assert.ok(items.some(item => item.name === "输入说明.txt" && item.origin === "upload" && item.simple));
   assert.ok(items.some(item => item.name === "计划.md" && item.kind === "document" && !item.simple && item.sessionId === ai.sessionId));
   const videoItem = items.find(item => item.simple && item.kind === "video");
+  assert.equal(videoItem.mime, "video/mp4");
+  store.db.prepare("UPDATE user_materials SET mime='application/octet-stream',kind='file' WHERE user_id=? AND id=?").run(owner.id, videoItem.id);
+  assert.equal((await list()).find(item => item.id === videoItem.id).kind, "video");
   const pathFor = item => "/api/materials/" + item.id;
   const range = await request(pathFor(videoItem), { headers: { Range: "bytes=4-7" } });
   assert.equal(range.status, 206);
