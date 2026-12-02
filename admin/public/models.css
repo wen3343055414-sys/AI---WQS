@@ -129,3 +129,7 @@
   .model-toolbar-actions { width: auto; align-self: end; }
   .provider-config-form input, .provider-config-form select { font-size: 14px; }
 }
+
+.model-dialog .model-dialog-check[hidden] { display: none; }
+.model-dialog .model-dialog-check:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+.model-dialog .model-dialog-check input { width: auto; min-height: 0; }

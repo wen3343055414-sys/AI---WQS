@@ -12,10 +12,11 @@ const data = await mkdtemp(path.join(tmpdir(), 'wqs-chat-center-ui-'));
 const output = path.resolve('artifacts/auth');
 await mkdir(output, { recursive: true });
 const bridge = await bridgeFixture({ images: true,
+  avatars: { model_fixture_text: 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=' },
   stream: input => input.messages.at(-1).content.includes('停止联调') ? 8000 : 650,
   decorateConfig(config) {
     const [a, b] = config.models;
-    return { models: [{ ...a, name: 'Atlas Vision' }, { ...b, name: 'Harbor Text' }] };
+    return { models: [{ ...a, name: 'Atlas Vision', preset: 'deepseek' }, { ...b, name: 'Harbor Text', avatarRevision: 1 }] };
   },
   async decorateReply(input) {
     const question = input.messages.at(-1).content;
@@ -62,9 +63,23 @@ try {
   await page.locator('#auth-password').fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.locator('.server-access[open]').waitFor({ state: 'hidden' });
+  await page.goto(base + '/#settings');
+  const userName = '联调成员 <样例>';
+  await page.getByRole('button', { name: '编辑资料', exact: true }).click();
+  const profileForm = page.locator('#account-settings-form');
+  await profileForm.getByLabel('用户名', { exact: true }).fill(userName);
+  await profileForm.getByRole('button', { name: '保存', exact: true }).click();
+  await page.locator('[data-profile-name]').filter({ hasText: userName }).waitFor();
+  await page.goto(base + '/#chat');
 
   const root = page.locator('.chat-center'), sidebar = root.locator('#chat-session-panel'), members = root.locator('#chat-members-panel');
   const transcript = root.locator('#chat-message-list'), composer = page.locator('#message-form');
+  const expectUserName = () => transcript.locator('.message.user .message-label strong')
+    .filter({ hasText: userName }).last().waitFor();
+  const expectAvatar = (area, source) => page.waitForFunction(({ area, source }) =>
+    [...document.querySelectorAll(area + ' img.model-brand-image')].some(image =>
+      image.getAttribute('src') === source && image.complete && image.naturalWidth > 0), { area, source });
+  const officialAvatar = './model-logos/deepseek.svg', uploadedAvatar = '/api/model-avatars/model_fixture_text?rev=1';
   const send = async text => {
     await composer.locator('textarea').fill(text);
     await page.waitForFunction(() => !document.querySelector('#message-form button[type="submit"]')?.disabled);
@@ -78,6 +93,7 @@ try {
     await form.getByRole('button', { name: '新建会话', exact: true }).click();
     await root.getByRole('heading', { name: title, exact: true }).waitFor();
     assert.equal(await root.locator('.chat-mode-switch, .chat-starters').count(), 0);
+    assert.equal(await root.locator('.chat-header .row-actions').count(), mode === 'collaborate' ? 1 : 0);
     assert.equal(await composer.locator('select, [data-action="attach"], [data-action="plugin-picker"], [data-action="room-option"]').count(), 0);
   };
   const addTeam = async () => {
@@ -104,6 +120,9 @@ try {
   await send('单聊联调请求');
   await root.locator('.room-stream-text').first().waitFor();
   await transcript.getByText('Atlas 的独立回答', { exact: true }).waitFor();
+  await expectUserName();
+  await expectAvatar('#chat-message-list .message.assistant', officialAvatar);
+  await expectAvatar('#chat-members-panel', officialAvatar);
   assert.ok(await transcript.getByRole('table').count());
   assert.match(bridge.state.calls.at(-1).messages.at(-1).content, /验收文档正文/);
 
@@ -120,6 +139,25 @@ try {
   assert.equal(await rooms.getByText('群聊验收室', { exact: true }).count(), 0);
   await singleFilter.click();
   await rooms.getByText('群聊验收室', { exact: true }).waitFor();
+  const groupUrl = page.url();
+  const roomActions = title => rooms.locator('.room-session-entry > .row-actions').filter({
+    has: page.locator('summary[aria-label="' + title + '的会话操作"]'),
+  });
+  const singleActions = roomActions('对话中心验收室'), groupActions = roomActions('群聊验收室');
+  await composer.locator('textarea').fill('管理其他聊天时保留草稿');
+  await singleActions.locator('summary').click();
+  await singleActions.getByRole('button', { name: '收藏会话', exact: true }).click();
+  await singleActions.locator('summary').click();
+  await singleActions.getByRole('button', { name: '取消收藏', exact: true }).waitFor();
+  await singleActions.getByRole('button', { name: '归档会话', exact: true }).click();
+  await singleActions.waitFor({ state: 'detached' });
+  assert.equal(page.url(), groupUrl);
+  await sidebar.getByRole('button', { name: '已归档', exact: true }).click();
+  await singleActions.locator('summary').click();
+  await singleActions.getByRole('button', { name: '恢复会话', exact: true }).click();
+  await sidebar.getByRole('button', { name: '返回聊天', exact: true }).click();
+  assert.equal(page.url(), groupUrl);
+  assert.equal(await composer.locator('textarea').inputValue(), '管理其他聊天时保留草稿');
   await members.getByRole('button', { name: '配置 Atlas Vision', exact: true }).click();
   await page.getByLabel('显示名称').fill('架构 Agent');
   await page.getByLabel('能力与工作指令').fill('用表格说明验证结果。');
@@ -131,6 +169,22 @@ try {
   await transcript.getByText('Harbor 的独立回答', { exact: true }).waitFor();
   assert.deepEqual(bridge.state.calls.slice(count).map(item => item.modelKey).sort(), ['model_fixture', 'model_fixture_text']);
   assert.equal(await transcript.locator('.assistant').count(), 2);
+  await expectUserName();
+  await expectAvatar('#chat-message-list .message.assistant', officialAvatar);
+  await expectAvatar('#chat-message-list .message.assistant', uploadedAvatar);
+  await expectAvatar('#chat-session-list', officialAvatar);
+  await expectAvatar('.chat-header', uploadedAvatar);
+  await groupActions.locator('summary').click();
+  const groupMenu = groupActions.locator('.row-action-list');
+  await groupMenu.waitFor();
+  assert.ok(await groupMenu.evaluate(menu => {
+    const row = menu.closest('.room-session-entry'), trigger = row.querySelector('summary'), link = row.querySelector('a');
+    const rail = menu.closest('#chat-session-list').getBoundingClientRect(), bounds = menu.getBoundingClientRect();
+    return trigger.getBoundingClientRect().left >= link.getBoundingClientRect().right - 1 &&
+      bounds.left >= rail.left && bounds.right <= rail.right;
+  }), 'The group menu is anchored to the right end of the conversation row');
+  await page.screenshot({ path: path.join(output, 'chat-center-group-row-actions.png') });
+  await page.keyboard.press('Escape');
 
   await composer.getByRole('button', { name: '选择回复成员', exact: true }).click();
   await page.locator('#room-targets-form [value="model_fixture_text"]').check();
@@ -147,10 +201,13 @@ try {
   await members.getByText('主控拆解', { exact: true }).waitFor();
   await members.getByText('评审需求架构', { exact: true }).first().waitFor();
   await transcript.getByText('交付联调总结', { exact: true }).waitFor();
+  await expectUserName();
   const review = bridge.state.calls.find(input => input.messages.at(-1).content.includes('你的子任务是：评审需求架构'));
   assert.match(review.messages.at(-1).content, /架构分工联调结果/);
   await page.reload({ waitUntil: 'networkidle' });
   await transcript.getByText('交付联调总结', { exact: true }).waitFor();
+  await expectUserName();
+  await expectAvatar('#chat-members-panel', uploadedAvatar);
   await members.getByText('主控拆解', { exact: true }).waitFor();
 
   for (const [width, height] of [[1920, 1080], [2048, 1118], [2560, 1440], [390, 844], [320, 844]]) {
@@ -177,9 +234,11 @@ try {
   await page.goto(base + '/#new-chat');
   const threads = page.locator('#new-chat-list');
   const threadToggle = page.locator('[data-new-chat-toggle]');
+  const threadStart = threads.getByRole('button', { name: '新对话', exact: true });
   const recent = threads.locator('[data-new-chat-section="recent"]');
   const pinned = threads.locator('[data-new-chat-section="pinned"]');
   await threads.waitFor();
+  assert.ok(await threadStart.evaluate(button => button.nextElementSibling?.dataset.newChatSection === 'pinned'));
   assert.deepEqual(await threads.locator('[data-new-chat-section] > summary').allTextContents().then(labels => labels.map(label => label.trim())), ['置顶', '项目', '最近']);
   await send('新对话列表联调甲');
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
@@ -189,7 +248,7 @@ try {
   });
   let firstThread = recent.getByRole('link', { name: firstTitle, exact: true });
   await firstThread.waitFor();
-  await page.locator('#sidebar .sidebar-new-chat').click();
+  await threadStart.click();
   await page.locator('.new-chat-start #message-form[data-draft="new"]').waitFor();
   assert.ok(await recent.locator('ul').evaluate(list => {
     const extra = Array.from({ length: 60 }, () => list.firstElementChild.cloneNode(true));
@@ -268,7 +327,7 @@ try {
   await firstThread.waitFor();
   await threadToggle.focus();
   await page.keyboard.press('Tab');
-  assert.ok(await pinned.locator(':scope > summary').evaluate(node => node === document.activeElement));
+  assert.ok(await threadStart.evaluate(node => node === document.activeElement));
   const mobileMenu = threadActions(renamedTitle);
   await mobileMenu.locator('summary').press('Enter');
   const mobileRename = mobileMenu.getByRole('button', { name: '重命名对话', exact: true });
@@ -295,10 +354,20 @@ try {
   await threadToggle.click();
   await threads.waitFor({ state: 'hidden' });
   assert.equal(await draft.inputValue(), '删除其他会话时保留输入');
+  await threadToggle.click();
+  await threadStart.click();
+  await page.locator('.new-chat-start #message-form[data-draft="new"]').waitFor();
+  await threads.waitFor({ state: 'hidden' });
+  await page.waitForFunction(() => document.activeElement?.id === 'message-input');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(base + '/#models');
+  await expectAvatar('.model-square-card', officialAvatar);
+  await expectAvatar('.model-square-card', uploadedAvatar);
+  await page.screenshot({ path: path.join(output, 'model-square-brand-avatars.png') });
   assert.deepEqual(errors, []);
   assert.deepEqual(failedRequests, []);
-  console.log('AI chat center passed: group and collaboration scheduling, bridge deltas, permissions, files, stop, and full workspace layout.');
-  console.log('New chat rail passed: row actions, rename and delete of other conversations, pinning, resizing, draft retention and mobile keyboard access.');
+  console.log('AI chat center passed: group and collaboration scheduling, bridge deltas, permissions, files, stop, profile names, row actions, shared model avatars and full workspace layout.');
+  console.log('New chat rail passed: new conversation button, row actions, rename and delete of other conversations, pinning, resizing, draft retention and mobile keyboard access.');
 } catch (error) {
   if (page) {
     console.log('Failed server requests: ' + JSON.stringify(failedRequests));

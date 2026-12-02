@@ -8,7 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { AdminStore, HttpError } from './store.js';
 import { SystemManager, ACTIONS } from './system.js';
 import { WindowsKeyVault } from './model-settings.js';
-import { ModelRegistry } from './model-registry.js';
+import { ModelRegistry, MODEL_AVATAR_REQUEST_LIMIT } from './model-registry.js';
 import { ModelGateway, bridgeToken } from './model-gateway.js';
 import { MAX_MODEL_CHAT_BYTES } from './model-protocols.js';
 import { WebsiteStore } from './websites.js';
@@ -72,6 +72,8 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
           return send(200, runtime());
         }
         if (pathname === '/internal/model/config' && request.method === 'GET') return send(200, modelGateway.config());
+        const avatarKey = /^\/internal\/model\/avatars\/(model_[A-Za-z0-9_-]{1,64})$/.exec(pathname)?.[1];
+        if (avatarKey && request.method === 'GET') return send(200, { image: modelSettings.avatar(avatarKey).toString('base64') });
         if (draining) throw new HttpError(503, '管理服务正在切换已验收版本，请稍后重新发送。');
         if (pathname === '/internal/model/chat' && request.method === 'POST') {
           const input = await body(request, MAX_MODEL_CHAT_BYTES);
@@ -231,7 +233,8 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
         if (pathname === '/api/model-routing' && request.method === 'POST') { const input = await body(request); return send(200, modelSettings.setDefault(input.modelKey, input.revision)); }
         const providerRoute = pathname.match(/^\/api\/model-providers\/(provider_[A-Za-z0-9_-]+)(?:\/(test|models|delete))?$/);
         if (providerRoute && request.method === 'POST') {
-          const [, id, action] = providerRoute, input = await body(request);
+          const [, id, action] = providerRoute;
+          const input = await body(request, action === 'models' ? MODEL_AVATAR_REQUEST_LIMIT : undefined);
           if (action === 'test') return send(200, await modelSettings.testProvider(id, input.revision));
           if (action === 'models') return send(200, modelSettings.addModel(id, input));
           if (action === 'delete') { modelSettings.removeProvider(id, input.revision, input.confirmation); return send(200, { ok: true }); }
@@ -239,7 +242,8 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
         }
         const modelRoute = pathname.match(/^\/api\/model-catalog\/(model_[A-Za-z0-9_-]+)(?:\/(delete))?$/);
         if (modelRoute && request.method === 'POST') {
-          const [, id, action] = modelRoute, input = await body(request);
+          const [, id, action] = modelRoute;
+          const input = await body(request, action === 'delete' ? undefined : MODEL_AVATAR_REQUEST_LIMIT);
           if (action === 'delete') { modelSettings.removeModel(id, input.revision, input.confirmation); return send(200, { ok: true }); }
           return send(200, modelSettings.updateModel(id, input));
         }

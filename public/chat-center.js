@@ -15,10 +15,10 @@ export function ModelStatusIndicator(status, label = statusLabels[status]) {
 }
 
 function avatarStack(members, avatar, count = 4) {
-  return members.length ? `<span class="room-avatars" aria-hidden="true">${members.slice(0, count).map(member => avatar(member.name, member.provider)).join("")}</span>` : "";
+  return members.length ? `<span class="room-avatars" aria-hidden="true">${members.slice(0, count).map(member => avatar(member.name, member.provider, member.modelKey, member.version || member.name)).join("")}</span>` : "";
 }
 
-export function ConversationList({ items, session, pending, avatar, members, icon }) {
+export function ConversationList({ items, session, pending, avatar, members, icon, actions }) {
   const currentDay = day.format(Date.now());
   const row = item => {
     const chosen = (session?.id || "") === item.id;
@@ -30,7 +30,7 @@ export function ConversationList({ items, session, pending, avatar, members, ico
     const lastTask = pending(item.id);
     const hasStatus = lastTask && ["pending", "failed"].includes(lastTask.status);
     const avatars = item.id && avatarStack(members(item), avatar, 3);
-    return `<a class="session-link room-session${chosen ? " active" : ""}" href="#chat${item.id ? "/" + e(item.id) : ""}"
+    const link = `<a class="session-link room-session${chosen ? " active" : ""}" href="#chat${item.id ? "/" + e(item.id) : ""}"
       ${chosen ? 'aria-current="page"' : ""} title="${e(item.title)}">
       ${avatars || `<span class="chat-session-icon mode-${mode}">${icon(modes[mode])}</span>`}
       <span class="chat-session-copy"><strong>${e(item.title)}</strong><small>${e(excerpt || (item.id ? CHAT_MODES[mode] : ""))}</small></span>
@@ -38,6 +38,8 @@ export function ConversationList({ items, session, pending, avatar, members, ico
         ${unread ? `<span class="room-unread" aria-label="${unread} 条未读">${Math.min(99, unread)}</span>` :
           hasStatus ? ModelStatusIndicator(lastTask.status === "pending" ? "running" : "failed", lastTask.status === "pending" ? "待处理" : "失败") :
             item.favorite ? icon("star") : ""}</span></a>`;
+    if (!item.id || mode === "collaborate") return link;
+    return `<div class="room-session-entry" data-chat-session="${e(item.id)}">${link}${actions(item)}</div>`;
   };
   const pinned = items.filter(item => item.pinned);
   const rest = items.filter(item => !item.pinned);
@@ -60,7 +62,7 @@ export function ConversationSidebar({ filter, list, search, button, iconButton }
     <div class="chat-session-list" id="chat-session-list">${list}</div></aside>`;
 }
 
-export function NewChatSidebar({ currentId, sessions, projects, folded, icon, actions }) {
+export function NewChatSidebar({ currentId, sessions, projects, folded, icon, button, actions }) {
   const link = (href, title, glyph, selected = false) =>
     `<a href="${e(href)}" class="new-chat-list-link" title="${e(title)}" ${selected ? 'aria-current="page"' : ""}>
       ${icon(glyph)}<span>${e(title)}</span></a>`;
@@ -74,6 +76,7 @@ export function NewChatSidebar({ currentId, sessions, projects, folded, icon, ac
       <summary>${icon("chevron")}<span>${label}</span></summary>${list ? `<ul>${list}</ul>` : empty}
     </details>`;
   return `<aside class="new-chat-list" id="new-chat-list" aria-label="新对话列表">
+    ${button("new-chat", "新对话", "plus", "btn new-chat-list-create")}
     ${section("pinned", "置顶", threads(sessions.filter(session => session.pinned), "pin"))}
     ${section("projects", "项目", projects.map(project =>
       `<li>${link("#projects/" + encodeURIComponent(project.id), project.name, "folder")}</li>`).join(""))}
@@ -82,13 +85,17 @@ export function NewChatSidebar({ currentId, sessions, projects, folded, icon, ac
   </aside>`;
 }
 
+export function ChatTitleMembers(members, mode, avatar) {
+  return members.length ? `${avatarStack(members, avatar)}<span>${e(mode === "single" ? members[0].name : members.length + " 位成员")}</span>` : "";
+}
+
 export function ChatHeader({ title, mode, panel, memberExpanded, members, avatar, actions, button, icon }) {
   return `<header class="chat-header">
     <div class="chat-identity">${button("chat-open-panel", "", "sidebar-open", "icon-button chat-sessions-toggle",
       `data-id="sessions" aria-label="会话列表" title="会话列表" aria-controls="chat-session-panel" aria-expanded="${panel === "sessions"}"`)}
       <span class="chat-room-icon mode-${mode}">${icon(modes[mode])}</span>
       <div class="chat-room-copy"><h1 id="page-title" tabindex="-1" title="${e(title)}">${e(title)}</h1>
-        ${members.length ? `<div class="room-title-members">${avatarStack(members, avatar)}<span>${e(mode === "single" ? members[0].name : members.length + " 位成员")}</span></div>` : ""}</div>
+        <div class="room-title-members" id="chat-title-members">${ChatTitleMembers(members, mode, avatar)}</div></div>
     </div>
     <div class="chat-header-tools">${actions}
       ${button("chat-open-panel", "", "users", "icon-button chat-members-toggle",
@@ -100,7 +107,7 @@ export function AgentMemberCard({ member, step, mode, avatar, iconButton, button
   const status = step?.status || (member.ready ? "ready" : "offline");
   const text = statusLabels[status] || (status === "ready" ? "可用" : "未连接");
   return `<li class="room-member-card">
-    <div class="room-member-identity">${avatar(member.name, member.provider)}
+    <div class="room-member-identity">${avatar(member.name, member.provider, member.modelKey, member.version || member.name)}
       <div class="chat-member-copy"><strong title="${e(member.name)}">${e(member.name)}</strong>
         <small title="${e(member.provider)}">${e(member.provider || (member.ready ? "默认服务" : "未连接模型"))}</small></div>
       ${iconButton("chat-member-history", "查看 " + member.name + " 的执行记录", "history", `data-id="${e(member.modelKey || "")}"`)}
@@ -208,9 +215,9 @@ function messageActions(message, iconButton) {
   </div>`;
 }
 
-export function UserMessage(message, { iconButton, button, filePills }) {
+export function UserMessage(message, { iconButton, button, filePills, userName }) {
   return `<article class="message user" data-message-id="${e(message.id)}"><span class="chat-user-avatar" aria-hidden="true">我</span>
-    <div class="message-body"><div class="message-label"><strong>你</strong>${time(message.createdAt)}
+    <div class="message-body"><div class="message-label"><strong data-chat-user-name>${e(userName)}</strong>${time(message.createdAt)}
       ${message.editedAt ? '<span class="message-role">已编辑</span>' : ""}</div>
       <div class="message-content">${message.mention ? `<strong class="message-mention">@${e(message.mention)}</strong> ` : ""}${e(message.content)}</div>
       ${messageFiles(message, filePills, button)}${messageActions(message, iconButton)}</div></article>`;
@@ -220,7 +227,7 @@ export function AgentMessage(message, { avatar, iconButton, button, filePills })
   const author = message.author;
   const name = author?.name || (message.demo ? "历史演示消息" : message.model);
   return `<article class="message assistant${author?.role === "summary" ? " message-summary" : ""}" data-message-id="${e(message.id)}">
-    ${avatar(name, author?.provider)}<div class="message-body">
+    ${avatar(name, author?.provider, author?.modelKey, message.model || name)}<div class="message-body">
       <div class="message-label"><strong>${e(name)}</strong>
         ${author?.role ? `<span class="message-role">${e(showRole(author.role))}</span>` : ""}
         ${message.model && message.model !== name ? `<span class="room-message-model" title="${e(message.model)}">${e(message.model)}</span>` : ""}
@@ -243,7 +250,7 @@ export function MessageList(session, tools, empty) {
 export function LiveAnswers(run, avatar) {
   if (!run) return "";
   return run.steps.filter(step => step.status === "running" || step.partial || run.status === "running" && step.result).map(step =>
-    `<article class="message assistant room-live" data-live-step="${step.index}">${avatar(step.name, step.provider)}
+    `<article class="message assistant room-live" data-live-step="${step.index}">${avatar(step.name, step.provider, step.modelKey, step.model)}
       <div class="message-body"><div class="message-label"><strong>${e(step.name)}</strong>${ModelStatusIndicator(step.status)}</div>
       ${step.result ? `<div class="message-content">${roomMarkdown(step.result.content)}</div>` :
         step.partial ? `<div class="message-content room-stream-text">${e(step.partial)}</div>` : ""}

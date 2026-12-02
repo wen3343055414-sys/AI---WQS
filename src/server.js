@@ -4,6 +4,7 @@ import { WorkspaceStore } from "./store.js";
 import { createApi } from "./api.js";
 import { ModelClient } from "./model-client.js";
 import { Intelligence } from "./intelligence.js";
+import { MODEL_BRAND_ASSETS } from "../public/model-brand.js";
 
 process.umask(0o077);
 const store = new WorkspaceStore(process.env.DATA_DIR || "./data");
@@ -25,6 +26,8 @@ const assets = new Map([
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/chat-center.js", ["chat-center.js", "text/javascript; charset=utf-8"]],
+  ["/model-brand.js", ["model-brand.js", "text/javascript; charset=utf-8"]],
+  ...Object.values(MODEL_BRAND_ASSETS).map(name => ["/model-logos/" + name, ["model-logos/" + name, "image/svg+xml"]]),
   ["/chat-runs.js", ["chat-runs.js", "text/javascript; charset=utf-8"]],
   ["/chat-center.css", ["chat-center.css", "text/css; charset=utf-8"]],
   ["/core.js", ["core.js", "text/javascript; charset=utf-8"]],

@@ -278,7 +278,7 @@ test('monthly budget and daily usage change at midnight in Beijing rather than U
 
 test('registry HTTP operations retain independent authentication and CSRF checks', async t => {
   const { registry, store } = await fixture(t);
-  const { server } = createAdminServer({ root: path.resolve(import.meta.dirname, '..'), settings: { port: 0 }, store, modelSettings: registry, manager: {} });
+  const { server } = createAdminServer({ root: path.resolve(import.meta.dirname, '..'), settings: { port: 0, bridgeToken: 'a'.repeat(64) }, store, modelSettings: registry, manager: {} });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -290,9 +290,28 @@ test('registry HTTP operations retain independent authentication and CSRF checks
   assert.equal(bad.status, 403);
   const response = await fetch(base + '/api/model-providers', { method: 'POST', headers, body: JSON.stringify(input()) });
   assert.equal(response.status, 200); const p = await response.json(); assert.ok(!JSON.stringify(p).includes(KEY));
-  const add = await fetch(`${base}/api/model-providers/${p.id}/models`, { method: 'POST', headers, body: JSON.stringify({ providerRevision: p.revision, modelId: 'http-model' }) });
+  const avatar = 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=';
+  const add = await fetch(`${base}/api/model-providers/${p.id}/models`, { method: 'POST', headers, body: JSON.stringify({ providerRevision: p.revision, modelId: 'http-model', avatar: 'data:image/webp;base64,' + avatar }) });
   assert.equal(add.status, 200); const m = await add.json();
   const data = await (await fetch(base + '/api/model-providers', { headers })).json();
   assert.equal(data.defaultModelKey, m.id); assert.equal(data.models.length, 1);
+  assert.equal(m.hasAvatar, true);
+  const bridgeHeaders = { 'X-Model-Bridge': 'a'.repeat(64) };
+  const config = await (await fetch(base + '/internal/model/config', { headers: bridgeHeaders })).json();
+  assert.equal(config.models[0].avatarRevision, m.revision);
+  assert.ok(!JSON.stringify(config).includes(avatar));
+  const avatarUrl = base + '/internal/model/avatars/' + m.id;
+  assert.equal((await fetch(avatarUrl)).status, 403);
+  assert.deepEqual(await (await fetch(avatarUrl, { headers: bridgeHeaders })).json(), { image: avatar });
+  const modelUrl = base + '/api/model-catalog/' + m.id;
+  const update = (revision, avatar) => fetch(modelUrl, { method: 'POST', headers,
+    body: JSON.stringify({ revision, enabled: true, name: '重命名', avatar }) });
+  assert.equal((await update(m.revision, 'https://example.invalid/logo.svg')).status, 400);
+  const renamed = await (await update(m.revision)).json();
+  assert.equal(renamed.hasAvatar, true);
+  const cleared = await update(renamed.revision, '');
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).hasAvatar, undefined);
+  assert.equal((await fetch(avatarUrl, { headers: bridgeHeaders })).status, 404);
   assert.equal((await fetch(base + '/api/model-routing', { method: 'POST', headers: { ...headers, Origin: 'https://foreign.invalid' }, body: JSON.stringify({ modelKey: m.id, revision: data.revision }) })).status, 403);
 });
