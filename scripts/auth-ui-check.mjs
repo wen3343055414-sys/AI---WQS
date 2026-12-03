@@ -143,10 +143,11 @@ try {
         bounds.right <= sidebar.right && bounds.left >= sidebar.left;
     }), "The toggle must sit to the right of the brand inside the sidebar");
   };
+  const navigationHrefs = ["#home", "#todo", "#usage", "#creation", "#chat", "#projects", "#models",
+    "#workflows", "#knowledge", "#plugins", "#computer", "#more", "#tasks"];
   const assertNavigation = async () => {
     await assertSidebarHeaderToggle();
-    assert.deepEqual(await page.locator("#sidebar nav a.nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-      ["#home", "#todo", "#usage", "#creation", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#computer", "#more", "#tasks"]);
+    assert.deepEqual(await page.locator("#sidebar nav a.nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))), navigationHrefs);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
@@ -268,7 +269,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
   assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
   const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
-  assert.equal(await railControls.count(), 13);
+  assert.equal(await railControls.count(), navigationHrefs.length + 2);
   assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
     control.title && control.title === control.getAttribute("aria-label") &&
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
