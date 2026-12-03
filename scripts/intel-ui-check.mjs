@@ -90,7 +90,8 @@ try {
   assert.equal(await intelSearch.inputValue(), '');
   assert.ok(await intelSearch.evaluate(element => element === document.activeElement));
   assert.equal(await list.locator('.intel-story').count(), 6);
-  await page.locator('#sidebar a[href="#todo"]').click();
+  await page.locator('#sidebar a[href="#creation"]').click();
+  await page.locator('#creation-sidebar a[href="#todo"]').click();
   await page.getByRole('heading', { name: '任务', exact: true }).waitFor();
   await page.locator('[data-menu-button]').press('Control+k');
   await page.locator('#global-search').fill('本地推理');

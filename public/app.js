@@ -48,6 +48,7 @@ import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
 import { ModelUsageView } from "./usage.js";
+import { usageDate } from "./usage-core.js";
 import { AccountSettingsView } from "./account-settings.js";
 import { ChatRuns, chatRunning } from "./chat-runs.js";
 import { modelAvatarSource } from "./model-brand.js";
@@ -145,6 +146,7 @@ function rowActions(label, ...actions) {
 }
 const nav = [
   ["home", "首页", "home"],
+  ["new-chat", "新对话", "plus"],
   ["todo", "任务", "list"],
   ["usage", "模型用量", "chart"],
   ["creation", "AI 创作", "pen"],
@@ -155,13 +157,18 @@ const nav = [
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件扩展", "puzzle"],
   ["computer", "电脑操作中心", "monitor"],
+  ["data-center", "数据中心", "layers"],
   ["more", "更多", "grid"],
   ["tasks", "历史对话", "history"],
   ["settings", "设置", "settings"],
 ];
-const creationSidebarPages = ["chat", "projects"];
-const mainSidebarPages = nav.filter(([id]) => !["home", "settings", "tasks"].includes(id) && !creationSidebarPages.includes(id));
-const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析", "recycle-bin": "回收站" };
+const pageSidebarPages = {
+  home: ["new-chat", "todo", "usage", "creation", "models", "workflows", "knowledge", "plugins", "computer", "more"],
+  creation: ["new-chat", "chat", "todo", "projects"],
+};
+const settingsPages = ["settings", "tasks", "knowledge", "recycle-bin"];
+const mainSidebarPages = nav.filter(([id]) => !settingsPages.includes(id) && !pageSidebarPages.creation.includes(id));
+const internalPageTitles = { prompts: "提示词库", intelligence: "信息收集与分析", "recycle-bin": "回收站" };
 const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
 const CREATION_BRIEF_LIMIT = 4000;
 const creationModes = {
@@ -188,6 +195,7 @@ const creationModes = {
   },
 };
 let creationMode = "copy";
+let dataCenterDays = 7;
 const creationDrafts = new Map();
 const searchScopes = [
   ["all", "全部"],
@@ -1212,9 +1220,13 @@ function documentResults(items) {
   }
   return status + `<div class="material-items" data-view="${materialView}">${list.map(materialCard).join("")}</div>`;
 }
-function documentTabs(items) {
+function materialCounts(items) {
   const counts = { all: items.length, image: 0, video: 0, document: 0, file: 0 };
   for (const { type } of items) if (type !== "all") counts[type]++;
+  return counts;
+}
+function documentTabs(items) {
+  const counts = materialCounts(items);
   return Object.entries(materialKinds).map(([id, [label, glyph, tone]]) => button("material-filter",
     `<span class="material-category-icon">${icon(glyph)}</span><span>${t(label)}</span><strong aria-hidden="true">${counts[id]}</strong>`,
     "", `material-category material-tone-${tone}`, `data-id="${id}" aria-pressed="${materialType === id}" aria-description="${counts[id]} ${t("份资料")}"`)).join("");
@@ -1246,7 +1258,10 @@ async function refreshMaterials(force = false) {
         materialRequest = null;
         const redraw = !materialChecked || previous !== materialItems || previousError !== materialError;
         materialChecked = Date.now();
-        if (redraw) syncDocumentResults();
+        if (redraw) {
+          syncDocumentResults();
+          syncDataCenterMaterials();
+        }
       }
     }
   })();
@@ -1444,6 +1459,100 @@ function homePage() {
         ${homeTasks(pending, today, formatDate)}
       </section>
     </div>`;
+}
+function dataCenterMaterialCount(items) {
+  return materialError || (sync?.authenticated && !materialChecked) ? "—" : items.length.toLocaleString(language);
+}
+function dataCenterMaterialRows(items) {
+  if (materialError) return `<p class="data-center-status" role="status">${e(t(materialError))}
+    ${button("refresh-materials", t("重试"), "refresh", "btn")}</p>`;
+  if (sync?.authenticated && !materialChecked)
+    return `<p class="data-center-status" role="status">${t("正在读取资料…")}</p>`;
+  const counts = materialCounts(items);
+  return `<ul class="data-center-materials">${Object.entries(materialKinds).filter(([id]) => id !== "all")
+    .map(([id, [label, glyph, tone]]) => `<li class="material-tone-${tone}">
+      <span>${icon(glyph)}${t(label)}</span><strong data-material-count="${id}">${counts[id].toLocaleString(language)}</strong>
+      <progress max="${Math.max(items.length, 1)}" value="${counts[id]}" aria-label="${t(label)}"></progress>
+    </li>`).join("")}</ul>`;
+}
+function syncDataCenterMaterials() {
+  const target = app.querySelector("#data-center-materials");
+  if (!target) return;
+  const items = storedDocuments();
+  app.querySelector("#data-center-material-count").textContent = dataCenterMaterialCount(items);
+  target.innerHTML = dataCenterMaterialRows(items);
+}
+function syncDataCenterChart() {
+  const target = app.querySelector("#data-center-chart");
+  if (!target) return;
+  const now = Date.now();
+  const days = new Map(Array.from({ length: dataCenterDays }, (_, index) => [
+    usageDate(now - (dataCenterDays - 1 - index) * 86_400_000), 0,
+  ]));
+  for (const session of state.sessions) {
+    const day = usageDate(Date.parse(session.createdAt));
+    if (days.has(day)) days.set(day, days.get(day) + 1);
+  }
+  const counts = [...days.values()];
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const max = Math.max(4, Math.ceil(Math.max(...counts) / 4) * 4);
+  const dates = [...days.keys()];
+  const format = new Intl.DateTimeFormat(language, { month: "numeric", day: "numeric", timeZone: "UTC" });
+  const dateText = date => format.format(new Date(date));
+  target.innerHTML = `<div class="data-center-plot-summary">
+    <span><strong data-activity-total>${total.toLocaleString(language)}</strong> ${t("个对话")}</span>
+    <span>${dateText(dates[0])} – ${dateText(dates.at(-1))}</span>
+  </div><div class="data-center-plot">
+    <div class="data-center-axis" aria-hidden="true">${[max, max * .75, max / 2, max / 4, 0].map(value => `<span>${value}</span>`).join("")}</div>
+    <div class="data-center-bars">
+      <ol aria-label="${t("每日新增对话")}">${[...days].map(([date, count]) => {
+        const description = `${dateText(date)} · ${count.toLocaleString(language)} ${t("个对话")}`;
+        return `<li title="${description}" aria-label="${description}"><span data-bar-size="${count / max * 100}" aria-hidden="true"></span></li>`;
+      }).join("")}</ol>
+      ${total ? "" : `<p class="data-center-empty">${t("此时段暂无新增对话")}</p>`}
+    </div>
+    <div class="data-center-ticks" aria-hidden="true">${[dates[0], dates[Math.floor(dates.length / 2)], dates.at(-1)]
+      .map(date => `<time datetime="${date}">${dateText(date)}</time>`).join("")}</div>
+  </div>`;
+  for (const bar of target.querySelectorAll("[data-bar-size]")) bar.style.setProperty("--data-bar-size", `${bar.dataset.barSize}%`);
+}
+function dataCenterPage() {
+  const materials = storedDocuments();
+  const cards = [
+    ["tasks", "历史对话", "chat", "blue", state.sessions.length.toLocaleString(language)],
+    ["knowledge", "资料空间", "book", "green", dataCenterMaterialCount(materials)],
+    ["projects", "项目", "folder", "purple", (state.promptProjects || []).length.toLocaleString(language)],
+    ["todo", "待办任务", "list", "cyan", (state.todos || []).filter(task => !task.done).length.toLocaleString(language)],
+  ];
+  return `${heading("数据中心", button("export-all", t("数据备份"), "download", "btn btn-primary"))}
+    <ul class="data-center-overview" aria-label="${t("工作空间概览")}">${cards.map(([id, label, glyph, tone, count]) =>
+      `<li><a class="data-center-metric home-tone-${tone}" href="#${id}">
+        <span class="data-center-metric-label"><span class="home-row-icon">${icon(glyph)}</span>${t(label)}</span>
+        <strong${id === "knowledge" ? ' id="data-center-material-count"' : ""}>${count}</strong>${icon("arrow")}
+      </a></li>`).join("")}</ul>
+    <div class="data-center-grid">
+      <section class="data-center-panel" aria-labelledby="data-center-activity-title">
+        <header><h2 id="data-center-activity-title">${t("新增对话")}</h2>
+          <div class="segmented" role="group" aria-label="${t("统计范围")}">
+            ${[[7, "最近 7 天"], [30, "最近 30 天"]].map(([days, label]) => button("data-center-period", t(label), "",
+              dataCenterDays === days ? "active" : "", `data-id="${days}" aria-pressed="${dataCenterDays === days}" aria-controls="data-center-chart"`)).join("")}
+          </div>
+        </header>
+        <div id="data-center-chart"></div>
+      </section>
+      <section class="data-center-panel" aria-labelledby="data-center-materials-title">
+        <header><h2 id="data-center-materials-title">${t("资料分类")}</h2></header>
+        <div id="data-center-materials">${dataCenterMaterialRows(materials)}</div>
+      </section>
+    </div>
+    <section class="data-center-panel data-center-manage" aria-labelledby="data-center-manage-title">
+      <h2 id="data-center-manage-title">${t("数据管理")}</h2>
+      <div class="settings-actions">
+        ${button("import-backup", t("数据上传"), "upload", "btn")}
+        <a class="btn" href="#recycle-bin">${icon("trash")}${t("回收站")}</a>
+      </div>
+      <input type="file" id="backup-input" accept="application/json,.json" hidden />
+    </section>`;
 }
 function creationPage() {
   const mode = creationModes[creationMode];
@@ -2261,6 +2370,7 @@ function settingsPage() {
         <h2>${icon("download")}${t("数据管理")}</h2>
         <div class="settings-actions">
           <a class="btn" href="#tasks">${icon("history")}${t("历史对话")}</a>
+          <a class="btn" href="#knowledge">${icon("book")}${t("资料空间")}</a>
           ${button("export-all", t("数据备份"), "download", "btn btn-tinted")}
           ${button("import-backup", t("数据上传"), "upload", "btn")}
           ${rowActions(t("更多数据操作"), button("reset", t("重置工作台"), "trash", "btn btn-quiet menu-danger"))}
@@ -2308,24 +2418,21 @@ function showVersionNotice(version) {
   const banner = document.querySelector("#sync-version");
   if (banner) banner.hidden = !version;
 }
-function workspaceNavLink([id, label, name], page) {
-  const hasSidebar = Object.hasOwn(pageSidebarLabels, id);
+function workspaceNavItem([id, label, name], page) {
+  const title = t(label);
   const current = page === id;
-  return `<a class="nav-link${current ? " active" : ""}" href="#${id}" aria-label="${t(label)}" title="${t(label)}"
-    ${current ? 'aria-current="page"' : ""} ${hasSidebar ? `data-${id}-sidebar-trigger` : ""}
-    ${current && hasSidebar ? `aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span>${
+  const status = current ? 'aria-current="page"' : "";
+  const labelSpan = `<span class="sidebar-nav-label">${title}</span>`;
+  if (id === "new-chat") return button("new-chat", labelSpan, name, "nav-link sidebar-new-chat",
+    `aria-label="${title}" title="${title}" ${status}`);
+  const hasSidebar = Object.hasOwn(pageSidebarLabels, id);
+  return `<a class="nav-link${current ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
+    ${status} ${hasSidebar ? `data-${id}-sidebar-trigger` : ""}
+    ${current && hasSidebar ? `aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}${labelSpan}${
       id === "creation" ? `<span class="sidebar-disclosure">${icon("chevron")}</span>` : ""}</a>`;
 }
 
-function workspaceNavItems(page) {
-  const newChat = t("新对话");
-  return `${button("new-chat", `<span class="sidebar-nav-label">${newChat}</span>`, "plus", "nav-link sidebar-new-chat",
-    `aria-label="${newChat}" title="${newChat}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
-    ${mainSidebarPages.map(link => workspaceNavLink(link, page)).join("")}`;
-}
-
 function workspaceSidebar(page) {
-  const [home] = nav;
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
       <a class="brand" href="#home" aria-label="${t("智作台首页")}" title="${t("智作台首页")}">
@@ -2335,11 +2442,10 @@ function workspaceSidebar(page) {
         `aria-label="${t("收起侧边栏")}" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button`)}
     </div>
     <nav aria-label="${t("工作空间导航")}">
-      ${workspaceNavLink(home, page)}
-      ${workspaceNavItems(page)}
+      ${mainSidebarPages.map(item => workspaceNavItem(item, page)).join("")}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
-      <a href="#settings" class="nav-link sidebar-settings${["settings", "tasks", "recycle-bin"].includes(page) ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
+      <a href="#settings" class="nav-link sidebar-settings${settingsPages.includes(page) ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
         ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">${t("设置")}</span>${icon("chevron")}</a>
     </div></div>
   </aside>`;
@@ -2349,8 +2455,7 @@ function renderPageSidebar(page) {
   if (!Object.hasOwn(pageSidebarLabels, page)) return "";
   const labels = pageSidebarLabels[page];
   const home = page === "home";
-  const links = home ? workspaceNavItems(page) :
-    creationSidebarPages.map(id => workspaceNavLink(nav.find(([key]) => key === id), page)).join("");
+  const links = pageSidebarPages[page].map(id => workspaceNavItem(nav.find(([key]) => key === id), page)).join("");
   return `<aside class="page-sidebar" id="${page}-sidebar" data-page-sidebar="${page}" aria-label="${t(labels.label)}" hidden>
     <nav class="page-sidebar-nav" aria-label="${t(home ? "首页" : "AI 创作")}">${links}</nav>
     <div class="sidebar-resize" data-${page}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
@@ -2375,7 +2480,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
+  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
   applyTheme();
   setUiLanguage(state.settings.language);
   document.documentElement.lang = language;
@@ -2405,12 +2510,13 @@ function render() {
           <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
         </div>
         ${{ home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
-          computer: comingSoonPage, more: comingSoonPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
+          computer: comingSoonPage, more: comingSoonPage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
       </main>
     </div>
   </div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
-  if (page === "knowledge") refreshMaterials();
+  if (page === "knowledge" || page === "data-center") void refreshMaterials();
+  if (page === "data-center") syncDataCenterChart();
   if (page === "recycle-bin") void recycleView.load();
   if (page === "settings" || page === "chat") void accountView.load();
   syncSidebar();
@@ -2969,7 +3075,7 @@ function setMenu(open, restoreFocus = true) {
   }
   document.body.classList.toggle("sidebar-open", mobile.matches && open);
   syncSidebar();
-  if (mobile.matches && open) app.querySelector("#sidebar .sidebar-new-chat").focus();
+  if (mobile.matches && open) app.querySelector("#sidebar nav .nav-link").focus();
   else if (restoreFocus) document.querySelector("[data-menu-button]").focus();
 }
 function toggleSidebar() {
@@ -3028,6 +3134,18 @@ async function handleAction(target) {
       render();
       if (action === "creation-template") app.querySelector("#creation-brief").focus();
       else app.querySelector(`.creation-mode[data-id="${id}"]`).focus({ preventScroll: true });
+      break;
+    }
+    case "data-center-period": {
+      const days = Number(id);
+      if (![7, 30].includes(days) || dataCenterDays === days) break;
+      dataCenterDays = days;
+      for (const control of target.parentElement.querySelectorAll("button")) {
+        const selected = control === target;
+        control.classList.toggle("active", selected);
+        control.setAttribute("aria-pressed", String(selected));
+      }
+      syncDataCenterChart();
       break;
     }
     case "toggle-new-chat-list":
@@ -4518,7 +4636,7 @@ window.addEventListener("hashchange", () => {
   projectPromptQuery = "";
   render();
   if (route().page === "models") refreshModelConfig(true);
-  if (route().page === "knowledge") refreshMaterials(true);
+  if (["knowledge", "data-center"].includes(route().page)) void refreshMaterials(true);
   if (route().page === "settings") void accountView.load(true);
   if (route().page === "creation" && !mobile.matches && matchMedia("(hover: hover)").matches &&
       app.querySelector("[data-creation-sidebar-trigger]:hover")) scheduleSidebarPreview("creation", true);
@@ -4542,6 +4660,7 @@ if (initial.warning) toast(initial.warning, true);
 function clearAccountView() {
   intel.clear();
   usage.clear();
+  dataCenterDays = 7;
   workflows.clear();
   accountView.clear();
   recycleView.clear();
