@@ -51,7 +51,6 @@ import { ModelUsageView } from "./usage.js";
 import { AccountSettingsView } from "./account-settings.js";
 import { ChatRuns, chatRunning } from "./chat-runs.js";
 import { modelAvatarSource } from "./model-brand.js";
-import { computerPage, updateComputerStatus, moreResults } from "./utility-pages.js";
 import { AIChatLayout, ConversationSidebar, ConversationList, ChatHeader, AgentMemberPanel, AgentMemberCards,
   CollaborationProgress, LiveAnswers, MessageList, AgentSelector, NewChatSidebar, ChatTitleMembers, conversationFilters, roomMarkdown } from "./chat-center.js";
 
@@ -154,7 +153,7 @@ const nav = [
   ["models", "模型广场", "orbit"],
   ["workflows", "自动化", "workflow"],
   ["knowledge", "资料空间", "book"],
-  ["plugins", "插件", "puzzle"],
+  ["plugins", "插件扩展", "puzzle"],
   ["computer", "电脑操作中心", "monitor"],
   ["more", "更多", "grid"],
   ["tasks", "历史对话", "history"],
@@ -186,7 +185,6 @@ const creationModes = {
     brief: "策划一支 30 秒的手冲咖啡短片。用特写展示磨豆、注水和咖啡滴落，配自然环境声，结尾定格在杯子上。",
   },
 };
-let computerCheck = null, moreQuery = "";
 let creationMode = "copy";
 const creationDrafts = new Map();
 const searchScopes = [
@@ -1474,28 +1472,8 @@ function creationPage() {
       </section>
     </div>`;
 }
-function morePage() {
-  return `<div class="utility-page">
-    ${heading("更多", searchField("more-search", t("搜索功能"), moreQuery))}
-    <div id="more-results">${moreResults(moreQuery, icon)}</div>
-  </div>`;
-}
-async function checkComputerConnection() {
-  if (computerCheck?.state === "checking") return;
-  const pending = computerCheck = { state: "checking" };
-  updateComputerStatus(app, sync, pending);
-  let state = "local";
-  if (sync.mode !== "local") {
-    try {
-      const status = await sync.request("/api/status", { signal: AbortSignal.timeout(5000) });
-      state = status.mode === "server" ? "reachable" : "unreachable";
-    } catch {
-      state = "unreachable";
-    }
-  }
-  if (pending !== computerCheck) return;
-  computerCheck = { state, time: Date.now() };
-  updateComputerStatus(app, sync, computerCheck);
+function comingSoonPage() {
+  return heading("敬请期待");
 }
 function pluginReady(connection) {
   return Boolean(connection.enabled && connection.status === "connected" && connection.selectedCount > 0);
@@ -2389,7 +2367,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials" }[page] || "";
+  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
   applyTheme();
   setUiLanguage(state.settings.language);
   document.documentElement.lang = language;
@@ -2419,7 +2397,7 @@ function render() {
           <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
         </div>
         ${{ home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
-          computer: () => computerPage({ heading, button, icon, adminUrl: localAdminUrl }), more: morePage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
+          computer: comingSoonPage, more: comingSoonPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
       </main>
     </div>
   </div>`;
@@ -3807,9 +3785,6 @@ async function handleAction(target) {
     case "data-use":
       openDialog("消息如何处理", `<div class="dialog-body"><p>${e(modelPrivacy())}</p><p>使用插件时，确认的参数会发送到对应服务。</p></div>`);
       break;
-    case "computer-check":
-      await checkComputerConnection();
-      break;
     case "check-version": {
       if (sync?.mode === "local") {
         toast("当前为静态演示版。");
@@ -4178,10 +4153,6 @@ document.addEventListener("input", (event) => {
     const form = event.target.form;
     form.querySelector('button[type="submit"]').disabled = !value.trim();
     form.querySelector("#form-error").textContent = "";
-  }
-  if (id === "more-search") {
-    moreQuery = value;
-    app.querySelector("#more-results").innerHTML = moreResults(moreQuery, icon);
   }
   if (id === "model-square-search") {
     modelSquareQuery = value;
@@ -4560,8 +4531,6 @@ window.addEventListener("blur", () => {
 render();
 if (initial.warning) toast(initial.warning, true);
 function clearAccountView() {
-  computerCheck = null;
-  moreQuery = "";
   intel.clear();
   usage.clear();
   workflows.clear();
@@ -4615,7 +4584,6 @@ sync = new WorkspaceSync({
   onNotice: toast,
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() {
-    updateComputerStatus(app, sync, computerCheck);
     if (route().page === "recycle-bin") void recycleView.load();
     refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount();
     if (route().page === "chat") roomRuns.mount(latestChatTask(chatSession()));

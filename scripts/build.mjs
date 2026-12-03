@@ -10,7 +10,6 @@ for (const name of [
   "home-orbit.webp",
   "creation.css",
   "utility-pages.css",
-  "utility-pages.js",
   "creation-art.webp",
   "app.js",
   "recycle-bin-core.js",
