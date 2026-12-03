@@ -307,6 +307,7 @@ const pageSidebarLabels = {
 let sidebarCollapsed = false, threadsHidden = false, threadsDrawerOpen = false;
 let sidebarDrag = null;
 let pageSidebarPinned = "", pageSidebarPreview = "", pageSidebarTimer;
+const openPageSidebarSelector = "[data-page-sidebar]:not([hidden])";
 const threadSections = new Set(["projects"]);
 try {
   sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true";
@@ -2428,7 +2429,7 @@ function workspaceNavItem([id, label, name], page) {
   const hasSidebar = Object.hasOwn(pageSidebarLabels, id);
   return `<a class="nav-link${current ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
     ${status} ${hasSidebar ? `data-${id}-sidebar-trigger` : ""}
-    ${current && hasSidebar ? `aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}${labelSpan}${
+    ${hasSidebar && (id === "home" || current) ? `aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}${labelSpan}${
       id === "creation" ? `<span class="sidebar-disclosure">${icon("chevron")}</span>` : ""}</a>`;
 }
 
@@ -2451,16 +2452,15 @@ function workspaceSidebar(page) {
   </aside>`;
 }
 
-function renderPageSidebar(page) {
-  if (!Object.hasOwn(pageSidebarLabels, page)) return "";
-  const labels = pageSidebarLabels[page];
-  const home = page === "home";
-  const links = pageSidebarPages[page].map(id => workspaceNavItem(nav.find(([key]) => key === id), page)).join("");
-  return `<aside class="page-sidebar" id="${page}-sidebar" data-page-sidebar="${page}" aria-label="${t(labels.label)}" hidden>
+function renderPageSidebar(kind, page) {
+  const labels = pageSidebarLabels[kind];
+  const home = kind === "home";
+  const links = pageSidebarPages[kind].map(id => workspaceNavItem(nav.find(([key]) => key === id), page)).join("");
+  return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
     <nav class="page-sidebar-nav" aria-label="${t(home ? "首页" : "AI 创作")}">${links}</nav>
-    <div class="sidebar-resize" data-${page}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
-      aria-controls="${page}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[page].min}"></div>
-  </aside><button type="button" class="page-sidebar-backdrop ${page}-sidebar-backdrop" data-action="close-page-sidebar"
+    <div class="sidebar-resize" data-${kind}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
+      aria-controls="${kind}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[kind].min}"></div>
+  </aside><button type="button" class="page-sidebar-backdrop ${kind}-sidebar-backdrop" data-action="close-page-sidebar"
     aria-label="${t(labels.close)}" tabindex="-1" hidden></button>`;
 }
 
@@ -2494,7 +2494,8 @@ function render() {
     <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整侧边栏宽度")}"
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.primary.min}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
-    ${renderPageSidebar(page)}
+    ${renderPageSidebar("home", page)}
+    ${page === "creation" ? renderPageSidebar("creation", page) : ""}
     <div class="workspace">
       <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", t("显示对话侧栏"), "sidebar-open",
         'aria-controls="new-chat-list" aria-expanded="false" data-new-chat-toggle') : ""}</header>
@@ -2713,7 +2714,7 @@ function updateSearch(value) {
   const shortcuts = searchScope === "all" ? searchCommands.filter(item => matches(item.title))
     .map(item => ({ ...item, kind: "command" })) : [];
   if (searchScope === "all" && query) {
-    shortcuts.push(...nav.filter(([, title]) => matches(title))
+    shortcuts.push(...nav.filter(([id, title]) => matches(title) && !shortcuts.some(item => item.id === id))
       .map(([id, title, name]) => ({ id, title, name, kind: "page" })));
     const exact = item => Number(item.title.toLocaleLowerCase() === folded);
     shortcuts.sort((a, b) => exact(b) - exact(a));
@@ -2906,21 +2907,21 @@ function syncSidebarWidth() {
     else root.style.setProperty("--sidebar-expanded-width", `${width}px`);
     resizeValue(app.querySelector("[data-sidebar-resize]"), limit,
       width ?? Number.parseInt(getComputedStyle(root).getPropertyValue("--sidebar-default-width"), 10));
-    const threads = app.querySelector(".new-chat-workspace");
-    if (threads) {
-      const max = sidebarWidthLimit("threads");
-      const width = currentSidebarWidth("threads", max);
-      threads.style.setProperty("--threads-width", `${width}px`);
-      resizeValue(threads.querySelector("[data-chat-list-resize]"), max, width);
-    }
   }
-  const panel = app.querySelector("[data-page-sidebar]");
+  const panel = app.querySelector(openPageSidebarSelector);
   if (panel) {
     const kind = panel.dataset.pageSidebar;
     const limit = sidebarWidthLimit(kind);
     const width = currentSidebarWidth(kind, limit);
     panel.parentElement.style.setProperty("--page-sidebar-width", `${width}px`);
     resizeValue(panel.querySelector(".sidebar-resize"), limit, width);
+  }
+  const threads = mobile.matches ? null : app.querySelector(".new-chat-workspace");
+  if (threads) {
+    const max = sidebarWidthLimit("threads");
+    const width = currentSidebarWidth("threads", max);
+    threads.style.setProperty("--threads-width", `${width}px`);
+    resizeValue(threads.querySelector("[data-chat-list-resize]"), max, width);
   }
 }
 function saveSidebarWidth(width, kind) {
@@ -2997,30 +2998,36 @@ function toggleNewChatList() {
   if (threadsDrawerOpen) app.querySelector(".new-chat-list-create")?.focus();
 }
 function syncPageSidebar() {
-  const panel = app.querySelector("[data-page-sidebar]");
-  const page = panel?.dataset.pageSidebar;
-  const visible = Boolean(page && (pageSidebarPinned === page || !mobile.matches && pageSidebarPreview === page));
-  const drawer = mobile.matches && visible;
-  if (panel) {
-    const trigger = app.querySelector(`[data-${page}-sidebar-trigger]`);
-    const restoreFocus = !visible && !mobile.matches && panel.contains(document.activeElement);
+  const kind = (!mobile.matches && pageSidebarPreview) || pageSidebarPinned;
+  const active = app.querySelector(`[data-page-sidebar="${kind}"]`);
+  const drawer = mobile.matches && Boolean(active);
+  let focusTrigger;
+  for (const panel of app.querySelectorAll("[data-page-sidebar]")) {
+    const page = panel.dataset.pageSidebar;
+    const visible = panel === active;
+    if (!visible && !mobile.matches && panel.contains(document.activeElement)) {
+      focusTrigger = app.querySelector(`#sidebar [data-${page}-sidebar-trigger]`);
+    }
     panel.hidden = !visible;
-    panel.parentElement.classList.toggle("page-sidebar-open", visible);
-    trigger.setAttribute("aria-expanded", String(visible));
-    app.querySelector(".page-sidebar-backdrop").hidden = !drawer;
-    if (restoreFocus) trigger.focus({ preventScroll: true });
+    app.querySelector(`.${page}-sidebar-backdrop`).hidden = !visible || !drawer;
+    for (const trigger of app.querySelectorAll(`[data-${page}-sidebar-trigger][aria-controls]`)) {
+      trigger.setAttribute("aria-expanded", String(visible));
+    }
   }
+  app.querySelector(".app-shell").classList.toggle("page-sidebar-open", Boolean(active));
   app.querySelector(".main").inert = drawer || document.body.classList.contains("sidebar-open");
+  syncSidebarWidth();
+  updateRoomPanels();
+  focusTrigger?.focus({ preventScroll: true });
 }
 function closePageSidebar(restoreFocus = false) {
   clearTimeout(pageSidebarTimer);
+  const panel = app.querySelector(openPageSidebarSelector);
   pageSidebarPinned = pageSidebarPreview = "";
   if (sidebarDrag && Object.hasOwn(pageSidebarLabels, sidebarDrag.kind)) finishSidebarDrag();
-  const panel = app.querySelector("[data-page-sidebar]");
-  if (!panel) return;
   syncPageSidebar();
-  if (restoreFocus) {
-    const trigger = mobile.matches ? "[data-menu-button]" : `[data-${panel.dataset.pageSidebar}-sidebar-trigger]`;
+  if (restoreFocus && panel) {
+    const trigger = mobile.matches ? "[data-menu-button]" : `#sidebar [data-${panel.dataset.pageSidebar}-sidebar-trigger]`;
     app.querySelector(trigger)?.focus({ preventScroll: true });
   }
 }
@@ -3028,11 +3035,12 @@ function focusPageSidebar(page) {
   app.querySelector(`#${page}-sidebar .nav-link, [data-${page}-sidebar-resize]`)?.focus({ preventScroll: true });
 }
 function togglePageSidebar(page) {
-  if (pageSidebarPinned === page) { closePageSidebar(mobile.matches); return; }
+  const current = route().page === page;
+  if (current && pageSidebarPinned === page && !pageSidebarPreview) { closePageSidebar(mobile.matches); return; }
   clearTimeout(pageSidebarTimer);
   pageSidebarPinned = page;
   pageSidebarPreview = "";
-  if (route().page !== page) { go(page); return; }
+  if (!current) { go(page); return; }
   if (mobile.matches) setMenu(false, false);
   else syncPageSidebar();
   focusPageSidebar(page);
@@ -3055,7 +3063,6 @@ function syncSidebar() {
   }
   if (sidebarDrag && (mobile.matches && !Object.hasOwn(pageSidebarLabels, sidebarDrag.kind) || compact && sidebarDrag.kind === "primary")) finishSidebarDrag();
   handle.hidden = compact || mobile.matches;
-  syncSidebarWidth();
   sidebar.inert = hidden;
   if ((moved && focused === toggle) || (hidden && sidebar.contains(focused)) || (handle.hidden && focused === handle))
     toggle.focus({ preventScroll: true });
@@ -3952,29 +3959,40 @@ function resizeKind(handle) {
 function scheduleSidebarPreview(page, opening) {
   clearTimeout(pageSidebarTimer);
   pageSidebarTimer = setTimeout(() => {
-    if (route().page !== page || pageSidebarPinned === page) return;
+    if (opening && (mobile.matches || pageSidebarPinned === page || !app.querySelector(`#${page}-sidebar`))) return;
+    if (!opening && pageSidebarPreview !== page) return;
     pageSidebarPreview = opening ? page : "";
     syncPageSidebar();
   }, opening ? 120 : 200);
 }
+function hoveredPageSidebar(target) {
+  if (!(target instanceof Element)) return "";
+  const zone = target.closest("#sidebar :is([data-home-sidebar-trigger], [data-creation-sidebar-trigger]), [data-page-sidebar]");
+  return zone?.dataset.pageSidebar || zone?.hash?.slice(1) || "";
+}
 function previewPageSidebar(event) {
-  const page = route().page;
-  if (event.pointerType !== "mouse" || mobile.matches || pageSidebarPinned === page || !Object.hasOwn(pageSidebarLabels, page)) return;
-  const trigger = `[data-${page}-sidebar-trigger]`;
-  const area = `${trigger}, #${page}-sidebar`;
-  const zone = event.target.closest(area);
-  if (!zone || zone.contains(event.relatedTarget)) return;
-  if (event.type === "pointerout") {
-    if (event.relatedTarget instanceof Element && event.relatedTarget.closest(area)) return;
-    clearTimeout(pageSidebarTimer);
-    if (pageSidebarPreview === page && sidebarDrag?.kind !== page) scheduleSidebarPreview(page, false);
-  } else {
-    clearTimeout(pageSidebarTimer);
-    if (zone.matches(trigger) && pageSidebarPreview !== page) scheduleSidebarPreview(page, true);
+  if (event.pointerType !== "mouse" || mobile.matches || sidebarDrag) return;
+  const leaving = event.type === "pointerout";
+  const from = leaving ? event.target : event.relatedTarget;
+  const to = leaving ? event.relatedTarget : event.target;
+  const page = hoveredPageSidebar(to);
+  if (page === hoveredPageSidebar(from)) return;
+  clearTimeout(pageSidebarTimer);
+  if (page && page === pageSidebarPreview) return;
+  if (page && page !== pageSidebarPinned && app.querySelector(`#${page}-sidebar`)) {
+    scheduleSidebarPreview(page, true);
+  } else if (pageSidebarPreview) {
+    scheduleSidebarPreview(pageSidebarPreview, false);
   }
 }
 app.addEventListener("pointerover", previewPageSidebar);
 app.addEventListener("pointerout", previewPageSidebar);
+app.addEventListener("transitionend", event => {
+  if (event.propertyName !== "margin-left" || !event.target.matches(".workspace")) return;
+  syncSidebarWidth();
+  updateRoomPanels();
+  fitConversationActions();
+});
 app.addEventListener("toggle", event => {
   const detail = event.target;
   if (!detail.isConnected) return;
@@ -4014,10 +4032,11 @@ app.addEventListener("pointermove", event => {
 });
 function endSidebarPointer(event) {
   if (!sidebarDrag || event.pointerId !== sidebarDrag.pointerId) return;
-  const creationPreview = sidebarDrag.kind === "creation" && pageSidebarPreview === "creation";
+  const preview = sidebarDrag.kind === pageSidebarPreview ? pageSidebarPreview : "";
   finishSidebarDrag(event.type === "pointerup");
-  if (creationPreview && !document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-creation-sidebar-trigger], #creation-sidebar"))
-    scheduleSidebarPreview("creation", false);
+  if (preview && hoveredPageSidebar(document.elementFromPoint(event.clientX, event.clientY)) !== preview) {
+    scheduleSidebarPreview(preview, false);
+  }
 }
 app.addEventListener("pointerup", endSidebarPointer);
 app.addEventListener("pointercancel", endSidebarPointer);
@@ -4490,7 +4509,7 @@ document.addEventListener("keydown", (event) => {
     }
     if (pageSidebarPinned || pageSidebarPreview) {
       event.preventDefault();
-      const focused = app.querySelector("[data-page-sidebar]")?.contains(document.activeElement);
+      const focused = app.querySelector(openPageSidebarSelector)?.contains(document.activeElement);
       closePageSidebar(mobile.matches || focused);
       return;
     }
@@ -4629,6 +4648,8 @@ dialog.addEventListener("click", (event) => {
 window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
   document.body.classList.remove("sidebar-open");
+  clearTimeout(pageSidebarTimer);
+  pageSidebarPreview = "";
   if (route().page !== pageSidebarPinned) closePageSidebar();
   if (route().page === "recycle-bin") recycleView.clear();
   threadsDrawerOpen = false;
@@ -4638,8 +4659,10 @@ window.addEventListener("hashchange", () => {
   if (route().page === "models") refreshModelConfig(true);
   if (["knowledge", "data-center"].includes(route().page)) void refreshMaterials(true);
   if (route().page === "settings") void accountView.load(true);
-  if (route().page === "creation" && !mobile.matches && matchMedia("(hover: hover)").matches &&
-      app.querySelector("[data-creation-sidebar-trigger]:hover")) scheduleSidebarPreview("creation", true);
+  if (!mobile.matches && matchMedia("(hover: hover)").matches) {
+    const trigger = app.querySelector("#sidebar :is([data-home-sidebar-trigger], [data-creation-sidebar-trigger]):hover");
+    if (trigger) scheduleSidebarPreview(hoveredPageSidebar(trigger), true);
+  }
   if (pageSidebarPinned) focusPageSidebar(pageSidebarPinned);
   else document.querySelector("#prompt-project-title, #page-title")?.focus({ preventScroll: true });
 });
@@ -4653,7 +4676,11 @@ mobile.addEventListener("change", () => {
 window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitConversationActions(); });
 window.addEventListener("blur", () => {
   finishSidebarDrag();
-  if (pageSidebarPreview === "creation") closePageSidebar();
+  clearTimeout(pageSidebarTimer);
+  if (pageSidebarPreview) {
+    pageSidebarPreview = "";
+    syncPageSidebar();
+  }
 });
 render();
 if (initial.warning) toast(initial.warning, true);
