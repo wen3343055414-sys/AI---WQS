@@ -445,6 +445,62 @@ try {
   await assertComingSoon(page, "computer");
   await moreNav.click();
   await assertComingSoon(page, "more");
+
+  const automationNav = page.locator('#sidebar nav a[href="#workflows"]');
+  const automationSidebar = page.locator("#workflows-sidebar");
+  const automationResize = automationSidebar.getByRole("separator", { name: "调整自动化侧栏宽度", exact: true });
+  const hoverAutomationFrom = async hash => {
+    await page.waitForURL("**/" + hash);
+    await automationNav.hover();
+    await automationSidebar.waitFor();
+    assert.equal(new URL(page.url()).hash, hash);
+    assert.equal(await automationNav.getAttribute("aria-controls"), "workflows-sidebar");
+    assert.equal(await automationNav.getAttribute("aria-expanded"), "true");
+    assert.equal((await automationSidebar.innerText()).trim(), "");
+    assert.equal(await automationSidebar.locator("nav, a, button").count(), 0);
+  };
+  await automationSidebar.waitFor({ state: "hidden" });
+  await hoverAutomationFrom("#more");
+  await automationResize.press("Escape");
+  await automationSidebar.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "#more");
+  assert.equal(await automationNav.getAttribute("aria-expanded"), "false");
+
+  await automationNav.click();
+  await page.waitForURL("**/#workflows");
+  const workflowBoard = page.locator("#workflow-board");
+  await workflowBoard.locator(".flow-node").first().waitFor();
+  const nodeCount = await workflowBoard.locator(".flow-node").count();
+  await hoverAutomationFrom("#workflows");
+  await page.waitForFunction(() => {
+    const rail = document.querySelector("#workflows-sidebar").getBoundingClientRect();
+    const primary = document.querySelector("#sidebar").getBoundingClientRect();
+    const workspace = document.querySelector(".workspace").getBoundingClientRect();
+    return Math.abs(rail.left - primary.right) < 1 && Math.abs(rail.right - workspace.left) < 1;
+  });
+  const startingWidth = Number(await automationResize.getAttribute("aria-valuenow"));
+  const automationHandle = await automationResize.boundingBox();
+  assert.ok(automationHandle);
+  const handleX = automationHandle.x + automationHandle.width / 2;
+  const handleY = automationHandle.y + 240;
+  await page.mouse.move(handleX, handleY);
+  await page.mouse.down();
+  await page.mouse.move(handleX + 42, handleY, { steps: 6 });
+  assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), startingWidth + 42);
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.workflows.sidebar.width.v1")), String(startingWidth + 42));
+  assert.equal(await workflowBoard.locator(".flow-node").count(), nodeCount);
+  await page.screenshot({ path: path.join(output, "automation-sidebar-desktop.png") });
+  await workflowBoard.locator(".flow-viewport").hover();
+  await automationSidebar.waitFor({ state: "hidden" });
+  assert.equal(await automationNav.getAttribute("aria-expanded"), "false");
+
+  await moreNav.click();
+  await assertComingSoon(page, "more");
+  await hoverAutomationFrom("#more");
+  assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), startingWidth + 42);
+  await page.locator("#page-title").hover();
+  await automationSidebar.waitFor({ state: "hidden" });
   await page.locator("#sidebar .brand").click();
   await recent.getByRole("link", { name: "整理产品方案", exact: true }).click();
   await page.waitForURL("**/#chat/" + olderSessionId);

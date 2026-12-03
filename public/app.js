@@ -291,15 +291,19 @@ const sidebarSizes = {
   threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
   home: { key: "zhizuotai.home.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
   creation: { key: "zhizuotai.creation.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
+  workflows: { key: "zhizuotai.workflows.sidebar.width.v1", min: 136, max: 360, preferred: 160 },
 };
 const pageSidebarLabels = {
   home: { label: "首页侧栏", resize: "调整首页侧栏宽度", close: "关闭首页侧栏" },
   creation: { label: "AI 创作侧栏", resize: "调整 AI 创作侧栏宽度", close: "关闭 AI 创作侧栏" },
+  workflows: { label: "自动化侧栏", resize: "调整自动化侧栏宽度", close: "关闭自动化侧栏" },
 };
+const globalPageSidebars = ["home", "workflows"];
 let sidebarCollapsed = false, threadsHidden = false, threadsDrawerOpen = false;
 let sidebarDrag = null;
 let pageSidebarPinned = "", pageSidebarPreview = "", pageSidebarTimer;
 const openPageSidebarSelector = "[data-page-sidebar]:not([hidden])";
+const pageSidebarTriggerSelector = "#sidebar :is([data-home-sidebar-trigger], [data-creation-sidebar-trigger], [data-workflows-sidebar-trigger])";
 const threadSections = new Set(["projects"]);
 try {
   sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true";
@@ -2314,7 +2318,7 @@ function workspaceNavLink([id, label, name], page) {
   const current = page === id;
   return `<a class="nav-link${current ? " active" : ""}" href="#${id}" aria-label="${t(label)}" title="${t(label)}"
     ${current ? 'aria-current="page"' : ""} ${hasSidebar ? `data-${id}-sidebar-trigger` : ""}
-    ${hasSidebar && (id === "home" || current) ? `aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span>${
+    ${hasSidebar && (globalPageSidebars.includes(id) || current) ? `aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span>${
       id === "creation" ? `<span class="sidebar-disclosure">${icon("chevron")}</span>` : ""}</a>`;
 }
 
@@ -2349,10 +2353,13 @@ function workspaceSidebar(page) {
 function renderPageSidebar(kind, page) {
   const labels = pageSidebarLabels[kind];
   const home = kind === "home";
-  const links = home ? workspaceNavItems(page) :
-    creationSidebarPages.map(id => workspaceNavLink(nav.find(([key]) => key === id), page)).join("");
+  let links = "";
+  if (home) links = workspaceNavItems(page);
+  else if (kind === "creation") {
+    links = creationSidebarPages.map(id => workspaceNavLink(nav.find(([key]) => key === id), page)).join("");
+  }
   return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
-    <nav class="page-sidebar-nav" aria-label="${t(home ? "首页" : "AI 创作")}">${links}</nav>
+    ${links ? `<nav class="page-sidebar-nav" aria-label="${t(home ? "首页" : "AI 创作")}">${links}</nav>` : ""}
     <div class="sidebar-resize" data-${kind}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
       aria-controls="${kind}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[kind].min}"></div>
   </aside><button type="button" class="page-sidebar-backdrop ${kind}-sidebar-backdrop" data-action="close-page-sidebar"
@@ -2389,7 +2396,7 @@ function render() {
     <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整侧边栏宽度")}"
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.primary.min}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
-    ${renderPageSidebar("home", page)}
+    ${globalPageSidebars.map(kind => renderPageSidebar(kind, page)).join("")}
     ${page === "creation" ? renderPageSidebar("creation", page) : ""}
     <div class="workspace">
       <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", t("显示对话侧栏"), "sidebar-open",
@@ -2913,6 +2920,12 @@ function syncPageSidebar() {
   syncSidebarWidth();
   updateRoomPanels();
   focusTrigger?.focus({ preventScroll: true });
+}
+function closePageSidebarPreview() {
+  clearTimeout(pageSidebarTimer);
+  if (!pageSidebarPreview) return;
+  pageSidebarPreview = "";
+  syncPageSidebar();
 }
 function closePageSidebar(restoreFocus = false) {
   clearTimeout(pageSidebarTimer);
@@ -3849,7 +3862,7 @@ function scheduleSidebarPreview(page, opening) {
 }
 function hoveredPageSidebar(target) {
   if (!(target instanceof Element)) return "";
-  const zone = target.closest("#sidebar :is([data-home-sidebar-trigger], [data-creation-sidebar-trigger]), [data-page-sidebar]");
+  const zone = target.closest(`${pageSidebarTriggerSelector}, [data-page-sidebar]`);
   return zone?.dataset.pageSidebar || zone?.hash?.slice(1) || "";
 }
 function previewPageSidebar(event) {
@@ -4349,9 +4362,10 @@ document.addEventListener("change", async (event) => {
 document.addEventListener("keydown", (event) => {
   if (sidebarDrag && event.key === "Escape") {
     event.preventDefault();
-    const creation = sidebarDrag.kind === "creation";
+    const kind = sidebarDrag.kind;
     finishSidebarDrag();
-    if (creation) closePageSidebar(true);
+    if (kind === pageSidebarPreview) closePageSidebarPreview();
+    else if (kind === "creation") closePageSidebar(true);
     return;
   }
   if (event.target.id === "global-search") {
@@ -4389,7 +4403,12 @@ document.addEventListener("keydown", (event) => {
       closeNewChatList();
       return;
     }
-    if (pageSidebarPinned || pageSidebarPreview) {
+    if (pageSidebarPreview) {
+      event.preventDefault();
+      closePageSidebarPreview();
+      return;
+    }
+    if (pageSidebarPinned) {
       event.preventDefault();
       const focused = app.querySelector(openPageSidebarSelector)?.contains(document.activeElement);
       closePageSidebar(mobile.matches || focused);
@@ -4542,7 +4561,7 @@ window.addEventListener("hashchange", () => {
   if (route().page === "knowledge") refreshMaterials(true);
   if (route().page === "settings") void accountView.load(true);
   if (!mobile.matches && matchMedia("(hover: hover)").matches) {
-    const trigger = app.querySelector("#sidebar :is([data-home-sidebar-trigger], [data-creation-sidebar-trigger]):hover");
+    const trigger = app.querySelector(`${pageSidebarTriggerSelector}:hover`);
     if (trigger) scheduleSidebarPreview(hoveredPageSidebar(trigger), true);
   }
   if (pageSidebarPinned) focusPageSidebar(pageSidebarPinned);
@@ -4558,11 +4577,7 @@ mobile.addEventListener("change", () => {
 window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitConversationActions(); });
 window.addEventListener("blur", () => {
   finishSidebarDrag();
-  clearTimeout(pageSidebarTimer);
-  if (pageSidebarPreview) {
-    pageSidebarPreview = "";
-    syncPageSidebar();
-  }
+  closePageSidebarPreview();
 });
 render();
 if (initial.warning) toast(initial.warning, true);
