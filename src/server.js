@@ -36,6 +36,9 @@ const assets = new Map([
   ...Object.values(MODEL_BRAND_ASSETS).map(name => ["/model-logos/" + name, ["model-logos/" + name, "image/svg+xml"]]),
   ["/chat-runs.js", ["chat-runs.js", "text/javascript; charset=utf-8"]],
   ["/chat-center.css", ["chat-center.css", "text/css; charset=utf-8"]],
+  ["/recycle-bin-core.js", ["recycle-bin-core.js", "text/javascript; charset=utf-8"]],
+  ["/recycle-bin.js", ["recycle-bin.js", "text/javascript; charset=utf-8"]],
+  ["/recycle-bin.css", ["recycle-bin.css", "text/css; charset=utf-8"]],
   ["/core.js", ["core.js", "text/javascript; charset=utf-8"]],
   ["/locale.js", ["locale.js", "text/javascript; charset=utf-8"]],
   ["/sync.js", ["sync.js", "text/javascript; charset=utf-8"]],
@@ -100,6 +103,12 @@ server.on("error", (error) => {
   );
   process.exit(1);
 });
+function purgeRecycleBin() {
+  try { store.recycleBin.purge(); }
+  catch (error) { console.error("清理回收站失败：", error.code || error.name); }
+}
+purgeRecycleBin();
+const recycleTimer = setInterval(purgeRecycleBin, 60_000).unref();
 server.listen(Number(portValue), host, () => {
   const address = server.address();
   const urlHost = address.address.includes(":")
@@ -111,6 +120,7 @@ server.listen(Number(portValue), host, () => {
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
+    clearInterval(recycleTimer);
     intelligence.stop();
     server.close(() => { store.close(); process.exit(0); });
     setTimeout(() => process.exit(1), 5000).unref();

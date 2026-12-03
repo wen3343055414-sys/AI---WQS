@@ -107,4 +107,20 @@ test("both conversation entry points archive real files by account without repla
     assert.ok(persisted.some(item => item.id === plugin.files[0].id));
     assert.ok(!persisted.some(item => item.id === videoItem.id));
   } finally { anotherInstance.close(); }
+
+  const [deletedVideo] = (await (await request("/api/recycle-bin")).json()).items;
+  assert.equal(deletedVideo.id, videoItem.id);
+  assert.equal(deletedVideo.kind, "video");
+  assert.equal(deletedVideo.title, "成片.mp4");
+  assert.equal(deletedVideo.data, undefined);
+  assert.deepEqual((await (await request("/api/recycle-bin", { account: "other" })).json()).items, []);
+  const restorePath = "/api/recycle-bin/" + videoItem.id + "/restore";
+  const otherRestore = await request(restorePath, { account: "other", method: "POST", body: { userId: other.id, baseRevision: 0 } });
+  assert.equal(otherRestore.status, 404);
+  const restore = await request(restorePath, { method: "POST", body: { userId: owner.id } });
+  assert.equal(restore.status, 200);
+  const recovered = await request(pathFor(videoItem), { headers: { Range: "bytes=4-7" } });
+  assert.equal(recovered.status, 206);
+  assert.deepEqual(Buffer.from(await recovered.arrayBuffer()), video.subarray(4, 8));
+  assert.deepEqual((await (await request("/api/recycle-bin")).json()).items, []);
 });

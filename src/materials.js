@@ -20,7 +20,7 @@ export function materialMime(value) {
   const mime = typeof value === "string" ? value.split(";")[0].trim().toLowerCase() : "";
   return /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(mime) && mime.length <= 100 ? mime : "application/octet-stream";
 }
-function storedMime(name, value) {
+export function storedMime(name, value) {
   const mime = materialMime(value);
   if (mime !== "application/octet-stream" && mime !== "binary/octet-stream") return mime;
   const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase();

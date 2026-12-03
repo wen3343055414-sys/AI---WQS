@@ -1,4 +1,5 @@
-import { HttpError } from "./store.js";
+import { HttpError, WORKSPACE_REQUEST_LIMIT } from "./store.js";
+import { RECYCLE_ID } from "../public/recycle-bin-core.js";
 import { MAX_CHAT_REQUEST_BYTES, validateChatImages } from "../public/core.js";
 import { PluginService } from "./plugins.js";
 import { PluginAgent } from "./plugin-agent.js";
@@ -14,7 +15,7 @@ import { Accounts, loginDevice, PROFILE_REQUEST_LIMIT } from "./accounts.js";
 import { retainsLegacyModelIds } from "./model-client.js";
 
 const cookieToken = (request) => request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1] || "";
-const limit = 16 * 1024 * 1024;
+const limit = WORKSPACE_REQUEST_LIMIT;
 function readJson(request, maximum = limit) {
   if (!/^application\/json(?:;|$)/i.test(request.headers["content-type"] || "")) throw new HttpError(415, "json_required", "请使用 JSON 请求。");
   return new Promise((resolve, reject) => {
@@ -197,6 +198,21 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           return true;
         }
       }
+      const recycleRestore = pathname.match(/^\/api\/recycle-bin\/([^/]+)\/restore$/)?.[1];
+      if (pathname === "/api/recycle-bin" && readOnly) {
+        const page = Number(new URL(request.url, "http://localhost").searchParams.get("page") ?? 0);
+        if (!Number.isSafeInteger(page) || page < 0 || page > 1_000_000) throw new HttpError(400, "invalid_page", "页码无效。");
+        json(200, { ...store.recycleBin.list(user.id, page), userId: user.id });
+        return true;
+      }
+      if (method === "POST" && (pathname === "/api/recycle-bin" || RECYCLE_ID.test(recycleRestore || ""))) {
+        const input = await readJson(request, 2048);
+        if (input.userId !== user.id || store.sessionUser(token)?.id !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+        const snapshot = recycleRestore ? store.restoreRecycledItem(user.id, input.baseRevision, recycleRestore) :
+          store.recycleWorkspaceItem(user.id, input.baseRevision, input.target);
+        json(200, { ...snapshot, userId: user.id });
+        return true;
+      }
       if (pathname === "/api/materials" && readOnly) {
         json(200, { items: store.listMaterials(user.id), userId: user.id });
         return true;
@@ -212,7 +228,8 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
         if (method === "DELETE") {
           const input = await readJson(request, 512);
           if (input.userId !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
-          if (!store.materials.delete(user.id, materialId)) throw new HttpError(404, "material_missing", "资料已删除或不存在。");
+          if (store.sessionUser(token)?.id !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+          if (!store.recycleMaterial(user.id, materialId)) throw new HttpError(404, "material_missing", "资料已删除或不存在。");
           json(200, { deleted: true });
           return true;
         }

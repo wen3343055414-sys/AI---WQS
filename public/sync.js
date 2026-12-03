@@ -1,6 +1,7 @@
 import { STORAGE_KEY, validateState } from "./core.js";
 import { AuthDialog } from "./auth.js";
 import { t } from "./locale.js";
+import { activeWorkspace } from "./recycle-bin-core.js";
 
 export class WorkspaceSync {
   constructor(callbacks) {
@@ -118,8 +119,9 @@ export class WorkspaceSync {
         let migrated;
         if (this.user.legacy && snapshot.revision === 0) { try { migrated = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch {} }
         if (migrated && validateState(migrated)) {
-          this.callbacks.onState(migrated);
-          this.enqueue(migrated);
+          const workspace = activeWorkspace(migrated);
+          this.callbacks.onState(workspace);
+          this.enqueue(workspace);
           await this.flush(true);
           if (!this.pending) this.callbacks.onNotice?.("原有记录已迁入工作空间，旧缓存继续保留。");
         } else { this.callbacks.onState(snapshot.state); this.status("已同步到本机数据库"); }
@@ -140,7 +142,8 @@ export class WorkspaceSync {
   }
   enqueue(state) {
     if (!this.authenticated) throw new Error("请先登录账号再保存。");
-    this.pending = structuredClone(state);
+    if (this.changingWorkspace) throw new Error("正在更新回收站，请稍后重试。");
+    this.pending = structuredClone(activeWorkspace(state));
     this.sequence++;
     this.cachePending();
     this.status(this.conflict ? "版本冲突 · 当前修改已保留" : "正在保存到本机服务器");
@@ -187,6 +190,36 @@ export class WorkspaceSync {
       this.busy = false;
       this.scheduleFlush(2500);
     }
+  }
+  async changeWorkspace(path, input) {
+    if (!this.authenticated || this.switchingAccount) throw new Error("请先登录账号。");
+    if (this.busy || this.connecting || this.pending || this.conflict) throw new Error("工作空间正在同步，请稍后重试。");
+    this.busy = this.changingWorkspace = true;
+    const cycle = this.authCycle, userId = this.user.id;
+    let result, failure;
+    try {
+      result = await this.request(path, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...input, userId, baseRevision: this.revision }) });
+    } catch (error) {
+      failure = error;
+    } finally {
+      this.busy = this.changingWorkspace = false;
+      this.scheduleFlush();
+    }
+    if (cycle !== this.authCycle) return false;
+    if (failure?.status === 401 || result && result.userId !== userId) {
+      this.lock();
+      throw new Error("账号状态已变化，请重新登录。");
+    }
+    const snapshot = failure?.body?.error === "revision_conflict" ?
+      { ...failure.body, userId } : result;
+    if (snapshot?.state) {
+      this.validateSnapshot(snapshot);
+      this.revision = snapshot.revision;
+      this.callbacks.onState(snapshot.state);
+    }
+    if (failure) throw failure;
+    return true;
   }
   async poll() {
     if (!this.authenticated || this.busy || this.connecting || this.pending || this.conflict || this.switchingAccount || this.accountActionBusy) return;
