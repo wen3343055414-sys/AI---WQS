@@ -11,6 +11,10 @@ function client() {
   return sync;
 }
 
+function revisionConflict(state) {
+  return Object.assign(new Error("conflict"), { status: 409, body: { error: "revision_conflict", revision: 4, state } });
+}
+
 test("保存期间继续编辑时，下一次保存使用新的服务器修订号", async t => {
   const sync = client();
   t.after(() => clearTimeout(sync.flushTimer));
@@ -36,13 +40,57 @@ test("保存期间继续编辑时，下一次保存使用新的服务器修订�
 test("冲突时保留当前内容并停止自动覆盖", async () => {
   const sync = client();
   const before = structuredClone(sync.pending);
-  sync.request = async () => { const error = new Error("conflict"); error.status = 409; error.body = { revision: 4, state: createInitialState() }; throw error; };
+  const remote = createInitialState();
+  remote.prompts[0].title = "另一页面刚保存的内容";
+  sync.request = async () => { throw revisionConflict(remote); };
   await sync.flush();
   assert.deepEqual(sync.pending, before);
   assert.equal(sync.conflict.revision, 4);
   assert.equal(sync.flushTimer, undefined);
 });
 
+test("重试发现服务端已保存相同内容时清理待同步记录", async () => {
+  const sync = client();
+  const serverState = structuredClone(sync.pending);
+  let cleared = false;
+  sync.clearPending = () => { cleared = true; };
+  sync.request = async () => { throw revisionConflict(serverState); };
+
+  await sync.flush();
+
+  assert.equal(sync.revision, 4);
+  assert.equal(sync.pending, null);
+  assert.equal(sync.conflict, null);
+  assert.equal(cleared, true);
+});
+
+test("确认上一次保存已生效时，保留请求期间新增的编辑", async t => {
+  const sync = client();
+  t.after(() => clearTimeout(sync.flushTimer));
+  const reply = Promise.withResolvers();
+  const sent = structuredClone(sync.pending);
+  sync.request = () => reply.promise;
+
+  const saving = sync.flush();
+  const newer = createInitialState();
+  newer.prompts[0].title = "请求期间继续编辑";
+  sync.enqueue(newer);
+  reply.reject(revisionConflict(sent));
+  await saving;
+
+  assert.equal(sync.revision, 4);
+  assert.equal(sync.conflict, null);
+  assert.deepEqual(sync.pending, newer);
+  let retry;
+  sync.request = async (_, options) => {
+    retry = JSON.parse(options.body);
+    return { revision: 5 };
+  };
+  await sync.flush();
+  assert.equal(retry.baseRevision, 4);
+  assert.deepEqual(retry.state, newer);
+  assert.equal(sync.pending, null);
+});
 
 test("待发送缓存按账号隔离，保存请求携带账号绑定", async t => {
   const alice = client(), bob = client();
@@ -130,10 +178,9 @@ test("轮询期间的编辑保留原修订号并重新调度保存", async t => 
   let sent;
   sync.request = async (_, options) => {
     sent = JSON.parse(options.body);
-    const conflict = new Error("conflict");
-    conflict.status = 409;
-    conflict.body = { revision: 4, state: createInitialState() };
-    throw conflict;
+    const remote = createInitialState();
+    remote.prompts[0].title = "轮询期间其他页面写入的内容";
+    throw revisionConflict(remote);
   };
   await sync.flush();
   assert.equal(sent.baseRevision, 3);
