@@ -70,6 +70,14 @@ try {
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage(), errors = [];
+  const openNewConversation = async () => {
+    await page.locator('#sidebar a[href="#creation"]').click();
+    await page.locator('#creation-sidebar .sidebar-new-chat').click();
+  };
+  const openMaterials = async () => {
+    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('.data-settings a[href="#knowledge"]').click();
+  };
   pageForFailure = page; contextForFailure = context;
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base + '/#plugins', { waitUntil: 'networkidle' });
@@ -238,7 +246,7 @@ try {
   assert.match(await page.locator('.model-request-status').innerText(), /已取消/);
   assert.equal(mcp.state.calls.length, 1);
   assert.equal(bridge.state.calls.length, 1, 'cancel must not create another model request');
-  await page.locator('#sidebar .sidebar-new-chat').click();
+  await openNewConversation();
   await page.waitForFunction(() => location.hash === '#new-chat' && document.querySelector('#message-input')?.form.dataset.draft === 'new' && document.activeElement?.id === 'message-input');
   await page.locator('#message-input').fill('创建 GitHub issue');
   await page.locator('#message-form button[type="submit"]').click();
@@ -283,7 +291,7 @@ try {
   await page.locator('#dialog').getByRole('button', { name: '断开连接', exact: true }).click();
   await card.waitFor({ state: 'hidden' });
   assert.equal((await (await context.request.get(base + '/api/plugins')).json()).connections.length, 0);
-  await page.locator('#sidebar .sidebar-new-chat').click();
+  await openNewConversation();
   const composer = page.locator('.new-chat-input');
   const input = composer.locator('textarea');
   const send = composer.locator('.chat-send');
@@ -357,7 +365,7 @@ try {
     await page.screenshot({ path: path.join(output, 'new-conversation-reply-mobile-' + width + '.png') });
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.locator('#sidebar .sidebar-new-chat').click();
+  await openNewConversation();
   await page.locator('.new-chat-start').waitFor();
   const upload = composer.getByRole('button', { name: '上传图片或文件', exact: true });
   const pick = async files => {
@@ -435,7 +443,7 @@ try {
   await page.getByRole('group', { name: '已归档附件' }).getByRole('button', { name: '联调报告.pdf', exact: true }).waitFor();
   assert.doesNotMatch(await page.locator('#toast').textContent(), /Stack overflow|Maximum call stack/i);
   assert.equal(await page.locator('#messages').getByRole('button', { name: '联调报告.pdf', exact: true }).count(), 1);
-  await page.locator('#sidebar').getByRole('link', { name: '资料空间', exact: true }).click();
+  await openMaterials();
   await page.getByRole('heading', { name: '资料空间', exact: true }).waitFor();
   await page.getByRole('heading', { name: '联调报告.pdf', exact: true }).waitFor();
   const materialResult = page.locator('#document-results');
@@ -474,7 +482,7 @@ try {
   assert.equal(await source.getAttribute('href'), '#new-chat/' + attachedId);
   await source.click();
   await page.waitForURL(url => url.hash === '#new-chat/' + attachedId);
-  await page.locator('#sidebar').getByRole('link', { name: '资料空间', exact: true }).click();
+  await openMaterials();
   await page.getByRole('button', { name: '全部', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'material-space-desktop.png') });
   await page.reload({ waitUntil: 'networkidle' });
