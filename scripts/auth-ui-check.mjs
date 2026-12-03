@@ -613,10 +613,12 @@ try {
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
   assert.equal(await historyLinks.count(), 2);
 
-  await newerConversation.locator("summary").click();
-  await newerConversation.getByRole("button", { name: "删除会话", exact: true }).click();
+  await newerConversation.getByRole("link", { name: "继续对话：本周执行计划" }).click();
+  const chatRow = page.locator('[data-chat-session="' + newerSessionId + '"]');
+  await chatRow.locator("summary").click();
+  await chatRow.getByRole("button", { name: "删除会话", exact: true }).click();
   await page.locator('#dialog [data-action="confirm"]').click();
-  await newerConversation.waitFor({ state: "detached" });
+  await chatRow.waitFor({ state: "detached" });
   await page.locator('#sidebar a[href="#settings"]').click();
   const dataSettings = page.locator(".data-settings");
   await dataSettings.getByRole("heading", { name: "数据管理", exact: true }).waitFor();

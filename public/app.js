@@ -4605,7 +4605,6 @@ sync = new WorkspaceSync({
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() {
     updateComputerStatus(app, sync, computerCheck);
-    if (sync.mode === "local") purgeLocalRecycle();
     if (route().page === "recycle-bin") void recycleView.load();
     refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount();
     if (route().page === "chat") roomRuns.mount(latestChatTask(chatSession()));
@@ -4614,7 +4613,9 @@ sync = new WorkspaceSync({
   canReload: () => !sidebarDrag && !workflows.drag && !workflows.hasDrafts && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
   onVersion: showVersionNotice,
 });
-sync.connect();
+void sync.connect().then(() => {
+  if (sync.mode === "local") purgeLocalRecycle();
+});
 setInterval(() => {
   if (sync.mode === "local") purgeLocalRecycle();
   if (route().page === "recycle-bin" && !recycleView.restoring &&
