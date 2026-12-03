@@ -26,6 +26,8 @@ const assets = new Map([
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/home.css", ["home.css", "text/css; charset=utf-8"]],
   ["/home-orbit.webp", ["home-orbit.webp", "image/webp"]],
+  ["/creation.css", ["creation.css", "text/css; charset=utf-8"]],
+  ["/creation-art.webp", ["creation-art.webp", "image/webp"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/chat-center.js", ["chat-center.js", "text/javascript; charset=utf-8"]],
   ["/model-brand.js", ["model-brand.js", "text/javascript; charset=utf-8"]],

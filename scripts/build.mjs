@@ -8,6 +8,8 @@ for (const name of [
   "styles.css",
   "home.css",
   "home-orbit.webp",
+  "creation.css",
+  "creation-art.webp",
   "app.js",
   "core.js",
   "locale.js",

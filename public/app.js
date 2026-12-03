@@ -146,10 +146,11 @@ const nav = [
   ["home", "首页", "home"],
   ["todo", "任务", "list"],
   ["usage", "模型用量", "chart"],
+  ["creation", "AI 创作", "pen"],
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
   ["models", "模型广场", "orbit"],
-  ["workflows", "智能工作流", "workflow"],
+  ["workflows", "自动化", "workflow"],
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件", "puzzle"],
   ["tasks", "历史对话", "history"],
@@ -157,6 +158,32 @@ const nav = [
 ];
 const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析" };
 const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
+const CREATION_BRIEF_LIMIT = 4000;
+const creationModes = {
+  copy: {
+    label: "文案", glyph: "pen", tone: "blue",
+    placeholder: "写下产品、目标受众、发布平台和你想要的语气…",
+    instruction: "根据下面的需求写一份可直接发布的文案。包括标题、正文和行动引导。",
+    template: "产品发布文案",
+    brief: "为一款专注计时应用写一篇小红书发布文案，面向学生和自由职业者。突出一键开始和减少打扰，语气自然。",
+  },
+  image: {
+    label: "图像提示词", glyph: "image", tone: "purple",
+    placeholder: "描述画面的主体、构图、光线和风格…",
+    instruction: "根据下面的需求写一条可直接用于图像生成的提示词，明确主体、构图、光线、风格和画幅。",
+    template: "电影感海报",
+    brief: "为一部城市夜景短片设计竖版海报。主角站在雨夜天桥上，背后是蓝紫色霓虹，画面留出标题空间。",
+  },
+  video: {
+    label: "视频脚本", glyph: "video", tone: "cyan",
+    placeholder: "写下视频主题、时长、发布平台和需要的镜头…",
+    instruction: "根据下面的需求写一份视频脚本，按时间段列出镜头、画面、旁白或字幕。",
+    template: "30 秒短片",
+    brief: "策划一支 30 秒的手冲咖啡短片。用特写展示磨豆、注水和咖啡滴落，配自然环境声，结尾定格在杯子上。",
+  },
+};
+let creationMode = "copy";
+const creationDrafts = new Map();
 const searchScopes = [
   ["all", "全部"],
   ["chat", "对话", ["session", "task"]],
@@ -251,24 +278,23 @@ const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, 
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
 const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
-const SIDEBAR_WIDTH_KEY = "zhizuotai.sidebar.width.v1";
-const SIDEBAR_MIN_WIDTH = 180;
-const SIDEBAR_MAX_WIDTH = 400;
 const THREADS_VIEW_KEY = "zhizuotai.new-chat.sidebar.hidden.v1";
-const THREADS_WIDTH_KEY = "zhizuotai.new-chat.sidebar.width.v1";
-const THREADS_MIN_WIDTH = 176;
-const THREADS_MAX_WIDTH = 420;
+const sidebarSizes = {
+  primary: { key: "zhizuotai.sidebar.width.v1", min: 180, max: 400, preferred: null },
+  threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
+  home: { key: "zhizuotai.home.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
+};
 let sidebarCollapsed = false, threadsHidden = false, threadsDrawerOpen = false;
-let sidebarWidth = null, threadsWidth = 232, sidebarDrag = null;
+let sidebarDrag = null;
+let homeSidebarPinned = false, homeSidebarPreview = false, homeSidebarTimer;
 const threadSections = new Set(["projects"]);
 try {
   sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true";
-  const savedWidth = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
-  if (Number.isInteger(savedWidth) && savedWidth >= SIDEBAR_MIN_WIDTH && savedWidth <= SIDEBAR_MAX_WIDTH) sidebarWidth = savedWidth;
   threadsHidden = localStorage.getItem(THREADS_VIEW_KEY) === "true";
-  const savedThreadsWidth = Number(localStorage.getItem(THREADS_WIDTH_KEY));
-  if (Number.isInteger(savedThreadsWidth) && savedThreadsWidth >= THREADS_MIN_WIDTH && savedThreadsWidth <= THREADS_MAX_WIDTH)
-    threadsWidth = savedThreadsWidth;
+  for (const size of Object.values(sidebarSizes)) {
+    const width = Number(localStorage.getItem(size.key));
+    if (Number.isInteger(width) && width >= size.min && width <= size.max) size.preferred = width;
+  }
 } catch { /* Layout remains usable when storage is unavailable. */ }
 
 function route() {
@@ -1361,6 +1387,35 @@ function homePage() {
       </section>
     </div>`;
 }
+function creationPage() {
+  const mode = creationModes[creationMode];
+  const brief = creationDrafts.get(creationMode) || "";
+  return `<header class="creation-hero">
+      <img src="./creation-art.webp" alt="" width="1200" height="800" fetchpriority="high">
+      <h1 id="page-title" tabindex="-1">${t("AI 创作")}</h1>
+    </header>
+    <div class="creation-layout">
+      <form class="creation-form" id="creation-form">
+        <div class="creation-modes" role="group" aria-label="${t("创作类型")}">
+          ${Object.entries(creationModes).map(([id, item]) => button("creation-mode", t(item.label), item.glyph,
+            `creation-mode home-tone-${item.tone}`, `data-id="${id}" aria-pressed="${id === creationMode}"`)).join("")}
+        </div>
+        <label for="creation-brief">${t("创作需求")}</label>
+        <textarea class="input" id="creation-brief" name="brief" required maxlength="${CREATION_BRIEF_LIMIT}"
+          placeholder="${t(mode.placeholder)}">${e(brief)}</textarea>
+        <div class="creation-submit">
+          <span id="form-error" role="alert"></span>
+          <button class="btn btn-primary" type="submit" ${brief.trim() ? "" : "disabled"}>${t("带入新对话")}${icon("arrow")}</button>
+        </div>
+      </form>
+      <section class="creation-templates" aria-labelledby="creation-templates-title">
+        <h2 id="creation-templates-title">${t("创作模板")}</h2>
+        ${Object.entries(creationModes).map(([id, item]) => button("creation-template",
+          `<span class="creation-template-icon">${icon(item.glyph)}</span><strong>${t(item.template)}</strong>${icon("chevron")}`,
+          "", `creation-template home-tone-${item.tone}`, `data-id="${id}"`)).join("")}
+      </section>
+    </div>`;
+}
 function pluginReady(connection) {
   return Boolean(connection.enabled && connection.status === "connected" && connection.selectedCount > 0);
 }
@@ -1868,7 +1923,7 @@ function newChatPage() {
     projects: state.promptProjects || [], folded: threadSections, icon, button, actions: chatSessionActions });
   return `<div class="new-chat-workspace">${list}
     <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
-      aria-controls="new-chat-list" aria-label="${t("调整对话侧栏宽度")}" aria-valuemin="${THREADS_MIN_WIDTH}" hidden></div>
+      aria-controls="new-chat-list" aria-label="${t("调整对话侧栏宽度")}" aria-valuemin="${sidebarSizes.threads.min}" hidden></div>
     <button type="button" class="new-chat-list-backdrop" data-action="close-new-chat-list" aria-label="${t("关闭对话侧栏")}" tabindex="-1" hidden></button>
     <div class="new-chat-pane">${newChatConversation(session)}</div></div>`;
 }
@@ -2194,7 +2249,8 @@ function workspaceSidebar(page) {
   const [home, ...links] = nav;
   const link = ([id, label, name]) =>
     `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" aria-label="${t(label)}" title="${t(label)}"
-      ${page === id ? 'aria-current="page"' : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span></a>`;
+      ${page === id ? 'aria-current="page"' : ""} ${id === "home" ? 'data-home-sidebar-trigger' : ""}
+      ${id === "home" && page === "home" ? 'aria-controls="home-sidebar" aria-expanded="false"' : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span></a>`;
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
       <a class="brand" href="#home" aria-label="${t("智作台首页")}" title="${t("智作台首页")}">
@@ -2205,7 +2261,7 @@ function workspaceSidebar(page) {
     </div>
     <nav aria-label="${t("工作空间导航")}">
       ${link(home)}
-      ${button("new-chat", `<span class="sidebar-nav-label">${t("新对话")}</span>`, "plus", "btn btn-primary sidebar-new-chat",
+      ${button("new-chat", `<span class="sidebar-nav-label">${t("新对话")}</span>`, "plus", "nav-link sidebar-new-chat",
         `aria-label="${t("新对话")}" title="${t("新对话")}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
       ${links.filter(([id]) => id !== "settings").map(link).join("")}
     </nav>
@@ -2232,7 +2288,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { home: " main-home", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials" }[page] || "";
+  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials" }[page] || "";
   applyTheme();
   setUiLanguage(state.settings.language);
   document.documentElement.lang = language;
@@ -2244,8 +2300,13 @@ function render() {
   app.innerHTML = `<div class="app-shell">
     ${workspaceSidebar(page)}
     <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整侧边栏宽度")}"
-      aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${SIDEBAR_MIN_WIDTH}" hidden></div>
+      aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.primary.min}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
+    ${page === "home" ? `<aside class="home-sidebar" id="home-sidebar" aria-label="${t("首页侧栏")}" hidden>
+      <div class="sidebar-resize" data-home-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整首页侧栏宽度")}"
+        aria-controls="home-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.home.min}"></div>
+    </aside><button type="button" class="home-sidebar-backdrop" data-action="close-home-sidebar"
+      aria-label="${t("关闭首页侧栏")}" tabindex="-1" hidden></button>` : ""}
     <div class="workspace">
       <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", t("显示对话侧栏"), "sidebar-open",
         'aria-controls="new-chat-list" aria-expanded="false" data-new-chat-toggle') : ""}</header>
@@ -2260,7 +2321,7 @@ function render() {
           <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
           <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
         </div>
-        ${{ home: homePage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
+        ${{ home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
       </main>
     </div>
   </div>`;
@@ -2624,48 +2685,64 @@ async function addFiles(files, cycle) {
     );
   else if (count) toast(`已添加 ${count} 份资料`);
 }
-function sidebarWidthLimit(threads = false) {
-  if (!threads) return Math.min(SIDEBAR_MAX_WIDTH, Math.floor(innerWidth * 0.4));
+function sidebarWidthLimit(kind) {
+  const { min, max } = sidebarSizes[kind];
+  if (kind === "primary") return Math.min(max, Math.floor(innerWidth * .4));
+  if (kind === "home") {
+    const primary = Number.parseInt(getComputedStyle(document.body).getPropertyValue("--sidebar-width"), 10);
+    const available = document.documentElement.clientWidth - (mobile.matches ? 60 : primary + 320);
+    return Math.max(min, Math.min(max, available));
+  }
   const width = app.querySelector(".workspace")?.clientWidth || innerWidth;
-  return Math.max(THREADS_MIN_WIDTH, Math.min(THREADS_MAX_WIDTH, Math.floor(width * .42), width - 320));
+  return Math.max(min, Math.min(max, Math.floor(width * .42), width - 320));
 }
 function resizeValue(handle, limit, width) {
   handle?.setAttribute("aria-valuemax", String(limit));
   handle?.setAttribute("aria-valuenow", String(width));
-  handle?.setAttribute("aria-valuetext", `${width} 像素`);
+  handle?.setAttribute("aria-valuetext", `${width} ${t("像素")}`);
+}
+function currentSidebarWidth(kind, limit) {
+  const { preferred, min } = sidebarSizes[kind];
+  const width = (sidebarDrag?.kind === kind ? sidebarDrag.width : null) ?? preferred;
+  return width === null ? null : Math.min(limit, Math.max(min, width));
 }
 function syncSidebarWidth() {
-  if (mobile.matches) return;
-  const root = document.documentElement;
-  const preferred = (sidebarDrag && !sidebarDrag.threads ? sidebarDrag.width : null) ?? sidebarWidth;
-  const limit = sidebarWidthLimit();
-  const width = preferred === null
-    ? Number.parseInt(getComputedStyle(root).getPropertyValue("--sidebar-default-width"), 10)
-    : Math.min(limit, Math.max(SIDEBAR_MIN_WIDTH, preferred));
-  if (preferred === null) root.style.removeProperty("--sidebar-expanded-width");
-  else root.style.setProperty("--sidebar-expanded-width", `${width}px`);
-  resizeValue(app.querySelector("[data-sidebar-resize]"), limit, width);
-  const workspace = app.querySelector(".new-chat-workspace");
-  if (workspace) {
-    const max = sidebarWidthLimit(true);
-    const proposed = (sidebarDrag?.threads ? sidebarDrag.width : null) ?? threadsWidth;
-    const width = Math.min(max, Math.max(THREADS_MIN_WIDTH, proposed));
-    workspace.style.setProperty("--threads-width", `${width}px`);
-    resizeValue(workspace.querySelector("[data-chat-list-resize]"), max, width);
+  if (!mobile.matches) {
+    const root = document.documentElement;
+    const limit = sidebarWidthLimit("primary");
+    const width = currentSidebarWidth("primary", limit);
+    if (width === null) root.style.removeProperty("--sidebar-expanded-width");
+    else root.style.setProperty("--sidebar-expanded-width", `${width}px`);
+    resizeValue(app.querySelector("[data-sidebar-resize]"), limit,
+      width ?? Number.parseInt(getComputedStyle(root).getPropertyValue("--sidebar-default-width"), 10));
+    const threads = app.querySelector(".new-chat-workspace");
+    if (threads) {
+      const max = sidebarWidthLimit("threads");
+      const width = currentSidebarWidth("threads", max);
+      threads.style.setProperty("--threads-width", `${width}px`);
+      resizeValue(threads.querySelector("[data-chat-list-resize]"), max, width);
+    }
+  }
+  const handle = app.querySelector("[data-home-sidebar-resize]");
+  if (handle) {
+    const limit = sidebarWidthLimit("home");
+    const width = currentSidebarWidth("home", limit);
+    handle.closest(".app-shell").style.setProperty("--home-sidebar-width", `${width}px`);
+    resizeValue(handle, limit, width);
   }
 }
-function saveSidebarWidth(width, threads = false) {
-  const value = Math.min(sidebarWidthLimit(threads), Math.max(threads ? THREADS_MIN_WIDTH : SIDEBAR_MIN_WIDTH, Math.round(width)));
-  if (threads) threadsWidth = value; else sidebarWidth = value;
-  try { localStorage.setItem(threads ? THREADS_WIDTH_KEY : SIDEBAR_WIDTH_KEY, String(value)); } catch { /* The in-memory width still applies. */ }
+function saveSidebarWidth(width, kind) {
+  const size = sidebarSizes[kind];
+  size.preferred = Math.min(sidebarWidthLimit(kind), Math.max(size.min, Math.round(width)));
+  try { localStorage.setItem(size.key, String(size.preferred)); } catch { /* The in-memory width still applies. */ }
   syncSidebarWidth();
 }
 function finishSidebarDrag(save = false) {
   if (!sidebarDrag) return;
-  const { handle, pointerId, width, startWidth, threads } = sidebarDrag;
+  const { handle, pointerId, width, startWidth, kind } = sidebarDrag;
   sidebarDrag = null;
   if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
-  if (save && width !== null && width !== startWidth) saveSidebarWidth(width, threads);
+  if (save && width !== null && width !== startWidth) saveSidebarWidth(width, kind);
   else syncSidebarWidth();
   document.body.classList.remove("sidebar-resizing");
 }
@@ -2727,6 +2804,37 @@ function toggleNewChatList() {
   syncNewChatList();
   if (threadsDrawerOpen) app.querySelector(".new-chat-list-create")?.focus();
 }
+function syncHomeSidebar() {
+  const panel = app.querySelector("#home-sidebar");
+  const visible = Boolean(panel && (homeSidebarPinned || !mobile.matches && homeSidebarPreview));
+  const drawer = mobile.matches && visible;
+  if (panel) {
+    panel.hidden = !visible;
+    panel.parentElement.classList.toggle("home-sidebar-open", visible);
+    app.querySelector("[data-home-sidebar-trigger]").setAttribute("aria-expanded", String(visible));
+    app.querySelector(".home-sidebar-backdrop").hidden = !drawer;
+  }
+  app.querySelector(".main").inert = drawer || document.body.classList.contains("sidebar-open");
+}
+function closeHomeSidebar(restoreFocus = false) {
+  clearTimeout(homeSidebarTimer);
+  homeSidebarPinned = homeSidebarPreview = false;
+  if (sidebarDrag?.kind === "home") finishSidebarDrag();
+  if (!app.querySelector("#home-sidebar")) return;
+  syncHomeSidebar();
+  if (restoreFocus) app.querySelector(mobile.matches ? "[data-menu-button]" : "[data-home-sidebar-trigger]")?.focus({ preventScroll: true });
+}
+function toggleHomeSidebar() {
+  if (homeSidebarPinned) { closeHomeSidebar(mobile.matches); return; }
+  clearTimeout(homeSidebarTimer);
+  homeSidebarPinned = true;
+  homeSidebarPreview = false;
+  if (route().page !== "home") { go("home"); return; }
+  if (mobile.matches) {
+    setMenu(false, false);
+    app.querySelector("[data-home-sidebar-resize]").focus({ preventScroll: true });
+  } else syncHomeSidebar();
+}
 function syncSidebar() {
   const drawerOpen = mobile.matches && document.body.classList.contains("sidebar-open");
   const compact = !mobile.matches && sidebarCollapsed;
@@ -2743,14 +2851,14 @@ function syncSidebar() {
     if (hidden) toggleHost.prepend(toggle);
     else toggleHost.append(toggle);
   }
-  if (mobile.matches || compact && !sidebarDrag?.threads) finishSidebarDrag();
+  if (sidebarDrag && (mobile.matches && sidebarDrag.kind !== "home" || compact && sidebarDrag.kind === "primary")) finishSidebarDrag();
   handle.hidden = compact || mobile.matches;
   syncSidebarWidth();
   sidebar.inert = hidden;
   if ((moved && focused === toggle) || (hidden && sidebar.contains(focused)) || (handle.hidden && focused === handle))
     toggle.focus({ preventScroll: true });
   sidebar.setAttribute("aria-hidden", String(hidden));
-  document.querySelector(".main").inert = drawerOpen;
+  syncHomeSidebar();
   const label = t(expanded ? "收起侧边栏" : "展开侧边栏");
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.setAttribute("aria-label", label);
@@ -2758,6 +2866,7 @@ function syncSidebar() {
 }
 function setMenu(open, restoreFocus = true) {
   if (open && mobile.matches) {
+    closeHomeSidebar();
     closeNewChatList(false);
     if (chatPanel) setChatPanel("", false);
     app.querySelector(".row-actions[open]")?.removeAttribute("open");
@@ -2809,9 +2918,22 @@ async function handleAction(target) {
     case "close-menu":
       setMenu(false);
       break;
+    case "close-home-sidebar":
+      closeHomeSidebar(true);
+      break;
     case "open-search":
       showSearch();
       break;
+    case "creation-mode":
+    case "creation-template": {
+      if (!Object.hasOwn(creationModes, id)) return;
+      creationMode = id;
+      if (action === "creation-template") creationDrafts.set(id, t(creationModes[id].brief));
+      render();
+      if (action === "creation-template") app.querySelector("#creation-brief").focus();
+      else app.querySelector(`.creation-mode[data-id="${id}"]`).focus({ preventScroll: true });
+      break;
+    }
     case "toggle-new-chat-list":
       toggleNewChatList();
       break;
@@ -3608,7 +3730,36 @@ async function handleAction(target) {
   }
 }
 
-const resizeSelector = "[data-sidebar-resize], [data-chat-list-resize]";
+const resizeSelector = "[data-sidebar-resize], [data-chat-list-resize], [data-home-sidebar-resize]";
+const homeSidebarTrigger = "[data-home-sidebar-trigger]";
+const homeSidebarArea = `${homeSidebarTrigger}, #home-sidebar`;
+function resizeKind(handle) {
+  if (handle.hasAttribute("data-home-sidebar-resize")) return "home";
+  return handle.hasAttribute("data-chat-list-resize") ? "threads" : "primary";
+}
+app.addEventListener("pointerover", event => {
+  if (event.pointerType !== "mouse" || mobile.matches || homeSidebarPinned || route().page !== "home") return;
+  const zone = event.target.closest(homeSidebarArea);
+  if (!zone || zone.contains(event.relatedTarget)) return;
+  clearTimeout(homeSidebarTimer);
+  if (zone.matches(homeSidebarTrigger) && !homeSidebarPreview) {
+    homeSidebarTimer = setTimeout(() => {
+      homeSidebarPreview = true;
+      syncHomeSidebar();
+    }, 120);
+  }
+});
+app.addEventListener("pointerout", event => {
+  if (event.pointerType !== "mouse" || mobile.matches || homeSidebarPinned || route().page !== "home") return;
+  if (!event.target.closest(homeSidebarArea) || event.relatedTarget instanceof Element && event.relatedTarget.closest(homeSidebarArea)) return;
+  clearTimeout(homeSidebarTimer);
+  if (homeSidebarPreview) {
+    homeSidebarTimer = setTimeout(() => {
+      homeSidebarPreview = false;
+      syncHomeSidebar();
+    }, 200);
+  }
+});
 app.addEventListener("toggle", event => {
   const detail = event.target;
   if (!detail.isConnected) return;
@@ -3628,12 +3779,17 @@ app.addEventListener("pointerdown", event => {
   const handle = event.target.closest(resizeSelector);
   if (!handle || handle.hidden || event.button !== 0 || !event.isPrimary || sidebarDrag) return;
   event.preventDefault();
-  const threads = handle.matches("[data-chat-list-resize]");
+  const kind = resizeKind(handle);
+  if (kind === "home") {
+    clearTimeout(homeSidebarTimer);
+    homeSidebarPinned = true;
+    homeSidebarPreview = false;
+  }
   const panel = document.getElementById(handle.getAttribute("aria-controls"));
   const startWidth = Math.round(panel.getBoundingClientRect().width);
   handle.focus({ preventScroll: true });
   handle.setPointerCapture(event.pointerId);
-  sidebarDrag = { handle, threads, pointerId: event.pointerId, x: event.clientX, startWidth, width: null };
+  sidebarDrag = { handle, kind, pointerId: event.pointerId, x: event.clientX, startWidth, width: null };
   document.body.classList.add("sidebar-resizing");
 });
 app.addEventListener("pointermove", event => {
@@ -3650,21 +3806,32 @@ app.addEventListener("lostpointercapture", endSidebarPointer);
 app.addEventListener("keydown", event => {
   const handle = event.target;
   if (!handle.matches(resizeSelector) || event.ctrlKey || event.metaKey || event.altKey) return;
-  const threads = handle.matches("[data-chat-list-resize]");
+  const kind = resizeKind(handle);
   const current = Number(handle.getAttribute("aria-valuenow"));
   let width;
   switch (event.key) {
     case "ArrowLeft": width = current - 10; break;
     case "ArrowRight": width = current + 10; break;
-    case "Home": width = threads ? THREADS_MIN_WIDTH : SIDEBAR_MIN_WIDTH; break;
-    case "End": width = sidebarWidthLimit(threads); break;
+    case "Home": width = sidebarSizes[kind].min; break;
+    case "End": width = sidebarWidthLimit(kind); break;
     default: return;
   }
   event.preventDefault();
-  saveSidebarWidth(width, threads);
+  if (kind === "home") {
+    clearTimeout(homeSidebarTimer);
+    homeSidebarPinned = true;
+    homeSidebarPreview = false;
+  }
+  saveSidebarWidth(width, kind);
 });
 
 document.addEventListener("click", (event) => {
+  const modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+  if (!modified && event.target.closest(homeSidebarTrigger)) {
+    event.preventDefault();
+    toggleHomeSidebar();
+    return;
+  }
   const target = event.target.closest("[data-action]");
   if (event.target.closest("#new-chat-list a")) closeNewChatList(false);
   if (!event.target.closest("#chat-mention-menu, #message-input, [data-action='chat-open-mention']")) updateMentionMenu(undefined);
@@ -3675,7 +3842,7 @@ document.addEventListener("click", (event) => {
     if (menu.contains(target)) menu.querySelector("summary").focus();
   });
   if (target) handleAction(target).catch((error) => toast(error.message, true));
-  if (mobile.matches && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.target.closest(".sidebar a")) setMenu(false, false);
+  if (mobile.matches && !modified && event.target.closest(".sidebar a")) setMenu(false, false);
 });
 function handleRoomForm(form, data) {
   const session = chatSession(), setup = chatSetup(session);
@@ -3755,7 +3922,7 @@ document.addEventListener("submit", async (event) => {
     await accountView.save(form);
     return;
   }
-  if (!["message-form", "chat-team-form", "room-create-form", "room-model-form", "room-targets-form", "room-agent-form", "room-message-form", "session-name-form", "prompt-form", "project-form", "project-prompts-form", "tag-form", "todo-form", "plugin-connect-form", "plugin-tools-form", "plugin-picker-form", "plugin-call-form"].includes(form.id)) return;
+  if (!["creation-form", "message-form", "chat-team-form", "room-create-form", "room-model-form", "room-targets-form", "room-agent-form", "room-message-form", "session-name-form", "prompt-form", "project-form", "project-prompts-form", "tag-form", "todo-form", "plugin-connect-form", "plugin-tools-form", "plugin-picker-form", "plugin-call-form"].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
   try {
@@ -3765,6 +3932,10 @@ document.addEventListener("submit", async (event) => {
       handleRoomForm(form, data);
     } else if (form.id === "message-form") {
       sendChat(String(data.get('message')), form.dataset.draft).catch(error => toast(error.message, true));
+    } else if (form.id === "creation-form") {
+      const brief = String(data.get("brief")).trim();
+      if (!brief || brief.length > CREATION_BRIEF_LIMIT) throw new Error(t("请输入 1–4,000 个字符。"));
+      draftChat(`${t(creationModes[creationMode].instruction)}\n\n${brief}`, "AI 创作");
     } else if (form.id === "chat-team-form") {
       const current = chatSetup();
       const members = data.getAll("members").map(modelKey => ({ ...chatProfile(current.members.find(member => member.modelKey === modelKey)),
@@ -3878,6 +4049,12 @@ document.addEventListener("submit", async (event) => {
 });
 document.addEventListener("input", (event) => {
   const { id, value } = event.target;
+  if (id === "creation-brief") {
+    creationDrafts.set(creationMode, value);
+    const form = event.target.form;
+    form.querySelector('button[type="submit"]').disabled = !value.trim();
+    form.querySelector("#form-error").textContent = "";
+  }
   if (id === "model-square-search") {
     modelSquareQuery = value;
     syncModelSquare();
@@ -4083,6 +4260,12 @@ document.addEventListener("keydown", (event) => {
       closeNewChatList();
       return;
     }
+    if (homeSidebarPinned || homeSidebarPreview) {
+      event.preventDefault();
+      const focused = app.querySelector("#home-sidebar")?.contains(document.activeElement);
+      closeHomeSidebar(mobile.matches || focused);
+      return;
+    }
   }
   if (threadsDrawerOpen && !dialog.open && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
     const controls = [...app.querySelectorAll("[data-new-chat-toggle], #new-chat-list :is(summary, a, button:not(:disabled))")]
@@ -4218,6 +4401,7 @@ dialog.addEventListener("click", (event) => {
 window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
   document.body.classList.remove("sidebar-open");
+  if (route().page !== "home") closeHomeSidebar();
   threadsDrawerOpen = false;
   chatPanel = "";
   projectPromptQuery = "";
@@ -4225,11 +4409,13 @@ window.addEventListener("hashchange", () => {
   if (route().page === "models") refreshModelConfig(true);
   if (route().page === "knowledge") refreshMaterials(true);
   if (route().page === "settings") void accountView.load(true);
-  (document.querySelector("#prompt-project-title") || document.querySelector("#page-title"))?.focus({ preventScroll: true });
+  const focusTarget = mobile.matches && homeSidebarPinned ? "[data-home-sidebar-resize]" : "#prompt-project-title, #page-title";
+  document.querySelector(focusTarget)?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
 mobile.addEventListener("change", () => {
   threadsDrawerOpen = false;
+  closeHomeSidebar();
   setMenu(false, false);
   syncNewChatList();
 });
@@ -4260,6 +4446,8 @@ function clearAccountView() {
   state = createInitialState();
   drafts.clear();
   draftTypes.clear();
+  creationDrafts.clear();
+  creationMode = "copy";
   chatDraftFiles.clear();
   chatFileLoads.clear();
   chatMentions.clear();
