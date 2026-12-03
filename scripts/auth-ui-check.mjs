@@ -633,8 +633,14 @@ try {
   assert.equal(dates[1] - dates[0], 90 * 86400_000);
   await page.screenshot({ path: path.join(output, "recycle-bin-desktop.png") });
   await page.setViewportSize({ width: 320, height: 844 });
-  assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Recycle bin must fit mobile width");
+  await page.waitForFunction(() => document.querySelector(".workspace").getBoundingClientRect().left < 1);
   await page.screenshot({ path: path.join(output, "recycle-bin-mobile.png") });
+  const recycleWidth = await page.locator(".main").evaluate(element => ({
+    content: element.scrollWidth, available: element.clientWidth,
+    overflow: [...element.querySelectorAll(".recycle-list, .recycle-row, .recycle-item-dates, .recycle-row .btn")]
+      .filter(node => node.scrollWidth > node.clientWidth).map(node => node.className),
+  }));
+  assert.ok(recycleWidth.content <= recycleWidth.available, "Recycle bin must fit mobile width: " + JSON.stringify(recycleWidth));
   await page.setViewportSize({ width: 1440, height: 960 });
   await recycled.getByRole("button", { name: "恢复", exact: true }).click();
   await page.getByText("回收站为空", { exact: true }).waitFor();

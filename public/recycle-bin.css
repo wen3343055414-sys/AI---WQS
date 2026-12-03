@@ -74,6 +74,7 @@
 }
 .recycle-item-dates dd {
   margin: 2px 0 0;
+  overflow-wrap: anywhere;
 }
 .recycle-status {
   display: flex;
@@ -100,12 +101,28 @@
   .recycle-item-dates {
     grid-column: 2 / -1;
     grid-row: 2;
-    grid-template-columns: repeat(2, minmax(0, max-content));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 460px) {
+  .recycle-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 12px;
+  }
+  .recycle-item-icon {
+    width: 32px;
+    height: 32px;
+  }
   .recycle-item-dates {
-    grid-template-columns: 1fr;
-    gap: 4px;
+    grid-column: 1 / -1;
+    gap: 8px;
+  }
+  .recycle-row > .btn {
+    grid-column: 3;
+    grid-row: 1;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
   }
 }
