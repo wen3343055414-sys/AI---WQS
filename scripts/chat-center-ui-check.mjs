@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { STORAGE_KEY } from '../public/core.js';
 import { bridgeFixture } from './testing/mcp-fixture.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : 'playwright');
@@ -288,7 +289,11 @@ try {
 
   const secondMenu = threadActions(secondTitle);
   await secondMenu.locator('summary').click();
+  const pinSaved = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/workspace' && response.request().method() === 'PUT' &&
+    response.request().postDataJSON().state.sessions.some(item => item.title === secondTitle && item.pinned));
   await secondMenu.getByRole('button', { name: '置顶会话', exact: true }).click();
+  assert.ok((await pinSaved).ok(), 'The pinned conversation should be saved');
   const secondThread = pinned.getByRole('link', { name: '新对话列表联调乙', exact: true });
   await secondThread.waitFor();
   assert.equal(await secondThread.getAttribute('aria-current'), 'page');
@@ -317,8 +322,19 @@ try {
   const expandedWidth = Number(await splitter.getAttribute('aria-valuenow'));
   assert.ok(expandedWidth > start + 64);
   await draft.fill('');
+  const status = await (await page.request.get(base + '/api/status')).json();
+  const key = STORAGE_KEY + '.pending.' + status.serverId + '.' + status.user.id;
+  await page.waitForFunction(key => localStorage.getItem(key) === null, key);
+  const saved = await (await page.request.get(base + '/api/workspace')).json();
+  assert.ok(saved.state.sessions.some(item => item.title === secondTitle && item.pinned));
+  // Leave the committed snapshot in the browser cache as if the save reply was lost.
+  await page.evaluate(({ key, state, revision }) => {
+    localStorage.setItem(key, JSON.stringify({ state, baseRevision: revision - 1 }));
+  }, { key, state: saved.state, revision: saved.revision });
   await page.reload({ waitUntil: 'networkidle' });
   await secondThread.waitFor();
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
+  assert.equal(await page.locator('#sync-conflict').isVisible(), false);
   assert.equal(Number(await splitter.getAttribute('aria-valuenow')), expandedWidth);
   await page.screenshot({ path: path.join(output, 'new-chat-rail-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -347,7 +363,11 @@ try {
   await threadToggle.click();
   await secondMenu.locator('summary').click();
   await secondMenu.getByRole('button', { name: '删除会话', exact: true }).click();
+  const recycle = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/recycle-bin' && response.request().method() === 'POST');
   await page.locator('#dialog [data-action="confirm"]').click();
+  const recycled = await recycle;
+  assert.ok(recycled.ok(), 'Moving the conversation to the recycle bin returned HTTP ' + recycled.status());
   await secondThread.waitFor({ state: 'detached' });
   assert.equal(page.url(), firstUrl);
   await threadToggle.click();
@@ -366,12 +386,13 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(failedRequests, []);
   console.log('AI chat center passed: group and collaboration scheduling, bridge deltas, permissions, files, stop, profile names, row actions, shared model avatars and full workspace layout.');
-  console.log('New chat rail passed: new conversation button, row actions, rename and delete of other conversations, pinning, resizing, draft retention and mobile keyboard access.');
+  console.log('New chat rail passed: row actions, pinning, resizing, draft retention, mobile keyboard access, and recycling after a lost save confirmation.');
 } catch (error) {
   if (page) {
     console.log('Failed server requests: ' + JSON.stringify(failedRequests));
     console.log('Chat center browser diagnostics: ' + JSON.stringify(await page.evaluate(() => ({
-      route: location.hash, error: document.querySelector('#toast:not([hidden])')?.textContent,
+      route: location.hash, lastToast: document.querySelector('#toast')?.textContent,
+      syncConflict: document.querySelector('#sync-conflict')?.hidden === false,
       progress: document.querySelector('#chat-progress')?.textContent?.replace(/\s+/g, ' ').trim().slice(0, 1200),
       activeCategory: document.querySelector('.room-filter[aria-pressed="true"]')?.textContent,
       visibleReplies: document.querySelectorAll('#chat-message-list .assistant').length,

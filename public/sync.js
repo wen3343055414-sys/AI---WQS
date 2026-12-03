@@ -3,6 +3,11 @@ import { AuthDialog } from "./auth.js";
 import { t } from "./locale.js";
 import { activeWorkspace } from "./recycle-bin-core.js";
 
+function matchesSavedWorkspace(snapshot, draft) {
+  return Number.isSafeInteger(snapshot?.revision) && snapshot.revision >= draft.baseRevision &&
+    JSON.stringify(snapshot.state) === JSON.stringify(activeWorkspace(draft.state));
+}
+
 export class WorkspaceSync {
   constructor(callbacks) {
     Object.assign(this, { callbacks, mode: "connecting", authenticated: false, revision: 0, sequence: 0, version: "", pending: null, conflict: null, busy: false, authCycle: 0, switchingAccount: false, accountActionBusy: false, label: "正在连接" });
@@ -108,12 +113,20 @@ export class WorkspaceSync {
       if (!queued) { try { queued = JSON.parse(localStorage.getItem(this.pendingKey)); } catch {} }
       if (!queued && this.user.legacy) { try { queued = JSON.parse(localStorage.getItem(STORAGE_KEY + ".pending." + this.serverId)); } catch {} }
       if (queued && validateState(queued.state) && Number.isSafeInteger(queued.baseRevision)) {
-        this.revision = queued.baseRevision;
-        this.pending = structuredClone(queued.state);
-        this.sequence++;
-        this.callbacks.onState(structuredClone(this.pending));
-        if (queued.baseRevision !== snapshot.revision) { this.conflict = snapshot; this.status("有未同步修改，请处理版本冲突"); }
-        else { this.conflict = null; this.status("正在补发未同步修改"); await this.flush(true); }
+        if (matchesSavedWorkspace(snapshot, queued)) {
+          this.revision = snapshot.revision;
+          this.pending = this.conflict = null;
+          this.clearPending();
+          this.callbacks.onState(snapshot.state);
+          this.status("已同步到本机数据库");
+        } else {
+          this.revision = queued.baseRevision;
+          this.pending = structuredClone(queued.state);
+          this.sequence++;
+          this.callbacks.onState(structuredClone(this.pending));
+          if (queued.baseRevision !== snapshot.revision) { this.conflict = snapshot; this.status("有未同步修改，请处理版本冲突"); }
+          else { this.conflict = null; this.status("正在补发未同步修改"); await this.flush(true); }
+        }
       } else {
         this.revision = snapshot.revision;
         let migrated;
@@ -167,24 +180,34 @@ export class WorkspaceSync {
       if (this.user?.legacy) localStorage.removeItem(STORAGE_KEY + ".pending." + this.serverId);
     } catch {}
   }
+  acknowledgeSave(revision, sequence) {
+    this.revision = revision;
+    if (this.sequence === sequence) {
+      this.pending = null;
+      this.clearPending();
+      this.status("已同步到本机数据库");
+    } else this.cachePending();
+  }
   async flush(duringConnect = false) {
     if (this.busy || (this.connecting && !duringConnect) || !this.pending || this.conflict || !this.authenticated) return;
     this.busy = true;
     const sequence = this.sequence;
     const cycle = this.authCycle;
+    const draft = { state: this.pending, baseRevision: this.revision };
     try {
-      const result = await this.request("/api/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ state: this.pending, baseRevision: this.revision, userId: this.user?.id }) });
+      const result = await this.request("/api/workspace", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...draft, userId: this.user?.id }) });
       if (cycle !== this.authCycle) return;
-      this.revision = result.revision;
-      if (this.sequence === sequence) {
-        this.pending = null;
-        this.clearPending();
-        this.status("已同步到本机数据库");
-      } else this.cachePending();
+      this.acknowledgeSave(result.revision, sequence);
     } catch (error) {
       if (cycle !== this.authCycle) return;
-      if (error.status === 409) { this.conflict = error.body; this.status("版本冲突 · 当前修改已保留"); }
-      else if (error.status === 401) { this.lock(); this.status("登录已过期 · 修改待同步"); }
+      if (error.status === 409) {
+        if (error.body?.error === "revision_conflict" && matchesSavedWorkspace(error.body, draft)) {
+          this.acknowledgeSave(error.body.revision, sequence);
+        } else {
+          this.conflict = error.body;
+          this.status("版本冲突 · 当前修改已保留");
+        }
+      } else if (error.status === 401) { this.lock(); this.status("登录已过期 · 修改待同步"); }
       else this.status("尚未同步 · 自动重试中");
     } finally {
       this.busy = false;

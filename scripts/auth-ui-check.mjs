@@ -580,7 +580,11 @@ try {
   await newerConversation.locator("summary").click();
   await newerConversation.getByRole("button", { name: "重命名对话", exact: true }).click();
   await page.locator('#session-name-form [name="title"]').fill("本周执行计划");
+  const renameSaved = page.waitForResponse(response =>
+    response.url().endsWith("/api/workspace") && response.request().method() === "PUT" &&
+    response.request().postDataJSON().state.sessions.some(item => item.id === newerSessionId && item.title === "本周执行计划"));
   await page.getByRole("button", { name: "保存名称", exact: true }).click();
+  assert.ok((await renameSaved).ok());
   await newerConversation.getByRole("link", { name: "继续对话：本周执行计划" }).waitFor();
   assert.equal(await historyLinks.count(), 2, "Three requests from two sessions must produce two history entries");
   assert.deepEqual(await historyLinks.evaluateAll(links => links.map(link => link.getAttribute("href"))), ["#chat/" + newerSessionId, "#chat/" + olderSessionId]);
@@ -615,7 +619,10 @@ try {
   const chatRow = page.locator('[data-chat-session="' + newerSessionId + '"]');
   await chatRow.locator("summary").click();
   await chatRow.getByRole("button", { name: "删除会话", exact: true }).click();
+  const recycle = page.waitForResponse(response => response.url().endsWith("/api/recycle-bin") && response.request().method() === "POST");
   await page.locator('#dialog [data-action="confirm"]').click();
+  const recycledResponse = await recycle;
+  assert.ok(recycledResponse.ok(), "Moving the conversation to the recycle bin returned HTTP " + recycledResponse.status());
   await chatRow.waitFor({ state: "detached" });
   await page.locator('#sidebar a[href="#settings"]').click();
   const dataSettings = page.locator(".data-settings");
