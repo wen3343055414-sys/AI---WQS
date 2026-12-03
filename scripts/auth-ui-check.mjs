@@ -144,12 +144,16 @@ try {
     }), "The toggle must sit to the right of the brand inside the sidebar");
   };
   const navigationHrefs = ["#home", "#todo", "#usage", "#creation", "#chat", "#projects", "#models",
-    "#workflows", "#knowledge", "#plugins", "#computer", "#more", "#tasks"];
+    "#workflows", "#knowledge", "#plugins", "#computer", "#more"];
+  const openHistory = async () => {
+    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('.data-settings a[href="#tasks"]').click();
+  };
   const assertNavigation = async () => {
     await assertSidebarHeaderToggle();
     assert.deepEqual(await page.locator("#sidebar nav a.nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))), navigationHrefs);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
-    assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
+    assert.equal(await page.locator('#sidebar a[href="#tasks"]').count(), 0);
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
     assert.equal(await page.locator('#sidebar nav a[href="#usage"]').innerText(), "模型用量");
     assert.equal(await page.locator('#sidebar nav a[href="#workflows"]').innerText(), "自动化");
@@ -295,9 +299,9 @@ try {
   await projectsLink.click();
   await page.getByRole("heading", { name: "项目", exact: true }).waitFor();
   assert.equal(await projectsLink.getAttribute("aria-current"), "page");
-  await page.locator("#sidebar").getByRole("link", { name: "历史对话", exact: true }).click();
+  await openHistory();
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
-  assert.equal(await page.locator('#sidebar a[href="#tasks"]').getAttribute("aria-current"), "page");
+  assert.ok(await page.locator('#sidebar a[href="#settings"]').evaluate(link => link.classList.contains("active")));
   await waitDesktopSidebar(false);
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
@@ -567,7 +571,7 @@ try {
   await page.waitForFunction(id => document.querySelector("#message-input")?.form.dataset.draft === id, olderSessionId);
   assert.equal(await page.locator("#message-input").inputValue(), "保留历史会话未发送草稿");
   await page.locator("#message-input").fill("");
-  await page.locator('#sidebar a[href="#tasks"]').click();
+  await openHistory();
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
   const historyLinks = page.locator("#history-results .conversation-link");
   const historyScope = page.getByRole("group", { name: "历史对话范围" });
@@ -594,7 +598,7 @@ try {
   await page.locator('#history-results a[href="#chat/' + olderSessionId + '"]').click();
   await page.locator("#messages").getByText("椰风计划只存在于消息正文，请补充执行步骤。", { exact: true }).waitFor();
   assert.equal(await page.locator("#messages .message").count(), 4);
-  await page.locator('#sidebar a[href="#tasks"]').click();
+  await openHistory();
   const readyDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出对话", exact: true }).click();
   const historyDownload = await readyDownload;
@@ -607,6 +611,42 @@ try {
   assert.equal(persistedHistory.state.tasks.length, 3, "Navigation changes must retain the original request records");
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
+  assert.equal(await historyLinks.count(), 2);
+
+  await newerConversation.getByRole("link", { name: "继续对话：本周执行计划" }).click();
+  const chatRow = page.locator('[data-chat-session="' + newerSessionId + '"]');
+  await chatRow.locator("summary").click();
+  await chatRow.getByRole("button", { name: "删除会话", exact: true }).click();
+  await page.locator('#dialog [data-action="confirm"]').click();
+  await chatRow.waitFor({ state: "detached" });
+  await page.locator('#sidebar a[href="#settings"]').click();
+  const dataSettings = page.locator(".data-settings");
+  await dataSettings.getByRole("heading", { name: "数据管理", exact: true }).waitFor();
+  assert.deepEqual(await dataSettings.locator(".settings-actions > :is(a, button)").allTextContents(),
+    ["历史对话", "数据备份", "数据上传"]);
+  await page.screenshot({ path: path.join(output, "settings-data-management-desktop.png") });
+  await dataSettings.getByRole("link", { name: "回收站", exact: true }).click();
+  await page.getByRole("heading", { name: "回收站", exact: true }).waitFor();
+  const recycled = page.locator(".recycle-row").filter({ hasText: "本周执行计划" });
+  await recycled.waitFor();
+  const dates = await recycled.locator("time").evaluateAll(nodes => nodes.map(node => Date.parse(node.dateTime)));
+  assert.equal(dates[1] - dates[0], 90 * 86400_000);
+  await page.screenshot({ path: path.join(output, "recycle-bin-desktop.png") });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.waitForFunction(() => document.querySelector(".workspace").getBoundingClientRect().left < 1);
+  await page.screenshot({ path: path.join(output, "recycle-bin-mobile.png") });
+  const recycleWidth = await page.locator(".main").evaluate(element => ({
+    content: element.scrollWidth, available: element.clientWidth,
+    overflow: [...element.querySelectorAll(".recycle-list, .recycle-row, .recycle-item-dates, .recycle-row .btn")]
+      .filter(node => node.scrollWidth > node.clientWidth).map(node => node.className),
+  }));
+  assert.ok(recycleWidth.content <= recycleWidth.available, "Recycle bin must fit mobile width: " + JSON.stringify(recycleWidth));
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await recycled.getByRole("button", { name: "恢复", exact: true }).click();
+  await page.getByText("回收站为空", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "返回设置", exact: true }).click();
+  await dataSettings.getByRole("link", { name: "历史对话", exact: true }).click();
+  await newerConversation.getByRole("link", { name: "继续对话：本周执行计划" }).waitFor();
   assert.equal(await historyLinks.count(), 2);
 
   const waitWorkspace = async predicate => {
@@ -1193,7 +1233,7 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await page.locator("#chat-members-panel").waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.querySelector("#sidebar").getBoundingClientRect().left >= -0.5);
-    await page.locator('#sidebar a[href="#tasks"]').click();
+    await openHistory();
     await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
     assert.equal(await historyLinks.count(), 2);
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "History must fit mobile width");
@@ -1378,6 +1418,8 @@ try {
 
     await languagePicker.selectOption("en");
     await settingsPage.getByRole("heading", { name: "General settings", exact: true }).waitFor();
+    await settingsPage.getByRole("heading", { name: "Data management", exact: true }).waitFor();
+    await settingsPage.getByRole("link", { name: "Recycle bin", exact: true }).waitFor();
     assert.equal(await settingsPage.locator("html").getAttribute("lang"), "en");
     assert.equal(await settingsPage.getByRole("combobox", { name: "Choose language", exact: true }).inputValue(), "en");
     assert.ok(await settingsPage.locator("#sidebar").getByRole("link", { name: "Settings", exact: true }).isVisible());
@@ -1464,6 +1506,7 @@ try {
   console.log("Sidebar verification passed: brand-side toggle, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
   console.log("Personal profile and account security passed: avatar chooser, saved photo and bio after reload, email and phone changes, password confirmation, session and history dialogs, account closure, account switching and responsive settings.");
+  console.log("Data management passed: history moved to Settings, conversation recovery, retention dates and narrow layout.");
   console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {

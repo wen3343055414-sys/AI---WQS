@@ -33,7 +33,6 @@ import {
   retryChatPlanStep,
   pendingChatSteps,
   validateChatSetup,
-  removeSession,
   searchWorkspace,
   saveTodo,
   setTodoDone,
@@ -43,6 +42,8 @@ import {
   setPromptProjectPrompts,
 } from "./core.js";
 import { WorkspaceSync } from "./sync.js";
+import { activeWorkspace, documentKind, restoreError, restoreRecycleItem, takeRecycleItem, visibleRecycleItems } from "./recycle-bin-core.js";
+import { RecycleBinView } from "./recycle-bin.js";
 import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
@@ -159,7 +160,7 @@ const nav = [
   ["tasks", "历史对话", "history"],
   ["settings", "设置", "settings"],
 ];
-const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析" };
+const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析", "recycle-bin": "回收站" };
 const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
 const CREATION_BRIEF_LIMIT = 4000;
 const creationModes = {
@@ -264,6 +265,8 @@ const materialKinds = {
 const materialOrigins = { all: "全部来源", simple: "新对话", chat: "AI 对话", manual: "手动添加" };
 const dialog = document.querySelector("#dialog");
 const app = document.querySelector("#app");
+const recycleView = new RecycleBinView({ host: app, getSync: () => sync, localItems: () => readState(localStorage).state.recycleBin,
+  restore: restoreRecycle, heading, icon, button });
 const usage = new ModelUsageView({ host: app, getSync: () => sync, getConfig: () => modelConfig, heading, icon, download });
 const roomRuns = new ChatRuns({ getSync: () => sync, flush: () => flushWorkspace(chatAccountCycle),
   apply: applyRoomRun, update() {
@@ -337,16 +340,68 @@ function mutate(fn) {
   persist(next);
   return result;
 }
-function persist(next) {
+function persist(next, recycled) {
   if (!validateState(next)) throw new Error("工作空间数据格式无效，未修改已有记录。");
+  next = activeWorkspace(next);
   if (sync?.mode === "server") {
     if (!sync.authenticated) throw new Error("请先登录账号。");
     sync.enqueue(next);
   } else {
     if (sync?.mode === "connecting") throw new Error("正在连接服务器，请稍候。");
+    const items = visibleRecycleItems(recycled ?? readState(localStorage).state.recycleBin);
+    if (items.length) next.recycleBin = items;
     saveState(localStorage, next);
   }
   state = next;
+}
+function localRecycleState() {
+  const current = readState(localStorage);
+  if (current.warning) throw new Error(current.warning);
+  return { next: activeWorkspace(current.state), items: visibleRecycleItems(current.state.recycleBin) };
+}
+function purgeLocalRecycle() {
+  const { state: saved } = readState(localStorage);
+  if (!Array.isArray(saved.recycleBin)) return;
+  const items = visibleRecycleItems(saved.recycleBin);
+  if (items.length === saved.recycleBin.length) return;
+  const next = activeWorkspace(saved);
+  if (items.length) next.recycleBin = items;
+  try { saveState(localStorage, next); } catch { /* Expired items remain hidden when storage is unavailable. */ }
+}
+async function changeRecycleWorkspace(path, input) {
+  const cycle = chatAccountCycle;
+  if (!await flushWorkspace(cycle)) return false;
+  if (chatPending || roomRuns.busy()) throw new Error("请先完成当前回复。");
+  return sync.changeWorkspace(path, input);
+}
+async function moveToRecycle(target) {
+  if (chatPending || roomRuns.busy()) throw new Error("请先完成当前回复。");
+  if (sync?.mode !== "local") return changeRecycleWorkspace("/api/recycle-bin", { target });
+  const { next, items } = localRecycleState();
+  const entry = takeRecycleItem(next, target);
+  if (!entry) throw new Error("项目已删除或不存在。");
+  persist(next, [entry, ...items]);
+  return true;
+}
+async function restoreRecycle(item) {
+  if (sync.mode === "local") {
+    const { next, items } = localRecycleState();
+    const entry = items.find(value => value.id === item.id);
+    if (!entry) throw new Error("项目已恢复、已过期或不存在。");
+    const problem = restoreRecycleItem(next, entry.payload);
+    if (problem) throw new Error(restoreError(problem));
+    persist(next, items.filter(value => value.id !== entry.id));
+  } else {
+    const cycle = chatAccountCycle;
+    if (!await changeRecycleWorkspace("/api/recycle-bin/" + encodeURIComponent(item.id) + "/restore", {})) return;
+    if (item.id.startsWith("material_")) {
+      await materialRequest;
+      if (cycle !== chatAccountCycle) return;
+      materialChecked = 0;
+      if (route().page === "knowledge") void refreshMaterials(true);
+    }
+  }
+  toast("已恢复到原位置");
 }
 function activeModel(key = state.settings.modelKey) {
   if (!key) return modelConfig;
@@ -1096,16 +1151,10 @@ function materialSize(bytes) {
   if (bytes < 1024) return bytes + " B";
   return bytes < 1048576 ? (bytes / 1024).toFixed(1) + " KB" : (bytes / 1048576).toFixed(1) + " MB";
 }
-function manualMaterialKind(item) {
-  if (item.kind === "text" || /\.(?:pdf|docx?|xlsx?|pptx?|od[ts]|rtf)$/i.test(item.name)) return "document";
-  if (/\.(?:png|jpe?g|webp|gif|avif)$/i.test(item.name)) return "image";
-  if (/\.(?:mp4|webm|ogv|mov)$/i.test(item.name)) return "video";
-  return "file";
-}
 function storedDocuments() {
   const sessions = new Map(state.sessions.map(session => [session.id, session]));
   return [
-    ...state.documents.map(item => ({ ...item, type: manualMaterialKind(item), source: "manual" })),
+    ...state.documents.map(item => ({ ...item, type: documentKind(item), source: "manual" })),
     ...materialItems.map(item => {
       const session = sessions.get(item.sessionId);
       return { ...item, archived: true, type: Object.hasOwn(materialKinds, item.kind) ? item.kind : "file",
@@ -1922,7 +1971,7 @@ function chatTranscript(session) {
       ${message.artifacts?.length ? `<div class="chat-files chat-files-sent" role="group" aria-label="${t("已归档附件")}">${message.artifacts.map(file => button("view-material", `<span title="${e(file.name)}">${e(file.name)}</span>`, "file", "chat-file btn", `data-id="${e(file.id)}"`)).join("")}</div>` : ""}
       ${message.archiveWarning ? '<p class="metadata" role="status">部分文件未能保存到资料空间。</p>' : ""}
       <div class="message-content">${user ? `${message.mention ? `<strong class="message-mention">@${e(message.mention)}</strong> ` : ""}${e(message.content)}` : markdown(message.content)}</div>
-      <div class="message-actions">${iconButton("copy-message", t("复制消息"), "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", t("添加到任务"), "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", t("重新生成"), "refresh", `data-id="${e(message.id)}"`) : ""}</div></div></article>`;
+      <div class="message-actions">${iconButton("copy-message", t("复制消息"), "copy", `data-id="${e(message.id)}"`)}${iconButton("message-to-todo", t("添加到任务"), "list", `data-id="${e(message.id)}"`)}${!user && !author ? iconButton("regenerate", t("重新生成"), "refresh", `data-id="${e(message.id)}"`) : ""}${iconButton("chat-delete-message", t("删除消息"), "trash", `data-id="${e(message.id)}"`)}</div></div></article>`;
   }).join("");
 }
 function chatSessionActions(session, { room = false, inRow = true } = {}) {
@@ -2229,12 +2278,14 @@ function settingsPage() {
       </section>
       ${generalSettings()}
       <section class="settings-card data-settings">
-        <h2>${icon("download")}${t("数据与备份")}</h2>
+        <h2>${icon("download")}${t("数据管理")}</h2>
         <div class="settings-actions">
+          <a class="btn" href="#tasks">${icon("history")}${t("历史对话")}</a>
           ${button("export-all", t("数据备份"), "download", "btn btn-tinted")}
           ${button("import-backup", t("数据上传"), "upload", "btn")}
           ${rowActions(t("更多数据操作"), button("reset", t("重置工作台"), "trash", "btn btn-quiet menu-danger"))}
         </div>
+        <div class="data-settings-footer"><a class="btn" href="#recycle-bin">${icon("trash")}${t("回收站")}</a></div>
         <input type="file" id="backup-input" accept="application/json,.json" hidden />
       </section>
       ${versionSettings()}
@@ -2295,10 +2346,10 @@ function workspaceSidebar(page) {
       ${link(home)}
       ${button("new-chat", `<span class="sidebar-nav-label">${t("新对话")}</span>`, "plus", "nav-link sidebar-new-chat",
         `aria-label="${t("新对话")}" title="${t("新对话")}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
-      ${links.filter(([id]) => id !== "settings").map(link).join("")}
+      ${links.filter(([id]) => id !== "settings" && id !== "tasks").map(link).join("")}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
-      <a href="#settings" class="nav-link sidebar-settings${page === "settings" ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
+      <a href="#settings" class="nav-link sidebar-settings${["settings", "tasks", "recycle-bin"].includes(page) ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
         ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">${t("设置")}</span>${icon("chevron")}</a>
     </div></div>
   </aside>`;
@@ -2360,12 +2411,13 @@ function render() {
           <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
         </div>
         ${{ home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
-          computer: () => computerPage({ heading, button, icon, adminUrl: localAdminUrl }), more: morePage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
+          computer: () => computerPage({ heading, button, icon, adminUrl: localAdminUrl }), more: morePage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
       </main>
     </div>
   </div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
   if (page === "knowledge") refreshMaterials();
+  if (page === "recycle-bin") void recycleView.load();
   if (page === "settings" || page === "chat") void accountView.load();
   syncSidebar();
   syncNewChatList();
@@ -2995,9 +3047,14 @@ async function handleAction(target) {
       break;
     case "confirm": {
       const fn = confirmAction;
-      if (fn) {
-        await fn();
-        closeDialog();
+      if (fn && !target.disabled) {
+        target.disabled = true;
+        try {
+          await fn();
+          if (confirmAction === fn) closeDialog();
+        } finally {
+          target.disabled = false;
+        }
       }
       break;
     }
@@ -3164,19 +3221,11 @@ async function handleAction(target) {
       if (roomRuns.busy() || chatPending) throw new Error("请先完成当前回复。");
       const item = session?.messages.find(message => message.id === id);
       if (!item) break;
-      confirmDialog("删除这条消息？", item.role === "user" ? "该消息和同轮回复将一起移除。" : "这条回复将从会话中移除。", "删除消息", () => {
-        mutate(next => {
-          const record = next.sessions.find(value => value.id === session.id);
-          const index = record.messages.findIndex(message => message.id === id);
-          if (index < 0) return;
-          const boundary = item.role === "user" ? record.messages.findIndex((message, i) => i > index && message.role === "user") : index + 1;
-          const removed = record.messages.splice(index, (boundary < 0 ? record.messages.length : boundary) - index);
-          const ids = new Set(removed.map(message => message.id)), requests = new Set(removed.map(message => message.requestId).filter(Boolean));
-          next.tasks = next.tasks.filter(task => task.sessionId !== record.id || !ids.has(task.userMessageId) &&
-            !requests.has(task.requestId) && !task.chatPlan?.steps.some(step => requests.has(step.requestId)));
-          record.updatedAt = new Date().toISOString();
-        });
+      confirmDialog(t("删除这条消息？"), t(item.role === "user" ?
+        "该消息和同轮回复将移入回收站。" : "这条回复将移入回收站。"), "删除消息", async () => {
+        if (!await moveToRecycle({ type: "message", id, sessionId: session.id })) return;
         render();
+        toast("已移入回收站");
       });
       break;
     }
@@ -3491,11 +3540,11 @@ async function handleAction(target) {
       break;
     case "delete-session":
       confirmDialog(
-        "删除这段对话？",
-        "这段对话及其消息将一起删除。",
+        t("删除这段对话？"),
+        t("这段对话及其消息将移入回收站。"),
         "删除会话",
-        () => {
-          mutate((next) => removeSession(next, id));
+        async () => {
+          if (!await moveToRecycle({ type: "session", id })) return;
           drafts.delete(id);
           draftTypes.delete(id);
           chatDraftFiles.delete(id);
@@ -3505,13 +3554,12 @@ async function handleAction(target) {
           const input = document.querySelector("#message-input");
           if (input?.form.dataset.draft === id) input.value = "";
           const current = route();
-          if (["new-chat", "chat"].includes(current.page) && current.id !== id) {
+          if (["new-chat", "chat"].includes(current.page) && current.id === id) go(current.page);
+          else {
             render();
             conversationMenuFocus(current.id);
-          } else {
-            go(current.page === "new-chat" ? "new-chat" : "chat");
           }
-          toast("会话已删除");
+          toast("已移入回收站");
         },
       );
       break;
@@ -3585,15 +3633,17 @@ async function handleAction(target) {
       const item = materialItems.find(item => item.id === id);
       if (!item) break;
       const cycle = chatAccountCycle, userId = sync.user.id;
-      confirmDialog("删除这份资料？", "“" + item.name + "”将从资料空间移除。", "删除资料", async () => {
+      confirmDialog(t("删除这份资料？"), item.name + " · " + t("这份资料将移入回收站。"), "删除资料", async () => {
         if (cycle !== chatAccountCycle) return;
         await sync.request(materialUrl(id), { method: "DELETE", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ userId }) });
         if (cycle !== chatAccountCycle) return;
+        await materialRequest;
+        if (cycle !== chatAccountCycle) return;
         materialItems = materialItems.filter(item => item.id !== id);
-        await refreshMaterials(true);
         syncDocumentResults();
-        toast("已删除资料");
+        void refreshMaterials(true);
+        toast("已移入回收站");
       });
       break;
     }
@@ -3601,21 +3651,14 @@ async function handleAction(target) {
       showDocument(id);
       break;
     case "delete-document": {
-      const d = state.documents.find((d) => d.id === id);
-      if (!d) break;
-      confirmDialog(
-        "删除这份资料？",
-        `“${d.name}”的本地记录将被删除。原始文件不受影响。`,
-        "删除资料",
-        () => {
-          mutate((next) => {
-            next.documents = next.documents.filter((d) => d.id !== id);
-          });
-          documentFilter = "全部";
-          syncDocumentResults();
-          toast("本地资料已删除");
-        },
-      );
+      const document = state.documents.find(item => item.id === id);
+      if (!document) break;
+      confirmDialog(t("删除这份资料？"), document.name + " · " + t("这份资料将移入回收站。"), "删除资料", async () => {
+        if (!await moveToRecycle({ type: "document", id })) return;
+        documentFilter = "全部";
+        syncDocumentResults();
+        toast("已移入回收站");
+      });
       break;
     }
     case "document-tag": {
@@ -3710,8 +3753,17 @@ async function handleAction(target) {
         render();
       }
       break;
+    case "recycle-page":
+      if (!recycleView.restoring && /^\d+$/.test(id)) await recycleView.reload(Number(id));
+      break;
+    case "recycle-retry":
+      await recycleView.reload();
+      break;
+    case "recycle-restore":
+      await recycleView.restoreItem(id);
+      break;
     case "export-all":
-      exportJSON(language === "en" ? "zhizuotai-workspace-backup.json" : "智作台-工作空间备份.json", state);
+      exportJSON(language === "en" ? "zhizuotai-workspace-backup.json" : "智作台-工作空间备份.json", activeWorkspace(state));
       break;
     case "export-history":
       exportJSON("智作台-历史对话.json", sortedConversations());
@@ -4469,6 +4521,7 @@ window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
   document.body.classList.remove("sidebar-open");
   if (route().page !== pageSidebarPinned) closePageSidebar();
+  if (route().page === "recycle-bin") recycleView.clear();
   threadsDrawerOpen = false;
   chatPanel = "";
   projectPromptQuery = "";
@@ -4502,6 +4555,7 @@ function clearAccountView() {
   usage.clear();
   workflows.clear();
   accountView.clear();
+  recycleView.clear();
   chatAccountCycle++;
   uploadQueue = Promise.resolve();
   materialItems = []; materialRequest = null; materialChecked = 0; materialError = "";
@@ -4551,6 +4605,7 @@ sync = new WorkspaceSync({
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() {
     updateComputerStatus(app, sync, computerCheck);
+    if (route().page === "recycle-bin") void recycleView.load();
     refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount();
     if (route().page === "chat") roomRuns.mount(latestChatTask(chatSession()));
   },
@@ -4558,4 +4613,11 @@ sync = new WorkspaceSync({
   canReload: () => !sidebarDrag && !workflows.drag && !workflows.hasDrafts && !chatPending && !dialog.open && !hasDraftContent() && !document.activeElement?.matches("input, textarea, select"),
   onVersion: showVersionNotice,
 });
-sync.connect();
+void sync.connect().then(() => {
+  if (sync.mode === "local") purgeLocalRecycle();
+});
+setInterval(() => {
+  if (sync.mode === "local") purgeLocalRecycle();
+  if (route().page === "recycle-bin" && !recycleView.restoring &&
+      recycleView.result?.items.some(item => item.expiresAt <= Date.now())) void recycleView.reload();
+}, 60_000);

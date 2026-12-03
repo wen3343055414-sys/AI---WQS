@@ -5,6 +5,10 @@ import { randomBytes, scryptSync, timingSafeEqual, createHash } from "node:crypt
 import { createInitialState, validateState } from "../public/core.js";
 import { MaterialStore, materialSource } from "./materials.js";
 import { ModelUsage } from "./model-usage.js";
+import { RecycleBin } from "./recycle-bin.js";
+import { activeWorkspace, takeRecycleItem, restoreRecycleItem, restoreError, validRecycleTarget } from "../public/recycle-bin-core.js";
+
+export const WORKSPACE_REQUEST_LIMIT = 16 * 1024 * 1024;
 
 export class HttpError extends Error {
   constructor(status, code, message, extra = {}) {
@@ -62,6 +66,7 @@ export class WorkspaceStore {
     this.db.prepare("INSERT OR IGNORE INTO instance VALUES (1, ?)").run(randomBytes(16).toString("hex"));
     this.migrateAccounts();
     this.materials = new MaterialStore(this.db);
+    this.recycleBin = new RecycleBin(this.db);
     this.materialBackfilled = new Set();
     this.modelUsage = new ModelUsage(this);
   }
@@ -203,17 +208,66 @@ export class WorkspaceStore {
   save(state, baseRevision, userId = this.legacyId()) {
     if (userId === null) throw new HttpError(401, "authentication_required", "请先登录账号。");
     if (!validateState(state) || !Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new HttpError(400, "invalid_state", "工作空间格式或版本无效，已有数据未修改。");
+    return this.transaction(() => this.writeWorkspace(activeWorkspace(state), baseRevision, userId));
+  }
+  writeWorkspace(state, baseRevision, userId) {
     const updatedAt = new Date().toISOString();
+    const body = JSON.stringify(state);
+    const result = this.db.prepare("UPDATE user_workspaces SET body=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=?").run(body, updatedAt, userId, baseRevision);
+    if (!result.changes) throw new HttpError(409, "revision_conflict", "其他页面有更新，当前修改已保留，请选择如何同步。", this.read(userId));
+    if (userId === this.legacyId()) this.db.prepare("UPDATE workspace SET body=?,revision=?,updated_at=? WHERE id=1").run(body, baseRevision + 1, updatedAt);
+    this.materials.archiveUploads(userId, state.sessions);
+    this.db.prepare(`DELETE FROM chat_room_runs WHERE user_id=? AND task_id NOT IN (
+      SELECT json_extract(value,'$.id') FROM json_each(?,'$.tasks') WHERE json_type(value,'$.id')='text'
+    )`).run(userId, body);
+    return { revision: baseRevision + 1, updatedAt };
+  }
+  recycleWorkspace(userId, baseRevision, sessionId) {
+    if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new HttpError(400, "invalid_revision", "工作空间版本无效。");
+    const latest = this.read(userId);
+    if (latest.revision !== baseRevision) throw new HttpError(409, "revision_conflict", "工作空间有更新，请重试。", latest);
+    if (sessionId && this.db.prepare("SELECT 1 FROM chat_room_runs WHERE user_id=? AND session_id=? AND status='running'").get(userId, sessionId)) {
+      throw new HttpError(409, "chat_running", "请先完成当前回复。");
+    }
+    return activeWorkspace(latest.state);
+  }
+  recycleWorkspaceItem(userId, baseRevision, target) {
+    if (!validRecycleTarget(target)) throw new HttpError(400, "invalid_item", "回收站项目无效。");
     return this.transaction(() => {
-      const body = JSON.stringify(state);
-      const result = this.db.prepare("UPDATE user_workspaces SET body=?,revision=revision+1,updated_at=? WHERE user_id=? AND revision=?").run(body, updatedAt, userId, baseRevision);
-      if (!result.changes) throw new HttpError(409, "revision_conflict", "其他页面有更新，当前修改已保留，请选择如何同步。", this.read(userId));
-      if (userId === this.legacyId()) this.db.prepare("UPDATE workspace SET body=?,revision=?,updated_at=? WHERE id=1").run(body, baseRevision + 1, updatedAt);
-      this.materials.archiveUploads(userId, state.sessions);
-      this.db.prepare(`DELETE FROM chat_room_runs WHERE user_id=? AND task_id NOT IN (
-        SELECT json_extract(value,'$.id') FROM json_each(?,'$.tasks') WHERE json_type(value,'$.id')='text'
-      )`).run(userId, body);
-      return { revision: baseRevision + 1, updatedAt };
+      const sessionId = target.type === "session" ? target.id : target.type === "message" ? target.sessionId : null;
+      const state = this.recycleWorkspace(userId, baseRevision, sessionId);
+      const item = takeRecycleItem(state, target);
+      if (!item) throw new HttpError(404, "item_missing", "项目已删除或不存在。");
+      this.recycleBin.save(userId, item, sessionId);
+      return { state, ...this.writeWorkspace(state, baseRevision, userId) };
+    });
+  }
+  recycleMaterial(userId, id) {
+    return this.transaction(() => {
+      if (!this.recycleBin.saveMaterial(userId, id, Date.now())) return false;
+      if (!this.materials.delete(userId, id)) throw new Error("Material could not be moved");
+      return true;
+    });
+  }
+  restoreRecycledItem(userId, baseRevision, id) {
+    return this.transaction(() => {
+      const now = Date.now();
+      const item = this.recycleBin.get(userId, id, now);
+      if (!item) throw new HttpError(404, "recycle_missing", "项目已恢复、已过期或不存在。");
+      let result = {};
+      if (item.payload === null) {
+        if (!this.recycleBin.restoreMaterial(userId, id)) throw new HttpError(409, "already_restored", restoreError("already_restored"));
+      } else {
+        const state = this.recycleWorkspace(userId, baseRevision, item.sessionId);
+        const problem = restoreRecycleItem(state, JSON.parse(item.payload), now);
+        if (problem) throw new HttpError(409, problem, restoreError(problem));
+        if (!validateState(state) || Buffer.byteLength(JSON.stringify(state)) + 100 > WORKSPACE_REQUEST_LIMIT) {
+          throw new HttpError(409, "workspace_limit", "工作空间容量不足，回收站记录已保留。");
+        }
+        result = { state, ...this.writeWorkspace(state, baseRevision, userId) };
+      }
+      this.recycleBin.delete(userId, id);
+      return result;
     });
   }
   async snapshot() {
