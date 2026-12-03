@@ -1,87 +1,24 @@
-.utility-page { container: utilities / inline-size; }
-.utility-page .page-intro { align-items: center; }
-.utility-page .page-intro .search-field { width: min(100%, 300px); margin: 0; }
-.utility-page .tile-icon { margin: 0; color: var(--home-icon); background: var(--home-wash); }
-
-.computer-status {
-  margin-bottom: 30px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--surface);
-  box-shadow: var(--panel-shadow);
-  overflow: hidden;
-}
-.computer-status-header {
+.workspace:has(> .main-coming-soon) {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 24px;
-  background: linear-gradient(110deg, var(--tint), var(--surface) 74%);
+  flex-direction: column;
 }
-.computer-status-header .tile-icon { width: 48px; height: 48px; flex: none; }
-.computer-status-header .tile-icon .icon { width: 24px; height: 24px; }
-.computer-status-copy { flex: 1; min-width: 0; }
-.computer-status-copy h2 { font-size: 17px; line-height: 1.4; }
-.computer-status-copy p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-#computer-check-result[data-state="reachable"] { color: var(--green); }
-#computer-check-result[data-state="unreachable"] { color: var(--danger); }
-.computer-status-details {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  border-top: 1px solid var(--line);
-}
-.computer-status-details > div { min-width: 0; padding: 16px 24px 18px; }
-.computer-status-details > div + div { border-inline-start: 1px solid var(--line); }
-.computer-status-details dt { color: var(--muted); font-size: 12px; }
-.computer-status-details dd { margin: 4px 0 0; font-weight: 620; overflow-wrap: anywhere; }
 
-.utility-section + .utility-section { margin-top: 28px; }
-.utility-section h2 { margin-bottom: 12px; font-size: 16px; font-weight: 650; }
-.utility-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.utility-card {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 16px;
-  align-items: center;
-  gap: 12px;
+.main-coming-soon {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   width: 100%;
-  min-width: 0;
-  min-height: 88px;
-  padding: 14px;
-  text-align: start;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-}
-.utility-card:hover { border-color: var(--primary); background: var(--soft); }
-.utility-card .tile-icon { width: 40px; height: 40px; }
-.utility-card .tile-icon .icon { width: 20px; height: 20px; }
-.utility-card-copy { display: grid; gap: 4px; overflow-wrap: anywhere; }
-.utility-card-copy strong { font-size: 14px; font-weight: 650; }
-.utility-card-copy > span { color: var(--muted); font-size: 12px; line-height: 1.5; }
-.utility-card > .icon { width: 16px; height: 16px; color: var(--muted); }
-.utility-empty {
-  margin: 0;
-  padding: 38px 12px;
-  text-align: center;
-  color: var(--muted);
-  border: 1px dashed var(--line);
-  border-radius: 12px;
 }
 
-@container utilities (max-width: 840px) {
-  .utility-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.main-coming-soon .page-intro {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  text-align: center;
 }
-@container utilities (max-width: 520px) {
-  .utility-page .page-intro { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .utility-page .page-intro .search-field { width: 100%; }
-  .computer-status-header { display: grid; grid-template-columns: 40px minmax(0, 1fr); padding: 16px; gap: 10px; }
-  .computer-status-header .tile-icon { width: 40px; height: 40px; }
-  .computer-status-header .btn { grid-column: 2; justify-self: start; }
-  .computer-status-details, .utility-grid { grid-template-columns: minmax(0, 1fr); }
-  .computer-status-details > div { display: grid; grid-template-columns: minmax(76px, auto) 1fr; gap: 8px 12px; padding: 12px 16px; align-items: baseline; }
-  .computer-status-details > div + div { border-inline-start: 0; border-top: 1px solid var(--line); }
-  .computer-status-details dd { margin: 0; text-align: end; }
-  .utility-card { min-height: 72px; }
+
+.main-coming-soon .page-intro h1 {
+  color: var(--muted);
+  font-size: clamp(24px, 3vw, 36px);
 }
