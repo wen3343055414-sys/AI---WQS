@@ -363,10 +363,13 @@ try {
   const homeNav = page.locator('#sidebar nav a[href="#home"]');
   const homeSidebar = page.locator("#home-sidebar");
   const homeResize = page.locator("[data-home-sidebar-resize]");
+  const homeNewChat = homeSidebar.getByRole("button", { name: "新对话", exact: true });
   assert.equal(await homeNav.getAttribute("aria-current"), "page");
   assert.equal(await homeNav.getAttribute("aria-expanded"), "false");
-  assert.equal((await homeSidebar.textContent()).trim(), "");
   assert.equal(await homeSidebar.isVisible(), false);
+  const navigationItems = items => items.map(item => [item.getAttribute("aria-label"), item.getAttribute("href") || item.dataset.action]);
+  assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
+    (await page.locator("#sidebar nav .nav-link").evaluateAll(navigationItems)).slice(1));
   await page.mouse.move(850, 110);
   assert.match(await homeNav.evaluate(link => getComputedStyle(link).backgroundImage), /linear-gradient/);
   assert.deepEqual(await page.locator("#sidebar .sidebar-new-chat").evaluate(button => {
@@ -381,6 +384,7 @@ try {
   await homeSidebar.waitFor({ state: "hidden" });
   await homeNav.click();
   await homeSidebar.waitFor();
+  assert.ok(await homeNewChat.evaluate(button => button === document.activeElement));
   const handleBounds = await homeResize.boundingBox();
   const resizeX = handleBounds.x + handleBounds.width / 2, resizeY = handleBounds.y + 280;
   await page.mouse.move(resizeX, resizeY);
@@ -520,6 +524,9 @@ try {
   await page.locator("#sidebar .brand").click();
   await home.getByRole("heading", { name: "首页", exact: true }).waitFor();
   await home.getByRole("button", { name: "新对话", exact: true }).click();
+  await page.waitForURL("**/#new-chat");
+  await homeNav.click();
+  await homeNewChat.click();
   await page.waitForURL("**/#new-chat");
   await page.locator('#sidebar a[href="#todo"]').click();
   await page.getByRole("heading", { name: "任务", exact: true }).waitFor();
@@ -1138,11 +1145,17 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await homeNav.click();
     await homeSidebar.waitFor();
-    assert.ok(await homeResize.evaluate(handle => document.activeElement === handle && document.querySelector(".main").inert));
+    assert.ok(await homeNewChat.evaluate(button => document.activeElement === button && document.querySelector(".main").inert));
     await homeResize.press("End");
     assert.ok(await homeSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
     await page.locator(".home-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
     await homeSidebar.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
+    await homeNav.click();
+    await homeSidebar.getByRole("link", { name: "AI 创作", exact: true }).click();
+    await page.waitForURL("**/#creation");
+    await aiChatEntry.waitFor();
+    await page.goto(base + "/#home");
     await openQuickSearch();
     await quickInput.fill("整理");
     await quickResults.getByRole("option", { name: /整理产品方案/ }).waitFor();
@@ -1490,7 +1503,7 @@ try {
   } finally { await settingsContext.close(); }
   assert.deepEqual(errors, []);
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
-  console.log("Home sidebar and AI Studio passed: hover and pinned states, the relocated AI chat entry, drag and keyboard resizing, separate widths, mobile navigation and dismissal, templates, independent briefs and draft handoff.");
+  console.log("Page sidebars passed: matching main navigation shortcuts on Home, AI Studio navigation, hover and pinned states, drag and keyboard resizing, separate widths, mobile navigation and dismissal, templates, independent briefs and draft handoff.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Computer center and More passed: placeholder-only content, navigation, both themes, localization and narrow screens. The plugin navigation label opens the existing plugin catalog.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
