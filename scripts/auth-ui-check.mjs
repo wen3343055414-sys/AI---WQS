@@ -143,8 +143,16 @@ try {
         bounds.right <= sidebar.right && bounds.left >= sidebar.left;
     }), "The toggle must sit to the right of the brand inside the sidebar");
   };
-  const navigationHrefs = ["#home", "#todo", "#usage", "#creation", "#projects", "#models",
+  const navigationHrefs = ["#home", "#todo", "#usage", "#creation", "#models",
     "#workflows", "#knowledge", "#plugins", "#computer", "#more"];
+  const creationNav = page.locator('#sidebar nav a[href="#creation"]');
+  const creationSidebar = page.locator("#creation-sidebar");
+  const aiChatEntry = creationSidebar.getByRole("link", { name: "AI 对话", exact: true });
+  const projectsLink = creationSidebar.getByRole("link", { name: "项目", exact: true });
+  const openCreationLink = async (link) => {
+    await creationNav.click();
+    await link.click();
+  };
   const openHistory = async () => {
     await page.locator('#sidebar a[href="#settings"]').click();
     await page.locator('.data-settings a[href="#tasks"]').click();
@@ -296,10 +304,13 @@ try {
   await page.keyboard.press("Control+Shift+S");
   await waitDesktopSidebar(false);
   await page.locator("#message-input").fill("");
-  const projectsLink = page.locator("#sidebar").getByRole("link", { name: "项目", exact: true });
-  await projectsLink.click();
+  await creationNav.press("Enter");
+  await aiChatEntry.waitFor();
+  await page.keyboard.press("Tab");
+  assert.ok(await projectsLink.evaluate(link => link === document.activeElement));
+  await page.keyboard.press("Enter");
   await page.getByRole("heading", { name: "项目", exact: true }).waitFor();
-  assert.equal(await projectsLink.getAttribute("aria-current"), "page");
+  await page.waitForURL("**/#projects");
   await openHistory();
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
   assert.ok(await page.locator('#sidebar a[href="#settings"]').evaluate(link => link.classList.contains("active")));
@@ -432,15 +443,7 @@ try {
   assert.equal(await homeSidebar.count(), 0);
   await homeNav.click();
   await homeSidebar.waitFor();
-  const creationNav = page.locator('#sidebar nav a[href="#creation"]');
-  const creationSidebar = page.locator("#creation-sidebar");
   const creationResize = page.locator("[data-creation-sidebar-resize]");
-  const aiChatEntry = creationSidebar.getByRole("link", { name: "AI 对话", exact: true });
-  const openChatFromCreation = async () => {
-    await creationNav.click();
-    await aiChatEntry.click();
-    await page.waitForURL("**/#chat");
-  };
   await creationNav.click();
   await page.waitForURL("**/#creation");
   const creationHeading = page.getByRole("heading", { name: "AI 创作", exact: true });
@@ -449,8 +452,9 @@ try {
   await page.waitForFunction(() => document.querySelector(".creation-hero img")?.naturalWidth === 1200);
   await creationSidebar.waitFor();
   assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
-  assert.equal(await page.locator('#sidebar a[href="#chat"]').count(), 0);
-  assert.equal(await aiChatEntry.getAttribute("href"), "#chat");
+  assert.equal(await page.locator('#sidebar a:is([href="#chat"], [href="#projects"])').count(), 0);
+  assert.deepEqual(await creationSidebar.locator("nav a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
+    ["#chat", "#projects"]);
   assert.equal(await aiChatEntry.innerText(), "AI 对话");
   await aiChatEntry.hover();
   assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
@@ -545,7 +549,7 @@ try {
   }), "New conversation must keep the composer centered below the greeting");
   await page.screenshot({ path: path.join(output, "new-conversation-light.png") });
   await page.locator("#message-input").fill("新对话的临时输入");
-  await openChatFromCreation();
+  await openCreationLink(aiChatEntry);
   await page.locator(".chat-layout").waitFor();
   assert.equal(await page.getByRole("button", { name: "总结文档", exact: true }).count(), 0);
   assert.equal(await page.locator("#message-input").inputValue(), "");
@@ -556,7 +560,7 @@ try {
   await page.locator("#sidebar .sidebar-new-chat").click();
   await page.waitForFunction(() => document.activeElement?.id === "message-input");
   assert.equal(await page.locator("#message-input").inputValue(), "");
-  await openChatFromCreation();
+  await openCreationLink(aiChatEntry);
   await page.locator(".chat-layout").waitFor();
   assert.equal(await page.locator(".chat-mode-switch").count(), 0);
   assert.equal(await page.locator("#message-input").inputValue(), "AI 对话的临时输入");
@@ -842,7 +846,7 @@ try {
     assert.ok((await saved).ok());
   };
   const createProject = async (name, description) => {
-    await projectsLink.click();
+    await openCreationLink(projectsLink);
     await page.getByRole("button", { name: "新建项目", exact: true }).click();
     await page.getByLabel("项目名称").fill(name);
     await page.locator('#project-form [name="description"]').fill(description);
@@ -852,7 +856,6 @@ try {
   };
   const releaseProject = await createProject("产品发布", "整理发布公告与产品介绍");
   assert.match(releaseProject, /^#projects\/project-/);
-  assert.equal(await projectsLink.getAttribute("aria-current"), "page");
   assert.equal(await page.locator("#sidebar a[href='#prompts']").count(), 0);
   await page.getByRole("button", { name: "管理提示词", exact: true }).click();
   const picker = page.locator("#project-prompts-form");
@@ -1122,7 +1125,7 @@ try {
     await page.locator(".creation-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
     await creationSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
-    await openChatFromCreation();
+    await openCreationLink(aiChatEntry);
     await page.locator(".chat-layout").waitFor();
     assert.equal(await creationSidebar.count(), 0);
     await page.goto(base + "/#home");
@@ -1208,7 +1211,7 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await page.waitForFunction(() => document.querySelector("#sidebar").getBoundingClientRect().left >= -0.5);
     await assertNavigation();
-    await projectsLink.click();
+    await openCreationLink(projectsLink);
     await page.getByRole("heading", { name: "项目", exact: true }).waitFor();
     assert.equal(await page.locator("body").evaluate(element => element.classList.contains("sidebar-open")), false);
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
@@ -1278,7 +1281,7 @@ try {
   await assertComingSoon(page, "more");
   await page.screenshot({ path: path.join(output, "more-dark.png") });
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
-  await projectsLink.click();
+  await openCreationLink(projectsLink);
   await page.locator(".prompt-project-card").first().waitFor();
   await page.screenshot({ path: path.join(output, "prompt-projects-dark.png") });
   await page.goto(base + releaseProject);
