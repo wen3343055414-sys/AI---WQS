@@ -143,7 +143,7 @@ try {
         bounds.right <= sidebar.right && bounds.left >= sidebar.left;
     }), "The toggle must sit to the right of the brand inside the sidebar");
   };
-  const navigationHrefs = ["#home", "#todo", "#usage", "#creation", "#chat", "#projects", "#models",
+  const navigationHrefs = ["#home", "#todo", "#usage", "#creation", "#projects", "#models",
     "#workflows", "#knowledge", "#plugins", "#computer", "#more"];
   const openHistory = async () => {
     await page.locator('#sidebar a[href="#settings"]').click();
@@ -454,6 +454,12 @@ try {
   const creationNav = page.locator('#sidebar nav a[href="#creation"]');
   const creationSidebar = page.locator("#creation-sidebar");
   const creationResize = page.locator("[data-creation-sidebar-resize]");
+  const aiChatEntry = creationSidebar.getByRole("link", { name: "AI 对话", exact: true });
+  const openChatFromCreation = async () => {
+    await creationNav.click();
+    await aiChatEntry.click();
+    await page.waitForURL("**/#chat");
+  };
   await creationNav.click();
   await page.waitForURL("**/#creation");
   const creationHeading = page.getByRole("heading", { name: "AI 创作", exact: true });
@@ -462,8 +468,11 @@ try {
   await page.waitForFunction(() => document.querySelector(".creation-hero img")?.naturalWidth === 1200);
   await creationSidebar.waitFor();
   assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
-  assert.equal((await creationSidebar.textContent()).trim(), "");
-  assert.equal(await creationSidebar.locator(":scope > *").count(), 1);
+  assert.equal(await page.locator('#sidebar a[href="#chat"]').count(), 0);
+  assert.equal(await aiChatEntry.getAttribute("href"), "#chat");
+  assert.equal(await aiChatEntry.innerText(), "AI 对话");
+  await aiChatEntry.hover();
+  assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
   await creationHeading.hover();
   await creationSidebar.waitFor({ state: "hidden" });
   assert.equal(await creationNav.getAttribute("aria-expanded"), "false");
@@ -491,13 +500,17 @@ try {
   await page.screenshot({ path: path.join(output, "creation-sidebar-desktop.png") });
   await creationNav.click();
   await creationHeading.hover();
+  assert.equal(await creationSidebar.isVisible(), true);
+  await creationNav.click();
   await creationSidebar.waitFor({ state: "hidden" });
+  await creationHeading.hover();
   await page.reload({ waitUntil: "networkidle" });
   await creationHeading.waitFor();
   await creationSidebar.waitFor({ state: "hidden" });
   assert.equal(await creationNav.getAttribute("aria-expanded"), "false");
   await creationNav.press("Enter");
   await creationSidebar.waitFor();
+  assert.ok(await aiChatEntry.evaluate(link => link === document.activeElement));
   assert.equal(Number(await creationResize.getAttribute("aria-valuenow")), studioStart + 48);
   await creationResize.press("ArrowLeft");
   assert.equal(Number(await creationResize.getAttribute("aria-valuenow")), studioStart + 38);
@@ -536,7 +549,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "");
   const noChatRails = async () => {
     assert.equal(await page.locator("#chat-session-panel, #chat-members-panel, [data-action='chat-mode'], [data-action='chat-team'], [data-action='chat-open-panel']").count(), 0);
-    assert.equal(await page.locator('#sidebar a[href="#chat"]').getAttribute("aria-current"), null);
+    assert.equal(await page.locator("#creation-sidebar").count(), 0);
     assert.equal(await page.locator(".new-chat-start").getByRole("button", {
       name: /^(写文案|总结文档|翻译润色|分析数据|头脑风暴)$/,
     }).count(), 0);
@@ -551,7 +564,7 @@ try {
   }), "New conversation must keep the composer centered below the greeting");
   await page.screenshot({ path: path.join(output, "new-conversation-light.png") });
   await page.locator("#message-input").fill("新对话的临时输入");
-  await page.locator('#sidebar a[href="#chat"]').click();
+  await openChatFromCreation();
   await page.locator(".chat-layout").waitFor();
   assert.equal(await page.getByRole("button", { name: "总结文档", exact: true }).count(), 0);
   assert.equal(await page.locator("#message-input").inputValue(), "");
@@ -562,7 +575,7 @@ try {
   await page.locator("#sidebar .sidebar-new-chat").click();
   await page.waitForFunction(() => document.activeElement?.id === "message-input");
   assert.equal(await page.locator("#message-input").inputValue(), "");
-  await page.locator('#sidebar a[href="#chat"]').click();
+  await openChatFromCreation();
   await page.locator(".chat-layout").waitFor();
   assert.equal(await page.locator(".chat-mode-switch").count(), 0);
   assert.equal(await page.locator("#message-input").inputValue(), "AI 对话的临时输入");
@@ -1121,17 +1134,18 @@ try {
     await page.getByRole("heading", { name: "更多", exact: true }).waitFor();
     assert.ok(await page.locator(".utility-page").evaluate(panel => panel.scrollWidth <= panel.clientWidth));
     if (width === 320) await page.screenshot({ path: path.join(output, "more-mobile-320.png") });
-    await page.goto(base + "/#creation");
-    await creationHeading.waitFor();
-    await creationSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await creationNav.click();
     await creationSidebar.waitFor();
-    assert.ok(await creationResize.evaluate(handle => document.activeElement === handle && document.querySelector(".main").inert));
+    assert.ok(await aiChatEntry.evaluate(link => document.activeElement === link && document.querySelector(".main").inert));
     assert.ok(await creationSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
     if (width === 320) await page.screenshot({ path: path.join(output, "creation-sidebar-mobile-320.png") });
     await page.locator(".creation-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
     await creationSidebar.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
+    await openChatFromCreation();
+    await page.locator(".chat-layout").waitFor();
+    assert.equal(await creationSidebar.count(), 0);
     await page.goto(base + "/#home");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator(".topbar [data-menu-button]").count(), 1);
@@ -1435,7 +1449,7 @@ try {
     await settingsPage.locator('#sidebar a[href="#creation"]').click();
     await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
     await settingsPage.getByRole("complementary", { name: "AI Studio sidebar", exact: true })
-      .getByRole("separator", { name: "Resize AI Studio sidebar", exact: true }).waitFor();
+      .getByRole("link", { name: "AI chat", exact: true }).waitFor();
     await settingsPage.getByRole("button", { name: "Image prompt", exact: true }).waitFor();
     await settingsPage.locator('#sidebar a[href="#computer"]').click();
     await settingsPage.getByRole("heading", { name: "Computer center", exact: true }).waitFor();
@@ -1497,7 +1511,7 @@ try {
   } finally { await settingsContext.close(); }
   assert.deepEqual(errors, []);
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
-  console.log("Home sidebar and AI Studio passed: hover and pinned states, empty AI Studio rail, drag and keyboard resizing, separate widths, mobile dismissal, templates, independent briefs and draft handoff.");
+  console.log("Home sidebar and AI Studio passed: hover and pinned states, the relocated AI chat entry, drag and keyboard resizing, separate widths, mobile navigation and dismissal, templates, independent briefs and draft handoff.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Computer center and More passed: sidebar order, live connection check and error, backup, search, linked pages, localization and narrow screens.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
