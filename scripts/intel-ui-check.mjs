@@ -90,7 +90,8 @@ try {
   assert.equal(await intelSearch.inputValue(), '');
   assert.ok(await intelSearch.evaluate(element => element === document.activeElement));
   assert.equal(await list.locator('.intel-story').count(), 6);
-  await page.locator('#sidebar a[href="#todo"]').click();
+  await page.locator('#sidebar a[href="#creation"]').click();
+  await page.locator('#creation-sidebar a[href="#todo"]').click();
   await page.getByRole('heading', { name: '任务', exact: true }).waitFor();
   await page.locator('[data-menu-button]').press('Control+k');
   await page.locator('#global-search').fill('本地推理');
@@ -151,6 +152,8 @@ try {
 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 860 });
+    const workspace = page.locator('.workspace');
+    assert.equal(await workspace.evaluate(el => el.getBoundingClientRect().left), 0, 'The mobile drawer must not offset the workspace');
     await view('信息流').click();
     assert.ok(await page.locator('.main').evaluate(el => el.scrollWidth <= el.clientWidth));
     if (width === 390) await picture('overview-mobile');

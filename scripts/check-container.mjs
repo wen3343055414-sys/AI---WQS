@@ -37,6 +37,7 @@ try {
     ["/home.css", "text/css"],
     ["/home-orbit.webp", "image/webp"],
     ["/creation.css", "text/css"],
+    ["/data-center.css", "text/css"],
     ["/creation-art.webp", "image/webp"],
     ["/utility-pages.css", "text/css"],
     ["/favicon.svg", "image/svg+xml"],
