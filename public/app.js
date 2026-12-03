@@ -287,10 +287,15 @@ const sidebarSizes = {
   primary: { key: "zhizuotai.sidebar.width.v1", min: 180, max: 400, preferred: null },
   threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
   home: { key: "zhizuotai.home.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
+  creation: { key: "zhizuotai.creation.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
+};
+const pageSidebarLabels = {
+  home: { label: "首页侧栏", resize: "调整首页侧栏宽度", close: "关闭首页侧栏" },
+  creation: { label: "AI 创作侧栏", resize: "调整 AI 创作侧栏宽度", close: "关闭 AI 创作侧栏" },
 };
 let sidebarCollapsed = false, threadsHidden = false, threadsDrawerOpen = false;
 let sidebarDrag = null;
-let homeSidebarPinned = false, homeSidebarPreview = false, homeSidebarTimer;
+let pageSidebarPinned = "", pageSidebarPreview = "", pageSidebarTimer;
 const threadSections = new Set(["projects"]);
 try {
   sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true";
@@ -2276,8 +2281,8 @@ function workspaceSidebar(page) {
   const [home, ...links] = nav;
   const link = ([id, label, name]) =>
     `<a class="nav-link${page === id ? " active" : ""}" href="#${id}" aria-label="${t(label)}" title="${t(label)}"
-      ${page === id ? 'aria-current="page"' : ""} ${id === "home" ? 'data-home-sidebar-trigger' : ""}
-      ${id === "home" && page === "home" ? 'aria-controls="home-sidebar" aria-expanded="false"' : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span></a>`;
+      ${page === id ? 'aria-current="page"' : ""} ${Object.hasOwn(pageSidebarLabels, id) ? `data-${id}-sidebar-trigger` : ""}
+      ${id === page && Object.hasOwn(pageSidebarLabels, page) ? `aria-controls="${page}-sidebar" aria-expanded="false"` : ""}>${icon(name)}<span class="sidebar-nav-label">${t(label)}</span></a>`;
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
       <a class="brand" href="#home" aria-label="${t("智作台首页")}" title="${t("智作台首页")}">
@@ -2297,6 +2302,16 @@ function workspaceSidebar(page) {
         ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">${t("设置")}</span>${icon("chevron")}</a>
     </div></div>
   </aside>`;
+}
+
+function renderPageSidebar(page) {
+  if (!Object.hasOwn(pageSidebarLabels, page)) return "";
+  const labels = pageSidebarLabels[page];
+  return `<aside class="page-sidebar" id="${page}-sidebar" data-page-sidebar="${page}" aria-label="${t(labels.label)}" hidden>
+    <div class="sidebar-resize" data-${page}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
+      aria-controls="${page}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[page].min}"></div>
+  </aside><button type="button" class="page-sidebar-backdrop ${page}-sidebar-backdrop" data-action="close-page-sidebar"
+    aria-label="${t(labels.close)}" tabindex="-1" hidden></button>`;
 }
 
 function render() {
@@ -2329,11 +2344,7 @@ function render() {
     <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整侧边栏宽度")}"
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.primary.min}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
-    ${page === "home" ? `<aside class="home-sidebar" id="home-sidebar" aria-label="${t("首页侧栏")}" hidden>
-      <div class="sidebar-resize" data-home-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整首页侧栏宽度")}"
-        aria-controls="home-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.home.min}"></div>
-    </aside><button type="button" class="home-sidebar-backdrop" data-action="close-home-sidebar"
-      aria-label="${t("关闭首页侧栏")}" tabindex="-1" hidden></button>` : ""}
+    ${renderPageSidebar(page)}
     <div class="workspace">
       <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", t("显示对话侧栏"), "sidebar-open",
         'aria-controls="new-chat-list" aria-expanded="false" data-new-chat-toggle') : ""}</header>
@@ -2716,7 +2727,7 @@ async function addFiles(files, cycle) {
 function sidebarWidthLimit(kind) {
   const { min, max } = sidebarSizes[kind];
   if (kind === "primary") return Math.min(max, Math.floor(innerWidth * .4));
-  if (kind === "home") {
+  if (Object.hasOwn(pageSidebarLabels, kind)) {
     const primary = Number.parseInt(getComputedStyle(document.body).getPropertyValue("--sidebar-width"), 10);
     const available = document.documentElement.clientWidth - (mobile.matches ? 60 : primary + 320);
     return Math.max(min, Math.min(max, available));
@@ -2751,12 +2762,13 @@ function syncSidebarWidth() {
       resizeValue(threads.querySelector("[data-chat-list-resize]"), max, width);
     }
   }
-  const handle = app.querySelector("[data-home-sidebar-resize]");
-  if (handle) {
-    const limit = sidebarWidthLimit("home");
-    const width = currentSidebarWidth("home", limit);
-    handle.closest(".app-shell").style.setProperty("--home-sidebar-width", `${width}px`);
-    resizeValue(handle, limit, width);
+  const panel = app.querySelector("[data-page-sidebar]");
+  if (panel) {
+    const kind = panel.dataset.pageSidebar;
+    const limit = sidebarWidthLimit(kind);
+    const width = currentSidebarWidth(kind, limit);
+    panel.parentElement.style.setProperty("--page-sidebar-width", `${width}px`);
+    resizeValue(panel.querySelector(".sidebar-resize"), limit, width);
   }
 }
 function saveSidebarWidth(width, kind) {
@@ -2832,36 +2844,43 @@ function toggleNewChatList() {
   syncNewChatList();
   if (threadsDrawerOpen) app.querySelector(".new-chat-list-create")?.focus();
 }
-function syncHomeSidebar() {
-  const panel = app.querySelector("#home-sidebar");
-  const visible = Boolean(panel && (homeSidebarPinned || !mobile.matches && homeSidebarPreview));
+function syncPageSidebar() {
+  const panel = app.querySelector("[data-page-sidebar]");
+  const page = panel?.dataset.pageSidebar;
+  const visible = Boolean(page && (pageSidebarPinned === page || !mobile.matches && pageSidebarPreview === page));
   const drawer = mobile.matches && visible;
   if (panel) {
+    const trigger = app.querySelector(`[data-${page}-sidebar-trigger]`);
+    const restoreFocus = !visible && !mobile.matches && panel.contains(document.activeElement);
     panel.hidden = !visible;
-    panel.parentElement.classList.toggle("home-sidebar-open", visible);
-    app.querySelector("[data-home-sidebar-trigger]").setAttribute("aria-expanded", String(visible));
-    app.querySelector(".home-sidebar-backdrop").hidden = !drawer;
+    panel.parentElement.classList.toggle("page-sidebar-open", visible);
+    trigger.setAttribute("aria-expanded", String(visible));
+    app.querySelector(".page-sidebar-backdrop").hidden = !drawer;
+    if (restoreFocus) trigger.focus({ preventScroll: true });
   }
   app.querySelector(".main").inert = drawer || document.body.classList.contains("sidebar-open");
 }
-function closeHomeSidebar(restoreFocus = false) {
-  clearTimeout(homeSidebarTimer);
-  homeSidebarPinned = homeSidebarPreview = false;
-  if (sidebarDrag?.kind === "home") finishSidebarDrag();
-  if (!app.querySelector("#home-sidebar")) return;
-  syncHomeSidebar();
-  if (restoreFocus) app.querySelector(mobile.matches ? "[data-menu-button]" : "[data-home-sidebar-trigger]")?.focus({ preventScroll: true });
+function closePageSidebar(restoreFocus = false) {
+  clearTimeout(pageSidebarTimer);
+  pageSidebarPinned = pageSidebarPreview = "";
+  if (sidebarDrag && Object.hasOwn(pageSidebarLabels, sidebarDrag.kind)) finishSidebarDrag();
+  const panel = app.querySelector("[data-page-sidebar]");
+  if (!panel) return;
+  syncPageSidebar();
+  if (restoreFocus) {
+    const trigger = mobile.matches ? "[data-menu-button]" : `[data-${panel.dataset.pageSidebar}-sidebar-trigger]`;
+    app.querySelector(trigger)?.focus({ preventScroll: true });
+  }
 }
-function toggleHomeSidebar() {
-  if (homeSidebarPinned) { closeHomeSidebar(mobile.matches); return; }
-  clearTimeout(homeSidebarTimer);
-  homeSidebarPinned = true;
-  homeSidebarPreview = false;
-  if (route().page !== "home") { go("home"); return; }
-  if (mobile.matches) {
-    setMenu(false, false);
-    app.querySelector("[data-home-sidebar-resize]").focus({ preventScroll: true });
-  } else syncHomeSidebar();
+function togglePageSidebar(page) {
+  if (pageSidebarPinned === page) { closePageSidebar(mobile.matches); return; }
+  clearTimeout(pageSidebarTimer);
+  pageSidebarPinned = page;
+  pageSidebarPreview = "";
+  if (route().page !== page) { go(page); return; }
+  if (mobile.matches) setMenu(false, false);
+  else syncPageSidebar();
+  if (mobile.matches || page === "creation") app.querySelector(`[data-${page}-sidebar-resize]`)?.focus({ preventScroll: true });
 }
 function syncSidebar() {
   const drawerOpen = mobile.matches && document.body.classList.contains("sidebar-open");
@@ -2879,14 +2898,14 @@ function syncSidebar() {
     if (hidden) toggleHost.prepend(toggle);
     else toggleHost.append(toggle);
   }
-  if (sidebarDrag && (mobile.matches && sidebarDrag.kind !== "home" || compact && sidebarDrag.kind === "primary")) finishSidebarDrag();
+  if (sidebarDrag && (mobile.matches && !Object.hasOwn(pageSidebarLabels, sidebarDrag.kind) || compact && sidebarDrag.kind === "primary")) finishSidebarDrag();
   handle.hidden = compact || mobile.matches;
   syncSidebarWidth();
   sidebar.inert = hidden;
   if ((moved && focused === toggle) || (hidden && sidebar.contains(focused)) || (handle.hidden && focused === handle))
     toggle.focus({ preventScroll: true });
   sidebar.setAttribute("aria-hidden", String(hidden));
-  syncHomeSidebar();
+  syncPageSidebar();
   const label = t(expanded ? "收起侧边栏" : "展开侧边栏");
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.setAttribute("aria-label", label);
@@ -2894,7 +2913,7 @@ function syncSidebar() {
 }
 function setMenu(open, restoreFocus = true) {
   if (open && mobile.matches) {
-    closeHomeSidebar();
+    closePageSidebar();
     closeNewChatList(false);
     if (chatPanel) setChatPanel("", false);
     app.querySelector(".row-actions[open]")?.removeAttribute("open");
@@ -2946,8 +2965,8 @@ async function handleAction(target) {
     case "close-menu":
       setMenu(false);
       break;
-    case "close-home-sidebar":
-      closeHomeSidebar(true);
+    case "close-page-sidebar":
+      closePageSidebar(true);
       break;
     case "open-search":
       showSearch();
@@ -3761,36 +3780,37 @@ async function handleAction(target) {
   }
 }
 
-const resizeSelector = "[data-sidebar-resize], [data-chat-list-resize], [data-home-sidebar-resize]";
-const homeSidebarTrigger = "[data-home-sidebar-trigger]";
-const homeSidebarArea = `${homeSidebarTrigger}, #home-sidebar`;
+const resizeSelector = "[data-sidebar-resize], [data-chat-list-resize], .page-sidebar .sidebar-resize";
 function resizeKind(handle) {
-  if (handle.hasAttribute("data-home-sidebar-resize")) return "home";
-  return handle.hasAttribute("data-chat-list-resize") ? "threads" : "primary";
+  return handle.closest("[data-page-sidebar]")?.dataset.pageSidebar ||
+    (handle.hasAttribute("data-chat-list-resize") ? "threads" : "primary");
 }
-app.addEventListener("pointerover", event => {
-  if (event.pointerType !== "mouse" || mobile.matches || homeSidebarPinned || route().page !== "home") return;
-  const zone = event.target.closest(homeSidebarArea);
+function scheduleSidebarPreview(page, opening) {
+  clearTimeout(pageSidebarTimer);
+  pageSidebarTimer = setTimeout(() => {
+    if (route().page !== page || pageSidebarPinned === page) return;
+    pageSidebarPreview = opening ? page : "";
+    syncPageSidebar();
+  }, opening ? 120 : 200);
+}
+function previewPageSidebar(event) {
+  const page = route().page;
+  if (event.pointerType !== "mouse" || mobile.matches || pageSidebarPinned === page || !Object.hasOwn(pageSidebarLabels, page)) return;
+  const trigger = `[data-${page}-sidebar-trigger]`;
+  const area = `${trigger}, #${page}-sidebar`;
+  const zone = event.target.closest(area);
   if (!zone || zone.contains(event.relatedTarget)) return;
-  clearTimeout(homeSidebarTimer);
-  if (zone.matches(homeSidebarTrigger) && !homeSidebarPreview) {
-    homeSidebarTimer = setTimeout(() => {
-      homeSidebarPreview = true;
-      syncHomeSidebar();
-    }, 120);
+  if (event.type === "pointerout") {
+    if (event.relatedTarget instanceof Element && event.relatedTarget.closest(area)) return;
+    clearTimeout(pageSidebarTimer);
+    if (pageSidebarPreview === page && sidebarDrag?.kind !== page) scheduleSidebarPreview(page, false);
+  } else {
+    clearTimeout(pageSidebarTimer);
+    if (zone.matches(trigger) && pageSidebarPreview !== page) scheduleSidebarPreview(page, true);
   }
-});
-app.addEventListener("pointerout", event => {
-  if (event.pointerType !== "mouse" || mobile.matches || homeSidebarPinned || route().page !== "home") return;
-  if (!event.target.closest(homeSidebarArea) || event.relatedTarget instanceof Element && event.relatedTarget.closest(homeSidebarArea)) return;
-  clearTimeout(homeSidebarTimer);
-  if (homeSidebarPreview) {
-    homeSidebarTimer = setTimeout(() => {
-      homeSidebarPreview = false;
-      syncHomeSidebar();
-    }, 200);
-  }
-});
+}
+app.addEventListener("pointerover", previewPageSidebar);
+app.addEventListener("pointerout", previewPageSidebar);
 app.addEventListener("toggle", event => {
   const detail = event.target;
   if (!detail.isConnected) return;
@@ -3811,10 +3831,10 @@ app.addEventListener("pointerdown", event => {
   if (!handle || handle.hidden || event.button !== 0 || !event.isPrimary || sidebarDrag) return;
   event.preventDefault();
   const kind = resizeKind(handle);
+  if (Object.hasOwn(pageSidebarLabels, kind)) clearTimeout(pageSidebarTimer);
   if (kind === "home") {
-    clearTimeout(homeSidebarTimer);
-    homeSidebarPinned = true;
-    homeSidebarPreview = false;
+    pageSidebarPinned = kind;
+    pageSidebarPreview = "";
   }
   const panel = document.getElementById(handle.getAttribute("aria-controls"));
   const startWidth = Math.round(panel.getBoundingClientRect().width);
@@ -3829,7 +3849,11 @@ app.addEventListener("pointermove", event => {
   syncSidebarWidth();
 });
 function endSidebarPointer(event) {
-  if (event.pointerId === sidebarDrag?.pointerId) finishSidebarDrag(event.type === "pointerup");
+  if (!sidebarDrag || event.pointerId !== sidebarDrag.pointerId) return;
+  const creationPreview = sidebarDrag.kind === "creation" && pageSidebarPreview === "creation";
+  finishSidebarDrag(event.type === "pointerup");
+  if (creationPreview && !document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-creation-sidebar-trigger], #creation-sidebar"))
+    scheduleSidebarPreview("creation", false);
 }
 app.addEventListener("pointerup", endSidebarPointer);
 app.addEventListener("pointercancel", endSidebarPointer);
@@ -3849,18 +3873,24 @@ app.addEventListener("keydown", event => {
   }
   event.preventDefault();
   if (kind === "home") {
-    clearTimeout(homeSidebarTimer);
-    homeSidebarPinned = true;
-    homeSidebarPreview = false;
+    clearTimeout(pageSidebarTimer);
+    pageSidebarPinned = kind;
+    pageSidebarPreview = "";
   }
   saveSidebarWidth(width, kind);
 });
 
 document.addEventListener("click", (event) => {
   const modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-  if (!modified && event.target.closest(homeSidebarTrigger)) {
+  if (!modified && event.target.closest("[data-home-sidebar-trigger]")) {
     event.preventDefault();
-    toggleHomeSidebar();
+    togglePageSidebar("home");
+    return;
+  }
+  if (!modified && route().page === "creation" && event.target.closest("[data-creation-sidebar-trigger]") &&
+      (mobile.matches || event.detail === 0 || event.pointerType === "touch")) {
+    event.preventDefault();
+    togglePageSidebar("creation");
     return;
   }
   const target = event.target.closest("[data-action]");
@@ -4257,7 +4287,9 @@ document.addEventListener("change", async (event) => {
 document.addEventListener("keydown", (event) => {
   if (sidebarDrag && event.key === "Escape") {
     event.preventDefault();
+    const creation = sidebarDrag.kind === "creation";
     finishSidebarDrag();
+    if (creation) closePageSidebar(true);
     return;
   }
   if (event.target.id === "global-search") {
@@ -4295,10 +4327,10 @@ document.addEventListener("keydown", (event) => {
       closeNewChatList();
       return;
     }
-    if (homeSidebarPinned || homeSidebarPreview) {
+    if (pageSidebarPinned || pageSidebarPreview) {
       event.preventDefault();
-      const focused = app.querySelector("#home-sidebar")?.contains(document.activeElement);
-      closeHomeSidebar(mobile.matches || focused);
+      const focused = app.querySelector("[data-page-sidebar]")?.contains(document.activeElement);
+      closePageSidebar(mobile.matches || focused);
       return;
     }
   }
@@ -4436,7 +4468,7 @@ dialog.addEventListener("click", (event) => {
 window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
   document.body.classList.remove("sidebar-open");
-  if (route().page !== "home") closeHomeSidebar();
+  if (route().page !== pageSidebarPinned) closePageSidebar();
   threadsDrawerOpen = false;
   chatPanel = "";
   projectPromptQuery = "";
@@ -4444,18 +4476,23 @@ window.addEventListener("hashchange", () => {
   if (route().page === "models") refreshModelConfig(true);
   if (route().page === "knowledge") refreshMaterials(true);
   if (route().page === "settings") void accountView.load(true);
-  const focusTarget = mobile.matches && homeSidebarPinned ? "[data-home-sidebar-resize]" : "#prompt-project-title, #page-title";
+  if (route().page === "creation" && !mobile.matches && matchMedia("(hover: hover)").matches &&
+      app.querySelector("[data-creation-sidebar-trigger]:hover")) scheduleSidebarPreview("creation", true);
+  const focusTarget = mobile.matches && pageSidebarPinned ? `[data-${pageSidebarPinned}-sidebar-resize]` : "#prompt-project-title, #page-title";
   document.querySelector(focusTarget)?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
 mobile.addEventListener("change", () => {
   threadsDrawerOpen = false;
-  closeHomeSidebar();
+  closePageSidebar();
   setMenu(false, false);
   syncNewChatList();
 });
 window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitConversationActions(); });
-window.addEventListener("blur", () => finishSidebarDrag());
+window.addEventListener("blur", () => {
+  finishSidebarDrag();
+  if (pageSidebarPreview === "creation") closePageSidebar();
+});
 render();
 if (initial.warning) toast(initial.warning, true);
 function clearAccountView() {
