@@ -35,6 +35,8 @@ try {
     ["/home-orbit.webp", "image/webp"],
     ["/creation.css", "text/css"],
     ["/creation-art.webp", "image/webp"],
+    ["/utility-pages.js", "javascript"],
+    ["/utility-pages.css", "text/css"],
     ["/favicon.svg", "image/svg+xml"],
   ]) {
     const asset = await get(path);

@@ -9,6 +9,8 @@ for (const name of [
   "home.css",
   "home-orbit.webp",
   "creation.css",
+  "utility-pages.css",
+  "utility-pages.js",
   "creation-art.webp",
   "app.js",
   "core.js",
