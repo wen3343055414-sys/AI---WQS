@@ -1690,18 +1690,18 @@ dialog::backdrop {
 @media (max-width: 760px) {
 }
 
-/* Primary new-conversation navigation and session history. */
-.sidebar-new-chat { width: 100%; min-height: 43px; justify-content: flex-start; margin: 0 0 11px; padding: 11px 15px; gap: 10px; }
-.sidebar-new-chat .icon { width: 18px; height: 18px; }
-.sidebar .sidebar-new-chat {
+/* Primary navigation and session history. */
+.sidebar .nav-link[data-home-sidebar-trigger] {
   color: #fff;
   background: linear-gradient(105deg, #2459c4, #244992);
   border-color: #4b7dd6;
   border-radius: 10px;
   box-shadow: inset 0 1px #b7d0ff32, 0 4px 14px #07132747;
-  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 8px;
 }
-.sidebar .sidebar-new-chat:hover { background: #2a60cb; border-color: #83aeff; }
+.sidebar .nav-link[data-home-sidebar-trigger]:is(:hover, [aria-expanded="true"]) { background: #2a60cb; border-color: #83aeff; }
+.sidebar-new-chat[aria-current="page"] { color: #edf6ff; font-weight: 650; }
 .sidebar :focus-visible { outline-color: var(--sidebar-focus); outline-offset: -3px; }
 .history-total, .history-result-count { color: var(--muted); font-size: 11px; line-height: 1.8; }
 .history-result-count { margin: 0 0 14px; }
@@ -1786,7 +1786,7 @@ dialog::backdrop {
   transition: left .2s ease;
 }
 .sidebar-resize:is(:hover, :focus-visible)::before,
-.sidebar-resizing .sidebar-resize::before {
+.sidebar-resizing .sidebar-resize:focus::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 50%;
@@ -1796,7 +1796,7 @@ dialog::backdrop {
 }
 .sidebar-resize:focus-visible { outline: none; }
 .sidebar-resizing { cursor: col-resize; user-select: none; }
-.sidebar-resizing :is(.sidebar, .workspace, .sidebar-resize) { transition: none; }
+.sidebar-resizing :is(.sidebar, .home-sidebar, .workspace, .sidebar-resize) { transition: none; }
 body.sidebar-collapsed { --sidebar-width: 68px; }
 .sidebar-collapsed .sidebar { --sidebar-padding: 10px; overflow: visible; }
 .sidebar-collapsed .sidebar-header { flex-direction: column; margin-bottom: 15px; }

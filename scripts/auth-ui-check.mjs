@@ -145,12 +145,13 @@ try {
   };
   const assertNavigation = async () => {
     await assertSidebarHeaderToggle();
-    assert.deepEqual(await page.locator("#sidebar nav .nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-      ["#home", "#todo", "#usage", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
+    assert.deepEqual(await page.locator("#sidebar nav a.nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
+      ["#home", "#todo", "#usage", "#creation", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
     assert.equal(await page.locator('#sidebar nav a[href="#usage"]').innerText(), "模型用量");
+    assert.equal(await page.locator('#sidebar nav a[href="#workflows"]').innerText(), "自动化");
     assert.ok(await page.locator("#sidebar").evaluate(element => {
       const start = element.querySelector(".sidebar-new-chat").getBoundingClientRect();
       const home = element.querySelector('a.nav-link[href="#home"]').getBoundingClientRect();
@@ -267,7 +268,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
   assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
   const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
-  assert.equal(await railControls.count(), 12);
+  assert.equal(await railControls.count(), 13);
   assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
     control.title && control.title === control.getAttribute("aria-label") &&
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
@@ -343,7 +344,50 @@ try {
   await page.getByRole("heading", { name: "首页", exact: true }).waitFor();
   const home = page.locator(".main-home");
   const homeNav = page.locator('#sidebar nav a[href="#home"]');
+  const homeSidebar = page.locator("#home-sidebar");
+  const homeResize = page.locator("[data-home-sidebar-resize]");
   assert.equal(await homeNav.getAttribute("aria-current"), "page");
+  assert.equal(await homeNav.getAttribute("aria-expanded"), "false");
+  assert.equal((await homeSidebar.textContent()).trim(), "");
+  assert.equal(await homeSidebar.isVisible(), false);
+  await page.mouse.move(850, 110);
+  assert.match(await homeNav.evaluate(link => getComputedStyle(link).backgroundImage), /linear-gradient/);
+  assert.deepEqual(await page.locator("#sidebar .sidebar-new-chat").evaluate(button => {
+    const style = getComputedStyle(button);
+    return [style.backgroundImage, style.backgroundColor, style.borderTopColor];
+  }), ["none", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+  await homeNav.hover();
+  await homeSidebar.waitFor();
+  await homeSidebar.hover();
+  assert.equal(await homeNav.getAttribute("aria-expanded"), "true");
+  await home.getByRole("heading", { name: "首页", exact: true }).hover();
+  await homeSidebar.waitFor({ state: "hidden" });
+  await homeNav.click();
+  await homeSidebar.waitFor();
+  const handleBounds = await homeResize.boundingBox();
+  const resizeX = handleBounds.x + handleBounds.width / 2, resizeY = handleBounds.y + 280;
+  await page.mouse.move(resizeX, resizeY);
+  await page.mouse.down();
+  await page.mouse.move(resizeX + 52, resizeY);
+  assert.equal(await homeResize.getAttribute("aria-valuenow"), "232");
+  await page.mouse.up();
+  await page.waitForFunction(() => {
+    const panel = document.querySelector("#home-sidebar").getBoundingClientRect();
+    return Math.abs(panel.left - document.querySelector("#sidebar").getBoundingClientRect().right) < 1 &&
+      Math.abs(panel.right - document.querySelector(".workspace").getBoundingClientRect().left) < 1;
+  });
+  await homeResize.press("ArrowLeft");
+  assert.equal(await homeResize.getAttribute("aria-valuenow"), "222");
+  await page.keyboard.press("Escape");
+  await homeSidebar.waitFor({ state: "hidden" });
+  assert.ok(await homeNav.evaluate(link => link === document.activeElement));
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await homeSidebar.isVisible(), false);
+  await homeNav.click();
+  assert.equal(await homeResize.getAttribute("aria-valuenow"), "222");
+  await page.screenshot({ path: path.join(output, "home-sidebar-desktop.png") });
+  await homeNav.click();
+  await homeSidebar.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.querySelector(".home-hero-art")?.naturalWidth > 0);
   const recent = home.getByRole("region", { name: "最近对话", exact: true });
   await recent.getByRole("link", { name: "整理产品方案", exact: true }).waitFor();
@@ -351,6 +395,7 @@ try {
     ["#chat/" + newerSessionId, "#chat/" + olderSessionId]);
   assert.deepEqual(await home.locator(".home-shortcut").evaluateAll(links => links.map(link => link.getAttribute("href"))),
     ["#chat", "#projects", "#workflows", "#knowledge"]);
+  await home.getByRole("link", { name: "自动化", exact: true }).waitFor();
   const homeSearch = home.getByRole("button", { name: "搜索工作空间", exact: true });
   await homeSearch.click();
   await quickInput.waitFor();
@@ -362,6 +407,31 @@ try {
   await page.locator('#sidebar nav a[href="#usage"]').click();
   await page.getByRole("heading", { name: "模型用量", exact: true }).waitFor();
   await page.waitForURL("**/#usage");
+  await homeNav.hover();
+  assert.equal(await homeSidebar.count(), 0);
+  await homeNav.click();
+  await homeSidebar.waitFor();
+  await page.locator('#sidebar nav a[href="#creation"]').click();
+  await page.waitForURL("**/#creation");
+  await page.getByRole("heading", { name: "AI 创作", exact: true }).waitFor();
+  assert.equal(await homeSidebar.count(), 0);
+  await page.waitForFunction(() => document.querySelector(".creation-hero img")?.naturalWidth === 1200);
+  const brief = page.getByLabel("创作需求", { exact: true });
+  const continueInChat = page.getByRole("button", { name: "带入新对话", exact: true });
+  assert.equal(await continueInChat.isDisabled(), true);
+  await brief.fill("介绍本周发布的应用功能");
+  await page.getByRole("button", { name: "电影感海报", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "图像提示词", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.match(await brief.inputValue(), /雨夜天桥/);
+  await page.getByRole("button", { name: "文案", exact: true }).click();
+  assert.equal(await brief.inputValue(), "介绍本周发布的应用功能");
+  await page.getByRole("button", { name: "30 秒短片", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "视频脚本", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.screenshot({ path: path.join(output, "creation-desktop.png") });
+  await continueInChat.click();
+  await page.waitForURL("**/#new-chat");
+  assert.match(await page.locator("#message-input").inputValue(), /视频脚本[\s\S]*30 秒的手冲咖啡/);
+  await page.locator("#message-input").fill("");
   await page.locator("#sidebar .brand").click();
   await home.getByRole("heading", { name: "首页", exact: true }).waitFor();
   await home.getByRole("button", { name: "新对话", exact: true }).click();
@@ -927,6 +997,14 @@ try {
     assert.ok(await home.evaluate(main => main.scrollWidth === main.clientWidth && document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await home.locator(".home-shortcut-grid").evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(" ").length), 2);
     await page.screenshot({ path: path.join(output, "navigation-home-mobile-" + width + ".png") });
+    await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
+    await homeNav.click();
+    await homeSidebar.waitFor();
+    assert.ok(await homeResize.evaluate(handle => document.activeElement === handle && document.querySelector(".main").inert));
+    await homeResize.press("End");
+    assert.ok(await homeSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
+    await page.locator(".home-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
+    await homeSidebar.waitFor({ state: "hidden" });
     await openQuickSearch();
     await quickInput.fill("整理");
     await quickResults.getByRole("option", { name: /整理产品方案/ }).waitFor();
@@ -1204,6 +1282,9 @@ try {
     await settingsPage.locator('#sidebar nav a[href="#home"]').click();
     await settingsPage.getByRole("heading", { name: "Home", exact: true }).waitFor();
     await settingsPage.getByRole("region", { name: "Pending tasks", exact: true }).waitFor();
+    await settingsPage.locator('#sidebar a[href="#creation"]').click();
+    await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
+    await settingsPage.getByRole("button", { name: "Image prompt", exact: true }).waitFor();
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
     assert.equal(await settingsPage.locator("#message-input").getAttribute("placeholder"), "Ask a question or describe what you want to do…");
@@ -1256,6 +1337,7 @@ try {
   } finally { await settingsContext.close(); }
   assert.deepEqual(errors, []);
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
+  console.log("Home sidebar and AI Studio passed: hover and pinned states, drag and keyboard resizing, mobile dismissal, templates, independent briefs and draft handoff.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");

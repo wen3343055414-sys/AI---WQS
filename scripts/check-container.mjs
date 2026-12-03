@@ -33,6 +33,8 @@ try {
     ["/styles.css", "text/css"],
     ["/home.css", "text/css"],
     ["/home-orbit.webp", "image/webp"],
+    ["/creation.css", "text/css"],
+    ["/creation-art.webp", "image/webp"],
     ["/favicon.svg", "image/svg+xml"],
   ]) {
     const asset = await get(path);
