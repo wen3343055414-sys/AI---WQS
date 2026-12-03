@@ -1796,7 +1796,33 @@ dialog::backdrop {
 }
 .sidebar-resize:focus-visible { outline: none; }
 .sidebar-resizing { cursor: col-resize; user-select: none; }
-.sidebar-resizing :is(.sidebar, .home-sidebar, .workspace, .sidebar-resize) { transition: none; }
+.sidebar-resizing :is(.sidebar, .page-sidebar, .workspace, .sidebar-resize) { transition: none; }
+.page-sidebar {
+  position: fixed;
+  inset: 0 auto 0 var(--sidebar-width);
+  width: var(--page-sidebar-width, 180px);
+  z-index: 27;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  transition: left .2s ease;
+}
+.page-sidebar .sidebar-resize {
+  position: absolute;
+  inset: 0 -6px 0 auto;
+  transform: none;
+}
+@media (min-width: 761px) {
+  .page-sidebar-open > .workspace { margin-left: calc(var(--sidebar-width) + var(--page-sidebar-width)); }
+}
+@media (max-width: 760px) {
+  body:has(.page-sidebar-open) { overflow: hidden; }
+  .page-sidebar { inset: 62px auto 0 0; z-index: 30; box-shadow: var(--panel-shadow); }
+  .page-sidebar-backdrop { position: fixed; inset: 62px 0 0; z-index: 29; background: #15182c65; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-sidebar { transition: none; }
+}
+
 body.sidebar-collapsed { --sidebar-width: 68px; }
 .sidebar-collapsed .sidebar { --sidebar-padding: 10px; overflow: visible; }
 .sidebar-collapsed .sidebar-header { flex-direction: column; margin-bottom: 15px; }
