@@ -159,6 +159,7 @@ const nav = [
   ["tasks", "历史对话", "history"],
   ["settings", "设置", "settings"],
 ];
+const creationSidebarPages = ["chat", "projects"];
 const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析", "recycle-bin": "回收站" };
 const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
 const CREATION_BRIEF_LIMIT = 4000;
@@ -2329,7 +2330,8 @@ function workspaceSidebar(page) {
       ${workspaceNavLink(home, page)}
       ${button("new-chat", `<span class="sidebar-nav-label">${t("新对话")}</span>`, "plus", "nav-link sidebar-new-chat",
         `aria-label="${t("新对话")}" title="${t("新对话")}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
-      ${links.filter(([id]) => id !== "settings" && id !== "tasks" && id !== "chat").map(link => workspaceNavLink(link, page)).join("")}
+      ${links.filter(([id]) => id !== "settings" && id !== "tasks" && !creationSidebarPages.includes(id))
+        .map(link => workspaceNavLink(link, page)).join("")}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
       <a href="#settings" class="nav-link sidebar-settings${["settings", "tasks", "recycle-bin"].includes(page) ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
@@ -2343,7 +2345,7 @@ function renderPageSidebar(page) {
   const labels = pageSidebarLabels[page];
   return `<aside class="page-sidebar" id="${page}-sidebar" data-page-sidebar="${page}" aria-label="${t(labels.label)}" hidden>
     ${page === "creation" ? `<nav class="creation-sidebar-nav" aria-label="${t("AI 创作")}">
-      ${workspaceNavLink(nav.find(([id]) => id === "chat"), page)}
+      ${creationSidebarPages.map(id => workspaceNavLink(nav.find(([key]) => key === id), page)).join("")}
     </nav>` : ""}
     <div class="sidebar-resize" data-${page}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
       aria-controls="${page}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[page].min}"></div>

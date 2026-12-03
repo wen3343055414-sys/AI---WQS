@@ -13,6 +13,8 @@
   background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 8%, transparent), transparent 220px), var(--surface);
 }
 .creation-sidebar-nav {
+  display: grid;
+  gap: 3px;
   margin-top: 67px;
   padding: 13px 11px;
   border-top: 1px solid var(--line);
