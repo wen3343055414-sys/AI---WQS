@@ -1806,6 +1806,22 @@ dialog::backdrop {
   background: var(--surface);
   transition: left .2s ease;
 }
+.page-sidebar-nav {
+  --sidebar-label: var(--muted);
+  position: absolute;
+  inset: 67px 0 0;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 13px 11px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.page-sidebar-nav .nav-link { margin: 0; }
+.page-sidebar-nav .nav-link:hover { color: var(--text); background: var(--tint); }
+.page-sidebar-nav .sidebar-nav-label { white-space: normal; overflow-wrap: anywhere; }
 .page-sidebar .sidebar-resize {
   position: absolute;
   inset: 0 -6px 0 auto;
@@ -1817,6 +1833,7 @@ dialog::backdrop {
 @media (max-width: 760px) {
   body:has(.page-sidebar-open) { overflow: hidden; }
   .page-sidebar { inset: 62px auto 0 0; z-index: 30; box-shadow: var(--panel-shadow); }
+  .page-sidebar-nav { inset-block-start: 0; border-top: 0; }
   .page-sidebar-backdrop { position: fixed; inset: 62px 0 0; z-index: 29; background: #15182c65; }
 }
 @media (prefers-reduced-motion: reduce) {
