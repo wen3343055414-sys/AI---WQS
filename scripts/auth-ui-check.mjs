@@ -143,10 +143,11 @@ try {
         bounds.right <= sidebar.right && bounds.left >= sidebar.left;
     }), "The toggle must sit to the right of the brand inside the sidebar");
   };
+  const navigationHrefs = ["#home", "#todo", "#usage", "#creation", "#chat", "#projects", "#models",
+    "#workflows", "#knowledge", "#plugins", "#computer", "#more", "#tasks"];
   const assertNavigation = async () => {
     await assertSidebarHeaderToggle();
-    assert.deepEqual(await page.locator("#sidebar nav a.nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-      ["#home", "#todo", "#usage", "#creation", "#chat", "#projects", "#models", "#workflows", "#knowledge", "#plugins", "#tasks"]);
+    assert.deepEqual(await page.locator("#sidebar nav a.nav-link").evaluateAll(links => links.map(link => link.getAttribute("href"))), navigationHrefs);
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').innerText(), "历史对话");
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
@@ -268,7 +269,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
   assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
   const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
-  assert.equal(await railControls.count(), 13);
+  assert.equal(await railControls.count(), navigationHrefs.length + 2);
   assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
     control.title && control.title === control.getAttribute("aria-label") &&
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
@@ -402,6 +403,41 @@ try {
   await page.keyboard.press("Escape");
   assert.ok(await homeSearch.evaluate(element => element === document.activeElement));
   await page.screenshot({ path: path.join(output, "navigation-home-desktop.png") });
+  const computerNav = page.locator('#sidebar nav a[href="#computer"]');
+  const moreNav = page.locator('#sidebar nav a[href="#more"]');
+  await computerNav.click();
+  await page.getByRole("heading", { name: "电脑操作中心", exact: true }).waitFor();
+  assert.equal(await computerNav.getAttribute("aria-current"), "page");
+  const connection = page.getByRole("region", { name: "工作台连接", exact: true });
+  assert.equal(await connection.locator("[data-server-version]").textContent(), "auth-preview");
+  const check = connection.getByRole("button", { name: "检查连接", exact: true });
+  const result = connection.getByRole("status");
+  const rejectCheck = route => route.fulfill({ status: 503, json: { message: "联调连接暂不可用" } });
+  await page.route("**/api/status", rejectCheck);
+  await check.click();
+  await result.filter({ hasText: "暂时无法连接工作台服务" }).waitFor();
+  await page.unroute("**/api/status", rejectCheck);
+  await check.click();
+  await result.filter({ hasText: "工作台服务可达" }).waitFor();
+  const computerBackup = page.waitForEvent("download");
+  await page.getByRole("button", { name: "数据备份", exact: true }).click();
+  assert.ok(JSON.parse(await readFile(await (await computerBackup).path(), "utf8")).sessions.some(item => item.id === olderSessionId));
+  await moreNav.click();
+  await page.getByRole("heading", { name: "更多", exact: true }).waitFor();
+  assert.equal(await moreNav.getAttribute("aria-current"), "page");
+  const featureSearch = page.getByRole("searchbox", { name: "搜索功能", exact: true });
+  await featureSearch.fill("分析简报");
+  assert.equal(await page.locator("#more-results .utility-card").count(), 1);
+  await page.getByRole("link", { name: "信息收集与分析", exact: true }).waitFor();
+  await featureSearch.fill("暂无匹配的功能关键词");
+  await page.getByRole("status").filter({ hasText: "没有匹配的功能" }).waitFor();
+  await featureSearch.fill("");
+  await page.getByRole("button", { name: "使用帮助", exact: true }).click();
+  await page.getByRole("dialog", { name: "欢迎使用智作台" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "提示词库", exact: true }).click();
+  await page.getByRole("heading", { name: "提示词库", exact: true }).waitFor();
+  await page.locator("#sidebar .brand").click();
   await recent.getByRole("link", { name: "整理产品方案", exact: true }).click();
   await page.waitForURL("**/#chat/" + olderSessionId);
   await page.locator('#sidebar nav a[href="#usage"]').click();
@@ -990,6 +1026,14 @@ try {
   await waitDesktopSidebar(true);
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    await page.goto(base + "/#computer");
+    await page.getByRole("heading", { name: "电脑操作中心", exact: true }).waitFor();
+    assert.ok(await page.locator(".computer-center").evaluate(panel => panel.scrollWidth <= panel.clientWidth));
+    await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
+    await moreNav.click();
+    await page.getByRole("heading", { name: "更多", exact: true }).waitFor();
+    assert.ok(await page.locator(".utility-page").evaluate(panel => panel.scrollWidth <= panel.clientWidth));
+    if (width === 320) await page.screenshot({ path: path.join(output, "more-mobile-320.png") });
     await page.goto(base + "/#home");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator(".topbar [data-menu-button]").count(), 1);
@@ -1136,6 +1180,12 @@ try {
     assert.ok((await saved).ok());
   };
   await selectTheme("深色");
+  await computerNav.click();
+  await page.getByRole("heading", { name: "电脑操作中心", exact: true }).waitFor();
+  await page.screenshot({ path: path.join(output, "computer-center-dark.png") });
+  await moreNav.click();
+  await page.getByRole("heading", { name: "更多", exact: true }).waitFor();
+  await page.screenshot({ path: path.join(output, "more-dark.png") });
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
   await projectsLink.click();
   await page.locator(".prompt-project-card").first().waitFor();
@@ -1285,6 +1335,14 @@ try {
     await settingsPage.locator('#sidebar a[href="#creation"]').click();
     await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
     await settingsPage.getByRole("button", { name: "Image prompt", exact: true }).waitFor();
+    await settingsPage.locator('#sidebar a[href="#computer"]').click();
+    await settingsPage.getByRole("heading", { name: "Computer center", exact: true }).waitFor();
+    await settingsPage.getByRole("button", { name: "Check connection", exact: true }).click();
+    await settingsPage.getByRole("status").filter({ hasText: "Workspace service reachable" }).waitFor();
+    await settingsPage.locator('#sidebar a[href="#more"]').click();
+    await settingsPage.getByRole("searchbox", { name: "Search features", exact: true }).fill("PROMPT");
+    await settingsPage.getByRole("link", { name: "Prompt library", exact: true }).waitFor();
+    assert.equal(await settingsPage.locator("#more-results .utility-card").count(), 1);
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
     assert.equal(await settingsPage.locator("#message-input").getAttribute("placeholder"), "Ask a question or describe what you want to do…");
@@ -1339,6 +1397,7 @@ try {
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
   console.log("Home sidebar and AI Studio passed: hover and pinned states, drag and keyboard resizing, mobile dismissal, templates, independent briefs and draft handoff.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
+  console.log("Computer center and More passed: sidebar order, live connection check and error, backup, search, linked pages, localization and narrow screens.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar resize passed: live pointer movement, width limits, keyboard and Escape, retained draft, reload and responsive preferences.");
