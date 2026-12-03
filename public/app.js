@@ -160,6 +160,7 @@ const nav = [
   ["settings", "设置", "settings"],
 ];
 const creationSidebarPages = ["chat", "projects"];
+const mainSidebarPages = nav.filter(([id]) => !["home", "settings", "tasks"].includes(id) && !creationSidebarPages.includes(id));
 const internalPageTitles = { "new-chat": "新对话", prompts: "提示词库", intelligence: "信息收集与分析", "recycle-bin": "回收站" };
 const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
 const CREATION_BRIEF_LIMIT = 4000;
@@ -2316,8 +2317,15 @@ function workspaceNavLink([id, label, name], page) {
       id === "creation" ? `<span class="sidebar-disclosure">${icon("chevron")}</span>` : ""}</a>`;
 }
 
+function workspaceNavItems(page) {
+  const newChat = t("新对话");
+  return `${button("new-chat", `<span class="sidebar-nav-label">${newChat}</span>`, "plus", "nav-link sidebar-new-chat",
+    `aria-label="${newChat}" title="${newChat}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
+    ${mainSidebarPages.map(link => workspaceNavLink(link, page)).join("")}`;
+}
+
 function workspaceSidebar(page) {
-  const [home, ...links] = nav;
+  const [home] = nav;
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
       <a class="brand" href="#home" aria-label="${t("智作台首页")}" title="${t("智作台首页")}">
@@ -2328,10 +2336,7 @@ function workspaceSidebar(page) {
     </div>
     <nav aria-label="${t("工作空间导航")}">
       ${workspaceNavLink(home, page)}
-      ${button("new-chat", `<span class="sidebar-nav-label">${t("新对话")}</span>`, "plus", "nav-link sidebar-new-chat",
-        `aria-label="${t("新对话")}" title="${t("新对话")}" ${page === "new-chat" ? 'aria-current="page"' : ""}`)}
-      ${links.filter(([id]) => id !== "settings" && id !== "tasks" && !creationSidebarPages.includes(id))
-        .map(link => workspaceNavLink(link, page)).join("")}
+      ${workspaceNavItems(page)}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
       <a href="#settings" class="nav-link sidebar-settings${["settings", "tasks", "recycle-bin"].includes(page) ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
@@ -2343,10 +2348,11 @@ function workspaceSidebar(page) {
 function renderPageSidebar(page) {
   if (!Object.hasOwn(pageSidebarLabels, page)) return "";
   const labels = pageSidebarLabels[page];
+  const home = page === "home";
+  const links = home ? workspaceNavItems(page) :
+    creationSidebarPages.map(id => workspaceNavLink(nav.find(([key]) => key === id), page)).join("");
   return `<aside class="page-sidebar" id="${page}-sidebar" data-page-sidebar="${page}" aria-label="${t(labels.label)}" hidden>
-    ${page === "creation" ? `<nav class="creation-sidebar-nav" aria-label="${t("AI 创作")}">
-      ${creationSidebarPages.map(id => workspaceNavLink(nav.find(([key]) => key === id), page)).join("")}
-    </nav>` : ""}
+    <nav class="page-sidebar-nav" aria-label="${t(home ? "首页" : "AI 创作")}">${links}</nav>
     <div class="sidebar-resize" data-${page}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
       aria-controls="${page}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[page].min}"></div>
   </aside><button type="button" class="page-sidebar-backdrop ${page}-sidebar-backdrop" data-action="close-page-sidebar"
@@ -2923,7 +2929,7 @@ function togglePageSidebar(page) {
   if (route().page !== page) { go(page); return; }
   if (mobile.matches) setMenu(false, false);
   else syncPageSidebar();
-  if (mobile.matches || page === "creation") focusPageSidebar(page);
+  focusPageSidebar(page);
 }
 function syncSidebar() {
   const drawerOpen = mobile.matches && document.body.classList.contains("sidebar-open");
@@ -2963,7 +2969,7 @@ function setMenu(open, restoreFocus = true) {
   }
   document.body.classList.toggle("sidebar-open", mobile.matches && open);
   syncSidebar();
-  if (mobile.matches && open) document.querySelector(".sidebar-new-chat").focus();
+  if (mobile.matches && open) app.querySelector("#sidebar .sidebar-new-chat").focus();
   else if (restoreFocus) document.querySelector("[data-menu-button]").focus();
 }
 function toggleSidebar() {
@@ -3927,8 +3933,9 @@ document.addEventListener("click", (event) => {
     togglePageSidebar("home");
     return;
   }
-  if (!modified && event.target.closest("[data-creation-sidebar-trigger]") &&
-      (route().page === "creation" || mobile.matches || event.detail === 0 || event.pointerType === "touch")) {
+  const creationTrigger = event.target.closest("[data-creation-sidebar-trigger]");
+  if (!modified && creationTrigger && (route().page === "creation" || creationTrigger.closest("#home-sidebar") ||
+      mobile.matches || event.detail === 0 || event.pointerType === "touch")) {
     event.preventDefault();
     togglePageSidebar("creation");
     return;
@@ -4515,7 +4522,7 @@ window.addEventListener("hashchange", () => {
   if (route().page === "settings") void accountView.load(true);
   if (route().page === "creation" && !mobile.matches && matchMedia("(hover: hover)").matches &&
       app.querySelector("[data-creation-sidebar-trigger]:hover")) scheduleSidebarPreview("creation", true);
-  if (pageSidebarPinned && (mobile.matches || pageSidebarPinned === "creation")) focusPageSidebar(pageSidebarPinned);
+  if (pageSidebarPinned) focusPageSidebar(pageSidebarPinned);
   else document.querySelector("#prompt-project-title, #page-title")?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
