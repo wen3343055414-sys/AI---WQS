@@ -113,9 +113,6 @@
   .data-center-panel .segmented button { padding-inline: 6px; }
   .data-center-manage { align-items: flex-start; }
 }
-@media (max-width: 760px) {
-  .workspace:has(> .main-data-center) { transition: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   .data-center-metric { transition: none; }
 }

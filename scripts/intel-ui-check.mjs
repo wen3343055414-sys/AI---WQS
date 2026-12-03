@@ -152,6 +152,8 @@ try {
 
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 860 });
+    const workspace = page.locator('.workspace');
+    assert.equal(await workspace.evaluate(el => el.getBoundingClientRect().left), 0, 'The mobile drawer must not offset the workspace');
     await view('信息流').click();
     assert.ok(await page.locator('.main').evaluate(el => el.scrollWidth <= el.clientWidth));
     if (width === 390) await picture('overview-mobile');
