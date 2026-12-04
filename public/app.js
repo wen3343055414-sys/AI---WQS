@@ -297,7 +297,6 @@ const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
 const hoverAvailable = matchMedia("(hover: hover)");
 const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
-const THREADS_VIEW_KEY = "zhizuotai.new-chat.sidebar.hidden.v1";
 const sidebarSizes = {
   primary: { key: "zhizuotai.sidebar.width.v1", min: 180, max: 400, preferred: null },
   threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
@@ -312,15 +311,16 @@ const pageSidebarLabels = {
   workflows: { label: "自动化侧栏", resize: "调整自动化侧栏宽度", close: "关闭自动化侧栏" },
   "data-center": { label: "数据中心侧栏", resize: "调整数据中心侧栏宽度", close: "关闭数据中心侧栏" },
 };
-let sidebarCollapsed = false, threadsHidden = false, threadsDrawerOpen = false;
+let sidebarCollapsed = false;
+let threadsSidebar = null, threadsSidebarTimer;
 let sidebarDrag = null;
 let pageSidebarPinned = "", pageSidebarPreview = "", pageSidebarTimer;
 const openPageSidebarSelector = "[data-page-sidebar]:not([hidden])";
 const pageSidebarTriggerSelector = "#sidebar [data-page-sidebar-trigger]";
+const threadsTriggerSelector = "[data-new-chat-list-trigger]";
 const threadSections = new Set(["projects"]);
 try {
   sidebarCollapsed = localStorage.getItem(SIDEBAR_VIEW_KEY) === "true";
-  threadsHidden = localStorage.getItem(THREADS_VIEW_KEY) === "true";
   for (const size of Object.values(sidebarSizes)) {
     const width = Number(localStorage.getItem(size.key));
     if (Number.isInteger(width) && width >= size.min && width <= size.max) size.preferred = width;
@@ -2097,15 +2097,18 @@ function chatMessagePanel(session, showWelcome = true, room = false) {
     ${room ? `<div id="chat-live-answers">${LiveAnswers(roomRun(session), chatModelAvatar)}</div>` : ""}
     <div id="chat-request-status">${chatRequestNotice(session)}</div></div></div>`;
 }
-function newChatPage() {
-  const session = chatSession();
-  const list = NewChatSidebar({ currentId: session?.id, sessions: sortedConversations().filter(item => conversationPage(item) === "new-chat"),
-    projects: state.promptProjects || [], folded: threadSections, icon, button, actions: chatSessionActions });
-  return `<div class="new-chat-workspace">${list}
+function newChatList(currentId, populated = true) {
+  return NewChatSidebar({ currentId,
+    sessions: populated ? sortedConversations().filter(item => conversationPage(item) === "new-chat") : [],
+    projects: populated ? state.promptProjects || [] : [], folded: threadSections, icon, button, actions: chatSessionActions });
+}
+function renderNewChatList(currentId) {
+  const populated = Boolean(threadsSidebar);
+  return `<div class="new-chat-rail" data-populated="${populated}" hidden>${newChatList(currentId, populated)}
     <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
       aria-controls="new-chat-list" aria-label="${t("调整对话侧栏宽度")}" aria-valuemin="${sidebarSizes.threads.min}" hidden></div>
-    <button type="button" class="new-chat-list-backdrop" data-action="close-new-chat-list" aria-label="${t("关闭对话侧栏")}" tabindex="-1" hidden></button>
-    <div class="new-chat-pane">${newChatConversation(session)}</div></div>`;
+  </div><button type="button" class="new-chat-list-backdrop" data-action="close-new-chat-list"
+    aria-label="${t("关闭对话侧栏")}" tabindex="-1" hidden></button>`;
 }
 function newChatConversation(session) {
   if (session) return `<section class="new-chat new-chat-thread" aria-labelledby="page-title">
@@ -2434,7 +2437,8 @@ function workspaceNavItem([id, label, name], page, primary = false) {
   const status = current ? 'aria-current="page"' : "";
   const labelSpan = `<span class="sidebar-nav-label">${title}</span>`;
   if (id === "new-chat") return button("new-chat", labelSpan, name, "nav-link sidebar-new-chat",
-    `aria-label="${title}" title="${title}" ${status}`);
+    `aria-label="${title}" title="${title}" ${status} ${primary ? "" :
+      'data-new-chat-list-trigger aria-controls="new-chat-list" aria-expanded="false" aria-keyshortcuts="ArrowRight"'}`);
   const hasSidebar = Object.hasOwn(pageSidebarLabels, id) && (primary || id === "creation");
   return `<a class="nav-link${current ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
     ${status} ${hasSidebar ? `data-page-sidebar-trigger="${id}" aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}${labelSpan}${
@@ -2504,22 +2508,24 @@ function render() {
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
     ${Object.keys(pageSidebarPages).map(kind => renderPageSidebar(kind, page)).join("")}
     <div class="workspace">
-      <header class="topbar">${page === "new-chat" ? iconButton("toggle-new-chat-list", t("显示对话侧栏"), "sidebar-open",
-        'aria-controls="new-chat-list" aria-expanded="false" data-new-chat-toggle') : ""}</header>
-      <main class="main${pageLayout}" id="main" tabindex="-1">
-        <div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}>
-          <span>${t("其他页面有新修改。本页内容已保留，请选择同步版本。")}</span>
-          <button type="button" class="btn" data-action="export-all">${t("导出本页副本")}</button>
-          <button type="button" class="btn" data-sync="use-server">${t("采用服务器版本")}</button>
-          <button type="button" class="btn" data-sync="use-local">${t("保留本页内容")}</button>
-        </div>
-        <div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}>
-          <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
-          <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
-        </div>
-        ${{ home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
-          computer: comingSoonPage, more: comingSoonPage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": newChatPage, settings: settingsPage }[page]()}
-      </main>
+      <header class="topbar"></header>
+      <div class="workspace-body">
+        ${renderNewChatList(page === "new-chat" ? session?.id : undefined)}
+        <main class="main${pageLayout}" id="main" tabindex="-1">
+          <div id="sync-conflict" class="sync-banner" ${sync?.conflict ? "" : "hidden"}>
+            <span>${t("其他页面有新修改。本页内容已保留，请选择同步版本。")}</span>
+            <button type="button" class="btn" data-action="export-all">${t("导出本页副本")}</button>
+            <button type="button" class="btn" data-sync="use-server">${t("采用服务器版本")}</button>
+            <button type="button" class="btn" data-sync="use-local">${t("保留本页内容")}</button>
+          </div>
+          <div id="sync-version" class="sync-banner" ${newServerVersion ? "" : "hidden"}>
+            <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
+            <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
+          </div>
+          ${{ home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
+            computer: comingSoonPage, more: comingSoonPage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: settingsPage }[page]()}
+        </main>
+      </div>
     </div>
   </div>`;
   if (showCalls && page === "plugins") app.querySelector(".plugin-recent")?.setAttribute("open", "");
@@ -2528,7 +2534,6 @@ function render() {
   if (page === "recycle-bin") void recycleView.load();
   if (page === "settings" || page === "chat") void accountView.load();
   syncSidebar();
-  syncNewChatList();
   workflows.mount();
   intel.mount();
   usage.mount();
@@ -2588,11 +2593,13 @@ function confirmDialog(title, description, label, fn) {
 function conversationMenuFocus(id) {
   const page = route().page;
   let control;
-  if (page === "new-chat") {
-    const row = app.querySelector(`[data-new-chat-session="${CSS.escape(id)}"]`);
-    const section = row?.closest("[data-new-chat-section]");
-    control = section?.open ? row.querySelector(".row-actions summary") : section?.querySelector("summary");
-    if (!control?.getClientRects().length) control = app.querySelector("[data-new-chat-toggle]");
+  const threads = app.querySelector(".new-chat-rail:not([hidden])");
+  const thread = threads?.querySelector(`[data-new-chat-session="${CSS.escape(id)}"]`);
+  if (thread || (threads && !id) || page === "new-chat") {
+    const section = thread?.closest("[data-new-chat-section]");
+    control = section?.open ? thread.querySelector(".row-actions summary") : section?.querySelector("summary");
+    if (!control?.getClientRects().length) control = threads?.querySelector(".new-chat-list-create");
+    if (!control) control = currentThreadsTrigger() || app.querySelector("#page-title");
   } else if (page === "tasks") {
     control = app.querySelector(`[data-history-session="${CSS.escape(id)}"] summary`) || app.querySelector("#history-search");
   } else {
@@ -2923,7 +2930,7 @@ function syncSidebarWidth() {
     panel.parentElement.style.setProperty("--page-sidebar-width", `${width}px`);
     resizeValue(panel.querySelector(".sidebar-resize"), limit, width);
   }
-  const threads = mobile.matches ? null : app.querySelector(".new-chat-workspace");
+  const threads = app.querySelector(".workspace-body[data-threads-sidebar='docked']");
   if (threads) {
     const max = sidebarWidthLimit("threads");
     const width = currentSidebarWidth("threads", max);
@@ -2966,43 +2973,53 @@ function fitConversationActions(menu = app.querySelector(`:is(${conversationRail
   menu.toggleAttribute("data-open-up", up);
   list.style.maxBlockSize = `${Math.max(0, Math.floor(up ? above : below))}px`;
 }
+function currentThreadsTrigger() {
+  return app.querySelector(`${openPageSidebarSelector} ${threadsTriggerSelector}`);
+}
 function syncNewChatList() {
-  const workspace = app.querySelector(".new-chat-workspace");
-  if (!workspace) return;
-  const drawer = mobile.matches && threadsDrawerOpen;
-  const visible = mobile.matches ? drawer : !threadsHidden;
-  const panel = workspace.querySelector("#new-chat-list");
-  panel.hidden = !visible;
-  workspace.dataset.listVisible = String(visible);
-  workspace.querySelector(".new-chat-pane").inert = drawer;
+  const workspace = app.querySelector(".workspace-body");
+  const parent = app.querySelector(openPageSidebarSelector);
+  const trigger = currentThreadsTrigger();
+  if (threadsSidebar && threadsSidebar.source !== parent?.dataset.pageSidebar) threadsSidebar = null;
+  const drawer = threadsSidebar?.mode === "drawer";
+  const rail = workspace.querySelector(".new-chat-rail");
+  const restoreFocus = !threadsSidebar && rail.contains(document.activeElement);
+  rail.hidden = !threadsSidebar;
+  workspace.dataset.threadsSidebar = drawer ? "drawer" : threadsSidebar ? "docked" : "";
   workspace.querySelector(".new-chat-list-backdrop").hidden = !drawer;
-  workspace.querySelector("[data-chat-list-resize]").hidden = mobile.matches || !visible;
-  const toggle = app.querySelector("[data-new-chat-toggle]");
-  const label = t(visible ? "隐藏对话侧栏" : "显示对话侧栏");
-  toggle.setAttribute("aria-expanded", String(visible));
-  toggle.setAttribute("aria-label", label);
-  toggle.title = label;
-  toggle.innerHTML = icon(visible ? "sidebar-close" : "sidebar-open");
-  syncSidebarWidth();
-}
-function closeNewChatList(focus = true) {
-  if (!threadsDrawerOpen) return;
-  threadsDrawerOpen = false;
-  syncNewChatList();
-  if (focus) app.querySelector("[data-new-chat-toggle]")?.focus();
-}
-function toggleNewChatList() {
-  if (mobile.matches) {
-    if (threadsDrawerOpen) { closeNewChatList(); return; }
-    setMenu(false, false);
-    threadsDrawerOpen = true;
-  } else {
-    finishSidebarDrag();
-    threadsHidden = !threadsHidden;
-    try { localStorage.setItem(THREADS_VIEW_KEY, String(threadsHidden)); } catch { /* The current layout still applies. */ }
+  workspace.querySelector("[data-chat-list-resize]").hidden = !threadsSidebar || drawer;
+  if (parent) parent.inert = drawer;
+  workspace.querySelector(".main").inert = drawer ||
+    (mobile.matches && (Boolean(parent) || document.body.classList.contains("sidebar-open")));
+  for (const control of app.querySelectorAll(threadsTriggerSelector)) {
+    control.setAttribute("aria-expanded", String(Boolean(threadsSidebar) && trigger === control));
   }
+  syncSidebarWidth();
+  updateRoomPanels();
+  if (restoreFocus) (trigger || app.querySelector("#page-title"))?.focus({ preventScroll: true });
+}
+function openNewChatList(trigger, mode) {
+  const source = trigger.closest("[data-page-sidebar]").dataset.pageSidebar;
+  const rail = app.querySelector(".new-chat-rail");
+  if (rail.dataset.populated === "false") {
+    const current = route();
+    rail.querySelector("#new-chat-list").outerHTML = newChatList(current.page === "new-chat" ? current.id : undefined);
+    rail.dataset.populated = "true";
+  }
+  clearTimeout(threadsSidebarTimer);
+  clearTimeout(pageSidebarTimer);
+  threadsSidebar = { source, mode };
   syncNewChatList();
-  if (threadsDrawerOpen) app.querySelector(".new-chat-list-create")?.focus();
+  if (mode !== "hover") app.querySelector(".new-chat-list-create").focus({ preventScroll: true });
+}
+function closeNewChatList(focus = false) {
+  clearTimeout(threadsSidebarTimer);
+  if (!threadsSidebar) return;
+  const restoreTrigger = focus && threadsSidebar.mode !== "hover";
+  threadsSidebar = null;
+  if (sidebarDrag?.kind === "threads") finishSidebarDrag();
+  syncNewChatList();
+  if (restoreTrigger) currentThreadsTrigger()?.focus({ preventScroll: true });
 }
 function syncPageSidebar() {
   const kind = (!mobile.matches && pageSidebarPreview) || pageSidebarPinned;
@@ -3017,15 +3034,14 @@ function syncPageSidebar() {
       focusTrigger = app.querySelector(`#sidebar ${triggerSelector}`);
     }
     panel.hidden = !visible;
+    panel.inert = false;
     app.querySelector(`.${page}-sidebar-backdrop`).hidden = !visible || !drawer;
     for (const trigger of app.querySelectorAll(triggerSelector)) {
       trigger.setAttribute("aria-expanded", String(visible));
     }
   }
   app.querySelector(".app-shell").classList.toggle("page-sidebar-open", Boolean(active));
-  app.querySelector(".main").inert = drawer || document.body.classList.contains("sidebar-open");
-  syncSidebarWidth();
-  updateRoomPanels();
+  syncNewChatList();
   focusTrigger?.focus({ preventScroll: true });
 }
 function closePageSidebarPreview() {
@@ -3089,8 +3105,8 @@ function syncSidebar() {
 }
 function setMenu(open, restoreFocus = true) {
   if (open && mobile.matches) {
+    closeNewChatList();
     closePageSidebar();
-    closeNewChatList(false);
     if (chatPanel) setChatPanel("", false);
     app.querySelector(".row-actions[open]")?.removeAttribute("open");
   }
@@ -3109,10 +3125,8 @@ function toggleSidebar() {
 }
 
 function startNewConversation(page = "new-chat") {
-  if (mobile.matches) {
-    setMenu(false, false);
-    closeNewChatList(false);
-  }
+  if (mobile.matches) setMenu(false, false);
+  closeNewChatList();
   const key = chatDraftKey(null, page === "new-chat");
   if (page === "chat") {
     newChatSetup = emptyChatSetup;
@@ -3169,11 +3183,8 @@ async function handleAction(target) {
       syncDataCenterChart();
       break;
     }
-    case "toggle-new-chat-list":
-      toggleNewChatList();
-      break;
     case "close-new-chat-list":
-      closeNewChatList();
+      closeNewChatList(true);
       break;
     case "close-dialog":
       closeDialog();
@@ -3212,7 +3223,10 @@ async function handleAction(target) {
         item.pinned = !item.pinned;
         return item.pinned;
       });
-      if (route().page === "tasks") {
+      if (target.closest("#new-chat-list")) {
+        render();
+        conversationMenuFocus(id);
+      } else if (route().page === "tasks") {
         app.querySelector("#history-results").innerHTML = historyResults();
         conversationMenuFocus(id);
       } else if (route().page === "new-chat") {
@@ -3974,13 +3988,25 @@ function scheduleSidebarPreview(page, opening) {
   clearTimeout(pageSidebarTimer);
   pageSidebarTimer = setTimeout(() => {
     if (opening && (mobile.matches || pageSidebarPinned === page || !app.querySelector(`#${page}-sidebar`))) return;
-    if (!opening && pageSidebarPreview !== page) return;
+    if (!opening && (pageSidebarPreview !== page || (threadsSidebar?.mode === "keyboard" && threadsSidebar.source === page))) return;
     pageSidebarPreview = opening ? page : "";
     syncPageSidebar();
   }, opening ? 120 : 200);
 }
+function threadsHoverZone(target) {
+  return target instanceof Element ? target.closest(`${threadsTriggerSelector}, .new-chat-rail`) : null;
+}
+function scheduleThreadsPreview(trigger = null) {
+  clearTimeout(threadsSidebarTimer);
+  threadsSidebarTimer = setTimeout(() => {
+    if (trigger) {
+      if (trigger === currentThreadsTrigger() && trigger.matches(":hover")) openNewChatList(trigger, "hover");
+    } else if (threadsSidebar?.mode === "hover") closeNewChatList();
+  }, trigger ? 120 : 200);
+}
 function hoveredPageSidebar(target) {
   if (!(target instanceof Element)) return "";
+  if (threadsSidebar && target.closest(".new-chat-rail")) return threadsSidebar.source;
   const zone = target.closest(`${pageSidebarTriggerSelector}, [data-page-sidebar]`);
   return zone?.dataset.pageSidebar || zone?.dataset.pageSidebarTrigger || "";
 }
@@ -3989,6 +4015,12 @@ function previewPageSidebar(event) {
   const leaving = event.type === "pointerout";
   const from = leaving ? event.target : event.relatedTarget;
   const to = leaving ? event.relatedTarget : event.target;
+  const threadsZone = threadsHoverZone(to);
+  if ((!threadsSidebar || threadsSidebar.mode === "hover") && threadsZone !== threadsHoverZone(from)) {
+    clearTimeout(threadsSidebarTimer);
+    if (!threadsSidebar && threadsZone?.matches(threadsTriggerSelector)) scheduleThreadsPreview(threadsZone);
+    else if (threadsSidebar && !threadsZone) scheduleThreadsPreview();
+  }
   const page = hoveredPageSidebar(to);
   if (page === hoveredPageSidebar(from)) return;
   clearTimeout(pageSidebarTimer);
@@ -4027,7 +4059,8 @@ app.addEventListener("pointerdown", event => {
   if (!handle || handle.hidden || event.button !== 0 || !event.isPrimary || sidebarDrag) return;
   event.preventDefault();
   const kind = resizeKind(handle);
-  if (Object.hasOwn(pageSidebarLabels, kind)) clearTimeout(pageSidebarTimer);
+  if (kind === "threads" || Object.hasOwn(pageSidebarLabels, kind)) clearTimeout(pageSidebarTimer);
+  if (kind === "threads") clearTimeout(threadsSidebarTimer);
   if (kind === "home") {
     pageSidebarPinned = kind;
     pageSidebarPreview = "";
@@ -4046,11 +4079,13 @@ app.addEventListener("pointermove", event => {
 });
 function endSidebarPointer(event) {
   if (!sidebarDrag || event.pointerId !== sidebarDrag.pointerId) return;
-  const preview = sidebarDrag.kind === pageSidebarPreview ? pageSidebarPreview : "";
+  const resizingThreads = sidebarDrag.kind === "threads";
+  const preview = sidebarDrag.kind === pageSidebarPreview || (resizingThreads && threadsSidebar?.source === pageSidebarPreview)
+    ? pageSidebarPreview : "";
   finishSidebarDrag(event.type === "pointerup");
-  if (preview && hoveredPageSidebar(document.elementFromPoint(event.clientX, event.clientY)) !== preview) {
-    scheduleSidebarPreview(preview, false);
-  }
+  const target = document.elementFromPoint(event.clientX, event.clientY);
+  if (resizingThreads && threadsSidebar?.mode === "hover" && !threadsHoverZone(target)) scheduleThreadsPreview();
+  if (preview && hoveredPageSidebar(target) !== preview) scheduleSidebarPreview(preview, false);
 }
 app.addEventListener("pointerup", endSidebarPointer);
 app.addEventListener("pointercancel", endSidebarPointer);
@@ -4089,8 +4124,14 @@ document.addEventListener("click", (event) => {
       return;
     }
   }
+  const threadsTrigger = event.target.closest(threadsTriggerSelector);
+  if (threadsTrigger && !modified && (mobile.matches || !hoverAvailable.matches || event.pointerType === "touch")) {
+    openNewChatList(threadsTrigger, "drawer");
+    return;
+  }
+  if (event.target.closest("#new-chat-list a") ||
+      (threadsSidebar?.mode === "keyboard" && !threadsHoverZone(event.target) && !dialog.contains(event.target))) closeNewChatList();
   const target = event.target.closest("[data-action]");
-  if (event.target.closest("#new-chat-list a")) closeNewChatList(false);
   if (!event.target.closest("#chat-mention-menu, #message-input, [data-action='chat-open-mention']")) updateMentionMenu(undefined);
   if (event.target.closest(".chat-session-list a") && chatPanel) setChatPanel("", false);
   document.querySelectorAll(".row-actions[open]").forEach(menu => {
@@ -4481,8 +4522,15 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     const kind = sidebarDrag.kind;
     finishSidebarDrag();
-    if (kind === pageSidebarPreview) closePageSidebarPreview();
+    if (kind === "threads") closeNewChatList(true);
+    else if (kind === pageSidebarPreview) closePageSidebarPreview();
     else if (kind === pageSidebarPinned && kind !== "home") closePageSidebar(true);
+    return;
+  }
+  if (event.key === "ArrowRight" && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      event.target.matches(threadsTriggerSelector)) {
+    event.preventDefault();
+    openNewChatList(event.target, mobile.matches || !hoverAvailable.matches ? "drawer" : "keyboard");
     return;
   }
   if (event.target.id === "global-search") {
@@ -4515,9 +4563,9 @@ document.addEventListener("keydown", (event) => {
       menu.querySelector("summary").focus();
       return;
     }
-    if (threadsDrawerOpen) {
+    if (threadsSidebar) {
       event.preventDefault();
-      closeNewChatList();
+      closeNewChatList(true);
       return;
     }
     if (pageSidebarPreview) {
@@ -4532,8 +4580,8 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
-  if (threadsDrawerOpen && !dialog.open && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    const controls = [...app.querySelectorAll("[data-new-chat-toggle], #new-chat-list :is(summary, a, button:not(:disabled))")]
+  if (threadsSidebar?.mode === "drawer" && !dialog.open && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    const controls = [...app.querySelectorAll("#new-chat-list :is(summary, a, button:not(:disabled))")]
       .filter(node => node.getClientRects().length);
     const current = controls.indexOf(document.activeElement);
     const next = event.shiftKey ? (current <= 0 ? controls.length - 1 : current - 1) : (current + 1) % controls.length;
@@ -4667,10 +4715,11 @@ window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
   document.body.classList.remove("sidebar-open");
   clearTimeout(pageSidebarTimer);
+  clearTimeout(threadsSidebarTimer);
+  threadsSidebar = null;
   pageSidebarPreview = "";
   if (route().page !== pageSidebarPinned) closePageSidebar();
   if (route().page === "recycle-bin") recycleView.clear();
-  threadsDrawerOpen = false;
   chatPanel = "";
   projectPromptQuery = "";
   render();
@@ -4686,14 +4735,15 @@ window.addEventListener("hashchange", () => {
 });
 systemTheme.addEventListener("change", applyTheme);
 mobile.addEventListener("change", () => {
-  threadsDrawerOpen = false;
+  closeNewChatList();
   closePageSidebar();
   setMenu(false, false);
-  syncNewChatList();
 });
 window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitConversationActions(); });
 window.addEventListener("blur", () => {
   finishSidebarDrag();
+  clearTimeout(threadsSidebarTimer);
+  if (threadsSidebar?.mode === "hover") closeNewChatList();
   closePageSidebarPreview();
 });
 render();
