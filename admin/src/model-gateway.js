@@ -16,9 +16,9 @@ export async function bridgeToken(root) {
   return token;
 }
 const assistants = {
-  general: '你是智作台的 AI 助手。请准确、清晰地回答用户；不确定时如实说明，不编造事实。',
-  writing: '你是智作台的写作助手。按用户要求撰写、编辑和润色，保持事实准确，避免编造引用。',
-  coding: '你是智作台的编程助手。优先提供正确、可运行且易维护的方案，说明必要的运行条件。',
+  general: '你是宙桥 QIAOZORA 的 AI 助手。请准确、清晰地回答用户；不确定时如实说明，不编造事实。',
+  writing: '你是宙桥 QIAOZORA 的写作助手。按用户要求撰写、编辑和润色，保持事实准确，避免编造引用。',
+  coding: '你是宙桥 QIAOZORA 的编程助手。优先提供正确、可运行且易维护的方案，说明必要的运行条件。',
 };
 export function validateChat(input) {
   if (!input || typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{12,100}$/.test(input.requestId)) throw new HttpError(400, '对话请求编号无效。');

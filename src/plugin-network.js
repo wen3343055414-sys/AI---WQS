@@ -68,7 +68,7 @@ export async function mcpHttp(endpoint, payload, { token = '', sessionId = '', p
         if (failure) reject(failure); else resolve(result);
       };
       const headers = { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(body), 'User-Agent': 'ZhiZuoTai-MCP/1.0', 'MCP-Protocol-Version': protocolVersion };
+        'Content-Length': Buffer.byteLength(body), 'User-Agent': 'QIAOZORA-MCP/1.0', 'MCP-Protocol-Version': protocolVersion };
       if (token) headers.Authorization = 'Bearer ' + token;
       if (sessionId) headers['Mcp-Session-Id'] = sessionId;
       if (github) headers['X-MCP-Toolsets'] = 'context,repos,issues,pull_requests';
@@ -153,7 +153,7 @@ export class McpClient {
     return value.result;
   }
   async connect() {
-    const hello = await this.rpc('initialize', { protocolVersion: this.version, capabilities: {}, clientInfo: { name: 'ZhiZuoTai', version: '1.0.0' } });
+    const hello = await this.rpc('initialize', { protocolVersion: this.version, capabilities: {}, clientInfo: { name: 'QIAOZORA', version: '1.0.0' } });
     if (!hello || !MCP_VERSIONS.includes(hello.protocolVersion) || !hello.capabilities?.tools)
       throw error('plugin_protocol', '此服务未提供兼容的 MCP 工具能力。');
     this.version = hello.protocolVersion;

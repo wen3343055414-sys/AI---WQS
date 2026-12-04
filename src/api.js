@@ -13,6 +13,7 @@ import { TaskOrchestrator } from "./chat-orchestrator.js";
 import { searchReferences } from "./chat-search.js";
 import { Accounts, loginDevice, PROFILE_REQUEST_LIMIT } from "./accounts.js";
 import { retainsLegacyModelIds } from "./model-client.js";
+import { PRODUCT_NAME } from "../public/brand.js";
 
 const cookieToken = (request) => request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1] || "";
 const limit = WORKSPACE_REQUEST_LIMIT;
@@ -102,7 +103,7 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       }
       if (pathname === "/api/health") {
         if (!readOnly) { response.setHeader("Allow", "GET, HEAD"); throw new HttpError(405, "method_not_allowed", "Method not allowed"); }
-        json(200, { status: "ok", app: "AI---WQS" }); return true;
+        json(200, { status: "ok", app: "AI---WQS", product: PRODUCT_NAME }); return true;
       }
       if (pathname === "/api/status" && readOnly) {
         json(200, { mode: "server", setupRequired: !store.hasOwner(), authenticated, version, serverId: store.instanceId(), user, legacyAccount: store.legacyLoginHint(), authMethods: { account: true, email: true, sms: false } }); return true;

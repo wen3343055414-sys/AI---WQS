@@ -1,4 +1,5 @@
 import { escapeHtml as e } from "./core.js";
+import { productIcon, productWordmark } from "./brand.js";
 
 const symbols = {
   user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -180,13 +181,14 @@ export class AuthDialog {
     return `<div class="auth-field"><label for="auth-${name}">${label}</label><div class="auth-input-wrap">${icon(symbol)}<input id="auth-${name}" name="${name}" type="${type}" autocomplete="${autocomplete}" placeholder="${placeholder}" value="${password ? "" : e(drafts[name] || "")}" maxlength="${password ? 128 : name === "email" ? 254 : 32}" ${password && this.registration ? 'minlength="10"' : ""} required />${password ? `<button type="button" class="auth-eye" data-auth="password" data-field="${name}" aria-label="显示密码" aria-pressed="false">${icon("eye")}</button>` : ""}</div></div>`;
   }
   frame(content, mode) {
+    const brand = `${productIcon("auth-logo")}<span>${productWordmark}</span>`;
     return `<div class="auth-layout auth-${mode}">
       <aside class="auth-story">
-        <div class="auth-brand"><span class="auth-logo">智</span><span>智作台</span></div>
+        <div class="auth-brand">${brand}</div>
         <div class="auth-story-content"><div class="auth-visual">${illustration(mode)}</div></div>
       </aside>
       <section class="auth-panel">
-        <div class="auth-mobile-brand"><span class="auth-logo">智</span><span>智作台</span></div>
+        <div class="auth-mobile-brand">${brand}</div>
         ${content}
         ${this.cancellable ? '<p class="auth-cancel-return"><button type="button" class="auth-text-link" data-auth="cancel">返回当前账号</button></p>' : ""}
       </section>

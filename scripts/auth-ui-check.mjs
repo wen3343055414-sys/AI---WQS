@@ -42,6 +42,9 @@ try {
   await page.goto(base, { waitUntil: "networkidle" });
   const modal = page.locator(".server-access");
   await page.locator(".server-access[open]").waitFor();
+  assert.match(await page.title(), /宙桥 QIAOZORA/);
+  assert.match(await page.locator(".auth-brand").innerText(), /宙桥\s+QIAOZORA/);
+  await page.locator(".auth-brand img").evaluate(logo => logo.decode());
   await page.keyboard.press("Control+k");
   assert.equal(await page.locator("#dialog[open]").count(), 0);
   assert.doesNotMatch(await modal.innerText(), /本机|服务器|数据库/);
@@ -290,6 +293,9 @@ try {
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
     [...control.querySelectorAll(".icon")].filter(icon => icon.getClientRects().length).length === 1)));
   await page.locator("#sidebar .brand").focus();
+  assert.equal(await page.locator("#sidebar .brand").getAttribute("aria-label"), "宙桥 QIAOZORA 首页");
+  assert.equal(await page.locator("#sidebar .brand-name").isVisible(), false);
+  await page.locator("#sidebar .brand-mark").evaluate(logo => logo.decode());
   await page.keyboard.press("Tab");
   assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
@@ -769,7 +775,7 @@ try {
   const readyDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出对话", exact: true }).click();
   const historyDownload = await readyDownload;
-  assert.equal(historyDownload.suggestedFilename(), "智作台-历史对话.json");
+  assert.equal(historyDownload.suggestedFilename(), "宙桥 QIAOZORA-历史对话.json");
   const exportedHistory = JSON.parse(await readFile(await historyDownload.path(), "utf8"));
   assert.deepEqual(exportedHistory.map(session => session.id), [newerSessionId, olderSessionId]);
   assert.equal(exportedHistory.find(session => session.id === olderSessionId).messages.length, 4);
@@ -1117,7 +1123,7 @@ try {
   assert.equal(await page.locator("#main").getByText(/^(默认助手|版本与连接详情|提问示例|保存状态)$/).count(), 0);
   assert.equal(await versions.locator("details").count(), 0);
   await page.getByRole("button", { name: "打开使用帮助", exact: true }).click();
-  await page.getByRole("heading", { name: "欢迎使用智作台", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "欢迎使用宙桥 QIAOZORA", exact: true }).waitFor();
   assert.match(await page.locator("#dialog").innerText(), /在任务中记录待办/);
   await page.getByRole("button", { name: "关闭弹窗", exact: true }).click();
   await page.screenshot({ path: path.join(output, "settings-account-desktop.png"), style: "#toast { visibility: hidden }" });
@@ -1601,6 +1607,8 @@ try {
       await page.getByRole("tab", { name: method, exact: true }).click();
       assert.ok(await modal.evaluate(element => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().width <= innerWidth), "Login must fit width " + width);
     }
+    assert.match(await page.locator(".auth-mobile-brand").innerText(), /宙桥\s+QIAOZORA/);
+    await page.locator(".auth-mobile-brand img").evaluate(logo => logo.decode());
     await page.screenshot({ path: path.join(output, "login-mobile-" + width + ".png") });
     await page.getByRole("button", { name: "去注册", exact: true }).click();
     assert.ok(await modal.evaluate(element => element.scrollWidth <= element.clientWidth));

@@ -1,4 +1,5 @@
 import { t } from "./locale.js";
+import { PRODUCT_NAME } from "./brand.js";
 import { escapeHtml as e } from "./core.js";
 import { USAGE_PERIODS, USAGE_SOURCES, USAGE_STATUSES, usageDate, usageWindow } from "./usage-core.js";
 
@@ -338,7 +339,7 @@ export class ModelUsageView {
       data.source ? USAGE_SOURCES[data.source] : "全部", row.requests, row.succeeded, row.failed, row.running ?? 0, row.interrupted ?? 0,
       row.metered, row.metered || !row.requests ? row.inputTokens : null, row.metered || !row.requests ? row.outputTokens : null,
       tokenCount(row), row.cacheReported ? row.cachedTokens : null, row.reasoningReported ? row.reasoningTokens : null, row.averageMs]);
-    this.download("智作台-模型用量-" + range.firstDate + ".csv",
+    this.download(`${PRODUCT_NAME}-模型用量-${range.firstDate}.csv`,
       "\uFEFF" + [headers, ...rows].map(row => row.map(csvCell).join(",")).join("\r\n"), "text/csv;charset=utf-8");
   }
 }

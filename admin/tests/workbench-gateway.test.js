@@ -60,7 +60,7 @@ test('gateway serves the actual workbench and two independent public logins shar
   const f = await actualWorkbench(t);
   assert.equal((await request(f.base, '/api/setup', { method: 'POST', body: { password: PASSWORD }, headers: { Host: PUBLIC, Origin: `https://${PUBLIC}` } })).status, 404);
   assert.equal((await request(f.upstreamOrigin, '/api/setup', { method: 'POST', body: { password: PASSWORD } })).status, 200);
-  for (const target of ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/favicon.svg']) {
+  for (const target of ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/brand.js', '/qiaozora.png', '/favicon.svg']) {
     const external = await request(f.base, target, { headers: { Host: PUBLIC } });
     const local = await request(f.upstreamOrigin, target === '/index.html' ? '/' : target);
     assert.equal(external.status, 200, target); assert.equal(external.text, local.text, target);

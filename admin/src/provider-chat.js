@@ -92,7 +92,7 @@ export async function completeChat(config, apiKey, messages, { resolver = lookup
     const response = await new Promise((resolve, reject) => {
       const headers = { Accept: streaming ? 'text/event-stream, application/json' : 'application/json',
         'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload),
-        'User-Agent': 'ZhiZuoTai-Server/2.0', ...credentialHeaders(config, apiKey) };
+        'User-Agent': 'QIAOZORA-Server/2.0', ...credentialHeaders(config, apiKey) };
       request = (url.protocol === 'https:' ? https : http).request(url, {
         method: 'POST', headers, agent: false, family: destination.family,
         lookup: (_host, options, callback) => options.all ? callback(null, [destination]) : callback(null, destination.address, destination.family),

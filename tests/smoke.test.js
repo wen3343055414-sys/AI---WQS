@@ -63,21 +63,23 @@ test(
     const home = await get("/");
     assert.equal(home.status, 200);
     assert.match(home.headers.get("content-type"), /text\/html/);
-    assert.match(await home.text(), /AI 大模型工作台/);
+    assert.match(await home.text(), /<title>宙桥 QIAOZORA · AI 大模型工作台<\/title>/);
     for (const [path, type] of [
       ["/styles.css", "text/css"],
       ["/app.js", "text/javascript"],
       ["/core.js", "text/javascript"],
+      ["/brand.js", "text/javascript"],
+      ["/qiaozora.png", "image/png"],
       ["/favicon.svg", "image/svg+xml"],
     ]) {
       const response = await get(path);
       assert.equal(response.status, 200);
       assert.ok(response.headers.get("content-type").startsWith(type));
-      assert.ok((await response.text()).length > 0);
+      assert.ok((await response.arrayBuffer()).byteLength > 0);
     }
     const health = await get("/api/health");
     assert.equal(health.status, 200);
-    assert.deepEqual(await health.json(), { status: "ok", app: "AI---WQS" });
+    assert.deepEqual(await health.json(), { status: "ok", app: "AI---WQS", product: "宙桥 QIAOZORA" });
     for (const path of [
       "/missing",
       "/.env",

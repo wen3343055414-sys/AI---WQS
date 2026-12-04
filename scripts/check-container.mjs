@@ -10,7 +10,7 @@ const get = (path, options = {}) =>
 try {
   const health = await get("/api/health");
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { status: "ok", app: "AI---WQS" });
+  assert.deepEqual(await health.json(), { status: "ok", app: "AI---WQS", product: "宙桥 QIAOZORA" });
   const status = await (await get("/api/status")).json();
   assert.equal(status.mode, "server");
   assert.equal(typeof status.serverId, "string");
@@ -20,7 +20,7 @@ try {
   const home = await get("/");
   assert.equal(home.status, 200);
   assert.match(home.headers.get("content-type"), /text\/html/);
-  assert.match(await home.text(), /AI 大模型工作台/);
+  assert.match(await home.text(), /<title>宙桥 QIAOZORA · AI 大模型工作台<\/title>/);
 
   for (const [path, mime] of [
     ["/app.js", "javascript"],
@@ -40,6 +40,8 @@ try {
     ["/data-center.css", "text/css"],
     ["/creation-art.webp", "image/webp"],
     ["/utility-pages.css", "text/css"],
+    ["/brand.js", "javascript"],
+    ["/qiaozora.png", "image/png"],
     ["/favicon.svg", "image/svg+xml"],
   ]) {
     const asset = await get(path);

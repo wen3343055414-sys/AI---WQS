@@ -4,6 +4,7 @@ import { WorkspaceStore } from "./store.js";
 import { createApi } from "./api.js";
 import { ModelClient } from "./model-client.js";
 import { Intelligence } from "./intelligence.js";
+import { PRODUCT_NAME } from "../public/brand.js";
 import { MODEL_BRAND_ASSETS } from "../public/model-brand.js";
 
 process.umask(0o077);
@@ -53,6 +54,8 @@ const assets = new Map([
   ["/workflows.css", ["workflows.css", "text/css; charset=utf-8"]],
   ["/workflow-core.js", ["workflow-core.js", "text/javascript; charset=utf-8"]],
   ["/workflows.js", ["workflows.js", "text/javascript; charset=utf-8"]],
+  ["/brand.js", ["brand.js", "text/javascript; charset=utf-8"]],
+  ["/qiaozora.png", ["qiaozora.png", "image/png"]],
   ["/favicon.svg", ["favicon.svg", "image/svg+xml"]],
 ]);
 
@@ -114,7 +117,7 @@ server.listen(Number(portValue), host, () => {
   const urlHost = address.address.includes(":")
     ? `[${address.address}]`
     : address.address;
-  console.log(`AI---WQS running at http://${urlHost}:${address.port}`);
+  console.log(`${PRODUCT_NAME} running at http://${urlHost}:${address.port}`);
   intelligence.start();
 });
 

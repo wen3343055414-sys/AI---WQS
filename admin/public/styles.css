@@ -22,7 +22,9 @@
 }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .brand { gap: 10px; padding: 0; border: 0; color: var(--ink); background: none; font-size: 17px; letter-spacing: .1px; }
-.brand-icon { width: 36px; height: 36px; flex: 0 0 auto; background: var(--blue); box-shadow: none; }
+.brand-icon { display: block; width: 36px; height: 36px; flex: none; border-radius: 0; background: none; box-shadow: none; }
+.brand-name { text-align: start; line-height: 1.2; }
+.brand-sub { margin-top: 1px; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .14em; }
 .sidebar {
   width: var(--sidebar-width);
   padding: 23px 14px 15px;
@@ -30,7 +32,6 @@
   color: var(--muted);
 }
 .sidebar .brand { justify-content: flex-start; padding: 0 5px; }
-.sidebar .brand > span.brand-icon { display: grid; }
 .sidebar nav { margin-top: 28px; gap: 4px; }
 .sidebar .nav-item {
   justify-content: flex-start;

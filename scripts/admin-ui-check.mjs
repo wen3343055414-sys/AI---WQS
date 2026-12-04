@@ -81,12 +81,16 @@ try {
   const password = randomBytes(18).toString('hex');
   await page.goto(base);
   await page.getByRole('heading', { name: '设置管理密码' }).waitFor();
+  assert.equal(await page.title(), '宙桥 QIAOZORA 服务端');
+  await page.locator('#auth-view .brand-icon').evaluate(logo => logo.decode());
   assert.equal(await page.locator('#auth-form h2, #auth-view .eyebrow').count(), 0);
   await page.screenshot({ path: path.join(output, 'admin-login-desktop.png') });
   await page.locator('#password').fill(password);
   await page.locator('#password-confirm').fill(password);
   await page.getByRole('button', { name: '设置密码并登录' }).click();
   await page.locator('#metric-status').filter({ hasText: '运行正常' }).waitFor();
+  assert.equal(await page.title(), '服务器总览 · 宙桥 QIAOZORA 服务端');
+  await page.locator('#admin-sidebar .brand-icon').evaluate(logo => logo.decode());
   assert.equal(await page.locator('#admin-refreshed').getAttribute('datetime'), timestamp);
   assert.equal(await page.locator('#page-overview .panel-disclosure[open]').count(), 0);
   await page.screenshot({ path: path.join(output, 'admin-overview-desktop.png'), fullPage: true });

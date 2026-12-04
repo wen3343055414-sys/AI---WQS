@@ -647,7 +647,7 @@ try {
   const savedCsv = page.waitForEvent('download');
   await usage.getByRole('button', { name: '导出统计', exact: true }).click();
   const csv = await savedCsv;
-  assert.match(csv.suggestedFilename(), /^智作台-模型用量-\d{4}-\d{2}-\d{2}\.csv$/);
+  assert.match(csv.suggestedFilename(), /^宙桥 QIAOZORA-模型用量-\d{4}-\d{2}-\d{2}\.csv$/);
   assert.match(await readFile(await csv.path(), 'utf8'), /^\uFEFF"起始日期".*\r\n.*"Harbor Text"/);
   await usage.getByRole('combobox', { name: '筛选请求状态' }).selectOption('failed');
   await usage.getByText('没有符合条件的请求', { exact: true }).waitFor();

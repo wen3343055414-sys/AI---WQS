@@ -178,8 +178,8 @@ class LocalServer:
         directory = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "systemd/user"
         directory.mkdir(parents=True, exist_ok=True)
         command = " ".join(systemd_quote(x) for x in [sys.executable, self.root / "deployer.py", "update", "--root", self.root])
-        (directory / "ai-wqs-update.service").write_text(f"[Unit]\nDescription=AI WQS local server update and backup\n\n[Service]\nType=oneshot\nExecStart={command}\nTimeoutStartSec=1200\nUMask=0077\n")
-        (directory / "ai-wqs-update.timer").write_text("[Unit]\nDescription=Check AI WQS GitHub updates every minute\n\n[Timer]\nOnStartupSec=45s\nOnUnitInactiveSec=60s\nAccuracySec=10s\n\n[Install]\nWantedBy=timers.target\n")
+        (directory / "ai-wqs-update.service").write_text(f"[Unit]\nDescription=QIAOZORA local server update and backup\n\n[Service]\nType=oneshot\nExecStart={command}\nTimeoutStartSec=1200\nUMask=0077\n")
+        (directory / "ai-wqs-update.timer").write_text("[Unit]\nDescription=Check QIAOZORA GitHub updates every minute\n\n[Timer]\nOnStartupSec=45s\nOnUnitInactiveSec=60s\nAccuracySec=10s\n\n[Install]\nWantedBy=timers.target\n")
         run(["systemctl", "--user", "daemon-reload"])
         run(["systemctl", "--user", "enable", "--now", "ai-wqs-update.timer"])
 
@@ -255,7 +255,7 @@ class LocalServer:
 
 def main():
     default_root = str(Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "ai-wqs-server")
-    parser = argparse.ArgumentParser(description="智作台 Linux 本地服务器安装与更新")
+    parser = argparse.ArgumentParser(description="宙桥 QIAOZORA Linux 本地服务器安装与更新")
     parser.add_argument("command", choices=["install", "update", "status", "backup", "rollback"])
     parser.add_argument("--root", default=default_root)
     parser.add_argument("--repo", default="https://github.com/wen3343055414-sys/AI---WQS.git")

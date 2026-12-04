@@ -99,7 +99,7 @@ export async function probeModels(config, apiKey, { resolver = lookup } = {}) {
     for (let page = 0; page < 5; page++) {
       if (expired) throw new ProbeError('连接超时。');
       const result = await new Promise((resolve, reject) => {
-      const headers = { Accept: 'application/json', 'User-Agent': 'ZhiZuoTai-Server/2.0', ...credentialHeaders(config, apiKey) };
+      const headers = { Accept: 'application/json', 'User-Agent': 'QIAOZORA-Server/2.0', ...credentialHeaders(config, apiKey) };
       request = (url.protocol === 'https:' ? https : http).request(modelsUrl(config, cursor), {
         method: 'GET', headers, agent: false, family: destination.family,
         lookup: (_host, options, callback) => options.all ? callback(null, [destination]) : callback(null, destination.address, destination.family),

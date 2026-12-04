@@ -44,6 +44,7 @@ import {
 import { WorkspaceSync } from "./sync.js";
 import { activeWorkspace, documentKind, restoreError, restoreRecycleItem, takeRecycleItem, visibleRecycleItems } from "./recycle-bin-core.js";
 import { RecycleBinView } from "./recycle-bin.js";
+import { PRODUCT_NAME, productIcon, productWordmark } from "./brand.js";
 import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
@@ -2047,7 +2048,7 @@ function chatWelcome(mode) {
   const title = { single: "今天想聊点什么？", group: "想和大家聊点什么？", collaborate: "想一起完成什么？" }[mode];
   return `<div class="chat-welcome"><div class="chat-hero" data-mode="${mode}" aria-hidden="true">
     <div class="chat-hero-orbit"></div><div class="chat-hero-node chat-hero-left">${icon("waves")}</div>
-    <div class="chat-hero-node chat-hero-center">${icon(mode === "single" ? "spark" : chatModeIcon[mode])}</div><div class="chat-hero-node chat-hero-right">${icon("diamond")}</div>
+    <div class="chat-hero-node chat-hero-center">${mode === "single" ? productIcon("chat-hero-logo") : icon(chatModeIcon[mode])}</div><div class="chat-hero-node chat-hero-right">${icon("diamond")}</div>
     </div><h2>${title}</h2></div>`;
 }
 function chatTranscript(session) {
@@ -2116,7 +2117,7 @@ function newChatConversation(session) {
     ${chatMessagePanel(session, false)}<div class="new-chat-followup">${MessageComposer(session, true)}</div>
   </section>`;
   return `<section class="new-chat new-chat-start" aria-labelledby="page-title">
-    <div class="new-chat-content"><div class="new-chat-heading"><span class="new-chat-mark" aria-hidden="true">${icon("spark")}</span>
+    <div class="new-chat-content"><div class="new-chat-heading">${productIcon("new-chat-mark")}
       <h1 id="page-title" tabindex="-1">${t("今天想聊点什么？")}</h1></div>
       ${MessageComposer(null, true)}
     </div>
@@ -2446,10 +2447,11 @@ function workspaceNavItem([id, label, name], page, primary = false) {
 }
 
 function workspaceSidebar(page) {
+  const brandHome = t(`${PRODUCT_NAME} 首页`);
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
-      <a class="brand" href="#home" aria-label="${t("智作台首页")}" title="${t("智作台首页")}">
-        <span class="brand-mark">${icon("spark")}</span><span class="brand-name">${t("智作台")}</span>
+      <a class="brand" href="#home" aria-label="${brandHome}" title="${brandHome}">
+        ${productIcon("brand-mark")}<span class="brand-name">${productWordmark}</span>
       </a>
       ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
         `aria-label="${t("收起侧边栏")}" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button`)}
@@ -2499,7 +2501,7 @@ function render() {
   document.querySelector(".skip-link").textContent = t("跳到主要内容");
   const title = t(internalPageTitles[page] || nav.find((n) => n[0] === page)[1]);
   const project = page === "projects" ? promptProject(current.id) : null;
-  document.title = [project?.name, title, t("智作台")].filter(Boolean).join(" · ");
+  document.title = [project?.name, title, PRODUCT_NAME].filter(Boolean).join(" · ");
   document.body.classList.remove("sidebar-open");
   app.innerHTML = `<div class="app-shell">
     ${workspaceSidebar(page)}
@@ -3715,7 +3717,7 @@ async function handleAction(target) {
       break;
     case "export-session": {
       const s = state.sessions.find((s) => s.id === id);
-      if (s) exportJSON("智作台-会话.json", s);
+      if (s) exportJSON(`${PRODUCT_NAME}-会话.json`, s);
       break;
     }
     case "copy-message": {
@@ -3913,10 +3915,10 @@ async function handleAction(target) {
       await recycleView.restoreItem(id);
       break;
     case "export-all":
-      exportJSON(language === "en" ? "zhizuotai-workspace-backup.json" : "智作台-工作空间备份.json", activeWorkspace(state));
+      exportJSON(language === "en" ? "qiaozora-workspace-backup.json" : `${PRODUCT_NAME}-工作空间备份.json`, activeWorkspace(state));
       break;
     case "export-history":
-      exportJSON("智作台-历史对话.json", sortedConversations());
+      exportJSON(`${PRODUCT_NAME}-历史对话.json`, sortedConversations());
       break;
     case "import-backup":
       document.querySelector("#backup-input").click();
@@ -3966,13 +3968,13 @@ async function handleAction(target) {
     }
     case "connection-help": {
       const url = localAdminUrl("api-settings");
-      openDialog("模型接入", `<div class="dialog-body"><p>在智作台服务端的「API 接口设置」添加服务商和模型，再设为默认。</p>
+      openDialog("模型接入", `<div class="dialog-body"><p>在${PRODUCT_NAME} 服务端的「API 接口设置」添加服务商和模型，再设为默认。</p>
         ${url ? `<div class="dialog-actions"><a class="btn btn-primary" href="${url}" target="_blank" rel="noopener noreferrer">打开 API 接口设置</a></div>` : ""}</div>`);
       break;
     }
     case "help":
       openDialog(
-        t("欢迎使用智作台"),
+        t(`欢迎使用${PRODUCT_NAME}`),
         `<div class="dialog-body"><ol class="help-list"><li>${t("从新对话开始，或在提示词库选择一个模板。")}</li><li>${t("发送后调用服务端配置的模型，保存真实回答和任务结果。")}</li><li>${t("支持多轮会话、重新生成、复制和导出。Token 用量可在服务端总览查看。")}</li><li>${t("在任务中记录待办；在插件中连接外部服务，选择对话工具并确认具体操作。")}</li><li>${t("使用 Ctrl / ⌘ + K 搜索，按 Esc 关闭弹窗。")}</li></ol>${notice(t("会话由本机数据库保存。发送的消息和所选文本会交给配置的模型服务处理。"))}</div>`,
       );
       break;
@@ -4483,7 +4485,7 @@ document.addEventListener("change", async (event) => {
       }
       if (cycle !== chatAccountCycle) return;
       if (!validateState(next))
-        throw new Error("备份格式不符合智作台的数据规范，未修改当前数据。");
+        throw new Error(`备份格式不符合${PRODUCT_NAME} 的数据规范，未修改当前数据。`);
       const { prompts, promptProjects = [], sessions, documents, todos = [] } = next;
       const backupSummary = language === "en"
         ? `This replaces the current workspace. The backup contains ${prompts.length} prompts, ${promptProjects.length} prompt projects, ${sessions.length} conversations, ${documents.length} materials, and ${todos.length} tasks.`
