@@ -48,6 +48,8 @@ import { PRODUCT_NAME, productIcon, productWordmark } from "./brand.js";
 import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
+import { AutomationView, automationPages } from "./automation-center.js";
+import { CreativeStudio, creativePages } from "./creative-studio.js";
 import { ModelUsageView } from "./usage.js";
 import { usageDate } from "./usage-core.js";
 import { AccountSettingsView } from "./account-settings.js";
@@ -162,14 +164,17 @@ const nav = [
   ["more", "更多", "grid"],
   ["tasks", "历史对话", "history"],
   ["settings", "设置", "settings"],
+  ...automationPages,
+  ...creativePages,
 ];
 const pageSidebarPages = {
-  home: ["new-chat", "creation", "models", "workflows", "plugins", "more"],
-  creation: ["new-chat", "chat", "todo", "projects"],
-  workflows: ["computer"],
+  home: ["new-chat", "creation", "models", "workflows", "plugins", "data-center", "more"],
+  creation: ["new-chat", "chat", "todo", "projects", ...creativePages.map(([id]) => id)],
+  workflows: ["computer", "workflows", ...automationPages.map(([id]) => id)],
   "data-center": ["usage"],
 };
-const sectionPages = Object.entries(pageSidebarPages).filter(([id]) => id !== "home").flatMap(([, pages]) => pages);
+const sectionPages = Object.entries(pageSidebarPages).filter(([id]) => id !== "home")
+  .flatMap(([id, pages]) => pages.filter(page => page !== id));
 const settingsPages = ["settings", "tasks", "knowledge", "recycle-bin"];
 const mainSidebarPages = nav.filter(([id]) => !settingsPages.includes(id) && !sectionPages.includes(id));
 const internalPageTitles = { prompts: "提示词库", intelligence: "信息收集与分析", "recycle-bin": "回收站" };
@@ -283,6 +288,7 @@ const usage = new ModelUsageView({ host: app, getSync: () => sync, getConfig: ()
 const roomRuns = new ChatRuns({ getSync: () => sync, flush: () => flushWorkspace(chatAccountCycle),
   apply: applyRoomRun, update() {
     if (route().page === "chat") refreshChatActivity(chatSession()?.id || "");
+    if (route().page === "agent-collaboration") automationView.paint();
   }, notice: toast });
 const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, icon, button, openDialog, closeDialog, toast,
   onProfile(name) {
@@ -294,6 +300,14 @@ const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => a
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
   getSync: () => sync, getConfig: () => modelConfig, flush: () => flushWorkspace(chatAccountCycle),
   icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
+const automationView = new AutomationView({ host: app, dialog, getState: () => state, getRoute: route, getSync: () => sync,
+  flush: () => flushWorkspace(chatAccountCycle), icon, button, toast, openDialog, closeDialog, confirmDialog, download,
+  getRooms: collaborationRooms, newRoom: () => roomCreateDialog("collaborate"), avatar: chatModelAvatar });
+const creativeStudio = new CreativeStudio({ host: app, icon, button, draftChat, promptEditor, copy, toast });
+const studioViews = Object.fromEntries([
+  ...automationPages.map(([id]) => [id, () => automationView.render(id)]),
+  ...creativePages.map(([id]) => [id, () => creativeStudio.render(id)]),
+]);
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
 const hoverAvailable = matchMedia("(hover: hover)");
@@ -473,6 +487,7 @@ function refreshModelConfig(force = false) {
         intel.update();
         workflows.configChanged();
         usage.update();
+        if (route().page === "agent-collaboration") automationView.paint();
       }
       syncComposerState();
     } finally {
@@ -2182,11 +2197,31 @@ function updateRoomPanels() {
   const control = layout.querySelector(".chat-members-toggle");
   control.setAttribute("aria-expanded", String(layout.clientWidth > 910 ? !roomMembersHidden : chatPanel === "members"));
 }
-function roomCreateDialog() {
+function collaborationRooms() {
+  return sortedConversations().filter(session => !session.archived && chatSetup(session).mode === "collaborate").map(session => {
+    const setup = chatSetup(session);
+    const task = state.tasks.find(item => item.sessionId === session.id && item.chatPlan?.mode === "collaborate");
+    const run = task && roomRuns.get(task.id);
+    const steps = task?.chatPlan.steps || [];
+    const stepStatus = (index, fallback = "pending") => run?.steps[index]?.status || steps[index]?.status || fallback;
+    const summary = steps.find(step => step.role === "summary");
+    const goal = session.messages.find(message => message.id === task?.userMessageId);
+    const members = chatMembers(session).map(member => ({
+      key: member.modelKey, name: member.name, model: member.version, provider: member.provider,
+      lead: setup.leadKey === member.modelKey, role: CHAT_ROLES[member.role], assignment: member.assignment,
+      status: stepStatus(steps.findIndex(step => step.modelKey === member.modelKey && step.role !== "summary")),
+    }));
+    return { id: session.id, title: session.title, goal: goal?.content || "", members,
+      summaryStatus: stepStatus(steps.indexOf(summary)),
+      summary: session.messages.find(message => message.id === summary?.messageId)?.content || "",
+    };
+  });
+}
+function roomCreateDialog(preferredMode = roomFilter) {
   openDialog(t("新建会话"), `<form id="room-create-form" class="dialog-body">
     <label>会话名称<input class="input" name="title" maxlength="80" placeholder="${t("新对话")}"></label>
     <label>对话模式<select class="input" name="mode">${Object.entries(CHAT_MODES).map(([mode, name]) =>
-      `<option value="${mode}" ${roomFilter === mode ? "selected" : ""}>${e(name)}</option>`).join("")}</select></label>
+      `<option value="${mode}" ${preferredMode === mode ? "selected" : ""}>${e(name)}</option>`).join("")}</select></label>
     <p id="form-error" class="dialog-error" role="alert"></p><div class="dialog-actions">
     ${button("close-dialog", t("取消"), "", "btn")}<button type="submit" class="btn btn-primary">${t("新建会话")}</button></div></form>`);
 }
@@ -2387,7 +2422,6 @@ function settingsPage() {
           <a class="btn" href="#knowledge">${icon("book")}${t("资料空间")}</a>
           ${button("export-all", t("数据备份"), "download", "btn btn-tinted")}
           ${button("import-backup", t("数据上传"), "upload", "btn")}
-          ${rowActions(t("更多数据操作"), button("reset", t("重置工作台"), "trash", "btn btn-quiet menu-danger"))}
         </div>
         <div class="data-settings-footer"><a class="btn" href="#recycle-bin">${icon("trash")}${t("回收站")}</a></div>
         <input type="file" id="backup-input" accept="application/json,.json" hidden />
@@ -2432,16 +2466,17 @@ function showVersionNotice(version) {
   const banner = document.querySelector("#sync-version");
   if (banner) banner.hidden = !version;
 }
-function workspaceNavItem([id, label, name], page, primary = false) {
-  const title = t(label);
+function workspaceNavItem([id, label, name], page, primary = false, sidebar = "") {
+  const title = t(sidebar === "workflows" && id === "workflows" ? "工作流" : label);
   const current = page === id;
+  const active = current || (primary && id !== "home" && pageSidebarPages[id]?.includes(page));
   const status = current ? 'aria-current="page"' : "";
   const labelSpan = `<span class="sidebar-nav-label">${title}</span>`;
   if (id === "new-chat") return button("new-chat", labelSpan, name, "nav-link sidebar-new-chat",
     `aria-label="${title}" title="${title}" ${status} ${primary ? "" :
       'data-new-chat-list-trigger aria-controls="new-chat-list" aria-expanded="false" aria-keyshortcuts="ArrowRight"'}`);
-  const hasSidebar = Object.hasOwn(pageSidebarLabels, id) && (primary || id === "creation");
-  return `<a class="nav-link${current ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
+  const hasSidebar = Object.hasOwn(pageSidebarLabels, id) && (primary || (sidebar === "home" && ["creation", "data-center"].includes(id)));
+  return `<a class="nav-link${active ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
     ${status} ${hasSidebar ? `data-page-sidebar-trigger="${id}" aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}${labelSpan}${
       hasSidebar && id !== "home" ? `<span class="sidebar-disclosure">${icon("chevron")}</span>` : ""}</a>`;
 }
@@ -2469,7 +2504,7 @@ function workspaceSidebar(page) {
 function renderPageSidebar(kind, page) {
   const labels = pageSidebarLabels[kind];
   const [, title] = nav.find(([id]) => id === kind);
-  const links = pageSidebarPages[kind].map(id => workspaceNavItem(nav.find(([key]) => key === id), page)).join("");
+  const links = pageSidebarPages[kind].map(id => workspaceNavItem(nav.find(([key]) => key === id), page, false, kind)).join("");
   return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
     <nav class="page-sidebar-nav" aria-label="${t(title)}">${links}</nav>
     <div class="sidebar-resize" data-${kind}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
@@ -2524,7 +2559,7 @@ function render() {
             <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
             <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
           </div>
-          ${{ home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
+          ${{ ...studioViews, home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
             computer: comingSoonPage, more: comingSoonPage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: settingsPage }[page]()}
         </main>
       </div>
@@ -2537,6 +2572,8 @@ function render() {
   if (page === "settings" || page === "chat") void accountView.load();
   syncSidebar();
   workflows.mount();
+  automationView.mount();
+  creativeStudio.mount();
   intel.mount();
   usage.mount();
   if (page === "chat") {
@@ -3148,7 +3185,7 @@ function startNewConversation(page = "new-chat") {
 
 async function handleAction(target) {
   const { action, id } = target.dataset;
-  if ((chatPending || roomRuns.busy()) && ['delete-session', 'reset', 'import-backup'].includes(action)) throw new Error('模型正在回复，请等待完成后再修改会话记录。');
+  if ((chatPending || roomRuns.busy()) && ['delete-session', 'import-backup'].includes(action)) throw new Error('模型正在回复，请等待完成后再修改会话记录。');
   const session = state.sessions.find((s) => s.id === route().id);
   switch (action) {
     case "toggle-sidebar":
@@ -3923,28 +3960,6 @@ async function handleAction(target) {
     case "import-backup":
       document.querySelector("#backup-input").click();
       break;
-    case "reset":
-      confirmDialog(
-        t("重置整个工作台？"),
-        t("任务、对话、手动导入的资料和提示词项目将被清除，提示词和设置恢复初始值。此操作无法撤销。"),
-        "确认重置",
-        () => {
-          const next = createInitialState();
-          persist(next);
-          drafts.clear();
-          draftTypes.clear();
-          chatDraftFiles.clear();
-          chatFileLoads.clear();
-          promptFilter = documentFilter = "全部";
-          promptQuery = projectQuery = projectPromptQuery = documentQuery = historyQuery = todoQuery = "";
-          historyPinned = false;
-          todoFilter = "全部";
-          todoDateFilter = "all";
-          render();
-          toast("工作台已重置");
-        },
-      );
-      break;
     case "data-use":
       openDialog("消息如何处理", `<div class="dialog-body"><p>${e(modelPrivacy())}</p><p>使用插件时，确认的参数会发送到对应服务。</p></div>`);
       break;
@@ -4119,7 +4134,7 @@ document.addEventListener("click", (event) => {
   const sidebarTrigger = event.target.closest("[data-page-sidebar-trigger]");
   if (!modified && sidebarTrigger) {
     const kind = sidebarTrigger.dataset.pageSidebarTrigger;
-    const canPin = kind === "home" || (kind === "creation" && (route().page === kind || sidebarTrigger.closest("#home-sidebar")));
+    const canPin = kind === "home" || (kind === "creation" && route().page === kind) || sidebarTrigger.closest("#home-sidebar");
     if (canPin || mobile.matches || !hoverAvailable.matches || event.detail === 0 || event.pointerType === "touch") {
       event.preventDefault();
       togglePageSidebar(kind);
@@ -4720,7 +4735,9 @@ window.addEventListener("hashchange", () => {
   clearTimeout(threadsSidebarTimer);
   threadsSidebar = null;
   pageSidebarPreview = "";
-  if (route().page !== pageSidebarPinned) closePageSidebar();
+  const { page } = route();
+  const keepSection = !mobile.matches && pageSidebarPinned !== "home" && pageSidebarPages[pageSidebarPinned]?.includes(page);
+  if (page !== pageSidebarPinned && !keepSection) closePageSidebar();
   if (route().page === "recycle-bin") recycleView.clear();
   chatPanel = "";
   projectPromptQuery = "";
@@ -4755,6 +4772,8 @@ function clearAccountView() {
   usage.clear();
   dataCenterDays = 7;
   workflows.clear();
+  automationView.clear();
+  creativeStudio.clear();
   accountView.clear();
   recycleView.clear();
   chatAccountCycle++;
@@ -4806,7 +4825,7 @@ sync = new WorkspaceSync({
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() {
     if (route().page === "recycle-bin") void recycleView.load();
-    refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount();
+    refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); automationView.mount();
     if (route().page === "chat") roomRuns.mount(latestChatTask(chatSession()));
   },
   canApply: () => !sidebarDrag && !workflows.drag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),

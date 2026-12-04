@@ -205,10 +205,16 @@ export class WorkspaceStore {
     }
     return this.materials.list(userId);
   }
-  save(state, baseRevision, userId = this.legacyId()) {
+  save(state, baseRevision, userId = this.legacyId(), afterSave) {
     if (userId === null) throw new HttpError(401, "authentication_required", "请先登录账号。");
     if (!validateState(state) || !Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new HttpError(400, "invalid_state", "工作空间格式或版本无效，已有数据未修改。");
-    return this.transaction(() => this.writeWorkspace(activeWorkspace(state), baseRevision, userId));
+    return this.transaction(() => {
+      const previous = afterSave && this.read(userId).state;
+      const active = activeWorkspace(state);
+      const saved = this.writeWorkspace(active, baseRevision, userId);
+      if (afterSave) afterSave(previous, active);
+      return saved;
+    });
   }
   writeWorkspace(state, baseRevision, userId) {
     const updatedAt = new Date().toISOString();

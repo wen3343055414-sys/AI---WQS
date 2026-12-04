@@ -3551,3 +3551,46 @@ a.material-source:hover { color: var(--primary); }
   .material-items[data-view="list"] .material-source-detail { display: block; }
   .material-card-menu .icon-button { min-width: 27px; min-height: 29px; }
 }
+
+/* Light navigation uses the workspace palette in both docked and drawer layouts. */
+body[data-theme="light"] :is(.sidebar, .page-sidebar) {
+  --sidebar-label: #536780;
+  --sidebar-focus: #3268d0;
+  color-scheme: light;
+}
+body[data-theme="light"] .sidebar {
+  background: radial-gradient(ellipse 125% 38% at 16% 0%, #e2edff, transparent), #f7faff;
+  border-color: var(--line);
+}
+body[data-theme="light"] :is(.sidebar, .page-sidebar) .nav-link:hover {
+  background: var(--tint);
+  color: var(--primary);
+}
+body[data-theme="light"] :is(.sidebar, .page-sidebar) .nav-link.active {
+  color: #2453a7;
+  background: linear-gradient(95deg, #e0edff, #eff6ff);
+  border-color: #c4d8f5;
+}
+body[data-theme="light"] .sidebar .nav-link[data-page-sidebar-trigger="home"] {
+  color: #214e9e;
+  background: linear-gradient(105deg, #e2eeff, #eaf3ff);
+  border-color: #bdd3f6;
+  box-shadow: none;
+}
+body[data-theme="light"] .sidebar .nav-link[data-page-sidebar-trigger="home"]:is(:hover, [aria-expanded="true"]) {
+  background: #d9e9ff;
+  border-color: #9ebfec;
+}
+body[data-theme="light"] .sidebar .brand-name { color: #203952; }
+body[data-theme="light"] .sidebar .sidebar-settings-wrap { border-color: var(--line); }
+body[data-theme="light"] .sidebar-header .sidebar-toggle:is(:hover, [aria-expanded="false"]) {
+  background: var(--tint);
+  color: var(--primary);
+}
+body[data-theme="light"] .sidebar-new-chat[aria-current="page"] { color: var(--primary); }
+body[data-theme="light"] :is(.sidebar, .page-sidebar) .nav-link.active::after { box-shadow: none; }
+#dialog.account-delete-disclosure-dialog { width: min(555px, calc(100vw - 28px)); }
+.account-delete-disclosure p { margin: 0 0 13px; }
+.account-delete-disclosure ul { margin: 0 0 16px; padding-inline-start: 23px; }
+.account-delete-disclosure li + li { margin-top: 5px; }
+.account-delete-disclosure .dialog-actions { justify-content: flex-end; margin-top: 17px; }

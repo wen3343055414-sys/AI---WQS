@@ -150,6 +150,7 @@ export class AuthDialog {
   frame(content, mode) {
     return `<section class="auth-panel auth-${mode}">
       <div class="auth-brand">${productIcon("auth-logo")}<span>${productWordmark}</span></div>
+      ${this.switchingAccount ? '<button type="button" class="auth-skip" data-auth="cancel">跳过</button>' : ""}
       ${content}
       ${this.cancellable ? `<p class="auth-cancel-return"><button type="button" class="auth-text-link" data-auth="cancel">${this.switchingAccount ? "返回当前账号" : "返回首页"}</button></p>` : ""}
     </section>`;
