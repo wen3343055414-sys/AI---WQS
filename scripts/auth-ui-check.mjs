@@ -402,8 +402,8 @@ try {
   assert.equal(await homeNav.getAttribute("aria-expanded"), "false");
   assert.equal(await homeSidebar.isVisible(), false);
   const navigationItems = items => items.map(item => item.getAttribute("href") || item.dataset.action);
-  assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
-    ["new-chat", "#todo", "#usage", "#creation", "#models", "#workflows", "#knowledge", "#plugins", "#computer", "#more"]);
+  const homeSidebarItems = ["new-chat", "#creation", "#models", "#workflows", "#plugins", "#more"];
+  assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
   await page.mouse.move(850, 110);
   assert.match(await homeNav.evaluate(link => getComputedStyle(link).backgroundImage), /linear-gradient/);
   await homeNav.hover();
@@ -565,13 +565,13 @@ try {
     return Math.abs(panel.left - primary.right) < 1 && Math.abs(panel.right - workspace.left) < 1;
   });
   await page.screenshot({ path: path.join(output, "home-sidebar-from-usage.png") });
-  await homeSidebar.getByRole("link", { name: "任务", exact: true }).click();
-  await page.waitForURL("**/#todo");
+  await homeSidebar.getByRole("link", { name: "更多", exact: true }).click();
+  await assertComingSoon(page, "more");
   await homeSidebar.waitFor({ state: "hidden" });
   await sidebarToggle.click();
   await waitDesktopSidebar(false);
-  await hoverHomeFrom("#todo");
-  await page.getByRole("heading", { name: "任务", exact: true }).hover();
+  await hoverHomeFrom("#more");
+  await page.getByRole("heading", { name: "敬请期待", exact: true }).hover();
   await homeSidebar.waitFor({ state: "hidden" });
   await sidebarToggle.click();
   await waitDesktopSidebar(true);
@@ -1338,6 +1338,7 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await homeNav.click();
     await homeSidebar.waitFor();
+    assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
     assert.ok(await homeNewChat.evaluate(button => document.activeElement === button && document.querySelector(".main").inert));
     await homeResize.press("End");
     assert.ok(await homeSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
