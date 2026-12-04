@@ -531,7 +531,8 @@ try {
   assert.equal(await homeNav.getAttribute("aria-expanded"), "false");
   assert.equal(await homeSidebar.isVisible(), false);
   const navigationItems = items => items.map(item => item.getAttribute("href") || item.dataset.action);
-  const homeSidebarItems = ["new-chat", "#creation", "#models", "#workflows", "#plugins", "#more"];
+  const homeSidebarItems = ["new-chat", "#creation", "#models", "#workflows", "#plugins", "#data-center", "#more"];
+  const creativeSidebarItems = ["new-chat", "#chat", "#todo", "#projects", "#office", "#copywriting", "#image-design", "#video-generation", "#creative-ideas"];
   assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
   await page.mouse.move(850, 110);
   assert.match(await homeNav.evaluate(link => getComputedStyle(link).backgroundImage), /linear-gradient/);
@@ -633,7 +634,8 @@ try {
     assert.ok(await main.evaluate(element => element.scrollWidth <= element.clientWidth));
   };
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
-  assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems), ["#computer"]);
+  assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
+    ["#computer", "#workflows", "#agent-collaboration", "#schedules", "#triggers", "#run-logs", "#run-audit"]);
   await computerNav.click();
   await assertComingSoon(page, "computer");
   await moreNav.click();
@@ -661,6 +663,38 @@ try {
   await automationSidebar.waitFor({ state: "hidden" });
   assert.equal(await automationNav.getAttribute("aria-expanded"), "false");
 
+  await hoverSidebarFrom(automationNav, automationSidebar, "#workflows");
+  await automationSidebar.getByRole("link", { name: "定时任务", exact: true }).click();
+  const schedules = page.locator("[data-automation-page=schedules]");
+  await schedules.getByRole("link", { name: "创建工作流", exact: true }).click();
+  await page.waitForURL("**/#workflows");
+  await workflowBoard.getByRole("button", { name: "新建工作流", exact: true }).click();
+  const definition = page.getByRole("dialog", { name: "新建工作流", exact: true });
+  await definition.locator('[name="name"]').fill("浏览器验收工作流");
+  await definition.getByLabel("项目目标").fill("验证工作流设置。");
+  await definition.getByRole("button", { name: "创建工作流", exact: true }).click();
+  await page.waitForURL("**/#workflows/workflow-*");
+  const workflowHash = new URL(page.url()).hash;
+  await hoverSidebarFrom(automationNav, automationSidebar, workflowHash);
+  await automationSidebar.getByRole("link", { name: "定时任务", exact: true }).click();
+  await schedules.getByRole("button", { name: "新建定时任务", exact: true }).click();
+  const scheduleDialog = page.getByRole("dialog", { name: "新建定时任务", exact: true });
+  await scheduleDialog.getByLabel("规则名称").fill("浏览器验收计划");
+  await scheduleDialog.getByLabel("工作流", { exact: true }).selectOption({ index: 1 });
+  await scheduleDialog.locator('[name="firstAt"]').fill("2035-07-20T12:00");
+  await scheduleDialog.getByRole("button", { name: "保存", exact: true }).click();
+  const schedule = page.getByRole("row").filter({ hasText: "浏览器验收计划" });
+  await schedule.waitFor();
+  await page.screenshot({ path: path.join(output, "automation-schedules.png") });
+  await schedule.getByRole("button", { name: "暂停", exact: true }).click();
+  await schedule.getByText("已暂停", { exact: true }).waitFor();
+  await page.goto(base + "/#video-generation");
+  await page.getByRole("heading", { name: "视频生成", exact: true }).waitFor();
+  await page.getByRole("button", { name: /30 秒产品短片/ }).click();
+  await page.getByLabel("视频时长").selectOption("15 秒");
+  assert.match(await page.locator("[data-studio-preview]").innerText(), /视频时长：15 秒/);
+  await page.screenshot({ path: path.join(output, "video-studio.png") });
+
   await moreNav.click();
   await assertComingSoon(page, "more");
   await hoverSidebarFrom(automationNav, automationSidebar, "#more");
@@ -676,7 +710,7 @@ try {
   await chatInput.focus();
   await hoverSidebarFrom(creationNav, creationSidebar, historyHash);
   assert.deepEqual(await creationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
-    ["new-chat", "#chat", "#todo", "#projects"]);
+    creativeSidebarItems);
   await aiChatEntry.hover();
   assert.ok(await chatInput.evaluate(input => input === document.activeElement));
   await assertSidebarAdjoins(creationSidebar);
@@ -717,7 +751,7 @@ try {
   assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator('#sidebar a:is([href="#chat"], [href="#projects"])').count(), 0);
   assert.deepEqual(await creationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
-    ["new-chat", "#chat", "#todo", "#projects"]);
+    creativeSidebarItems);
   assert.equal(await aiChatEntry.innerText(), "AI 对话");
   await aiChatEntry.hover();
   assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
@@ -1283,6 +1317,10 @@ try {
   await page.waitForFunction(() => !document.querySelector(".server-access").open && !document.body.classList.contains("server-locked"));
   assert.equal(await page.locator("[data-current-account]").innerText(), "admin");
   await addAccount();
+  await modal.getByRole("button", { name: "跳过", exact: true }).click();
+  await page.waitForFunction(() => !document.querySelector(".server-access").open && !document.body.classList.contains("server-locked"));
+  assert.equal((await status()).user.account, "admin");
+  await addAccount();
   await page.screenshot({ path: path.join(output, "settings-add-account-desktop.png") });
   await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
   await page.locator("#auth-email").fill("bob@example.test");
@@ -1374,7 +1412,25 @@ try {
   assert.ok((await themeSaved).ok());
   await page.locator("#toast").waitFor({ state: "hidden" });
   await page.screenshot({ path: path.join(output, "settings-profile-dark.png") });
-  await page.getByRole("button", { name: "注销账号", exact: true }).click();
+  const deleteAccount = page.getByRole("button", { name: "注销账号", exact: true });
+  const disclosure = page.getByRole("dialog", { name: "确认注销账号？", exact: true });
+  assert.equal(await page.getByRole("button", { name: "更多数据操作", exact: true }).count(), 0);
+  await deleteAccount.click();
+  await disclosure.waitFor();
+  const disclosureText = await disclosure.locator(".account-delete-disclosure :is(p, li)").allTextContents();
+  assert.deepEqual(disclosureText, [
+    "您确定要注销当前账号吗？", "注销账号后，请注意以下事项：",
+    "账号信息： 您的个人资料及账号信息将按照平台注销规则处理。",
+    "数据记录： 历史对话、创作作品、项目配置及相关数据可能无法恢复。",
+    "会员权益： 尚未使用的会员权益、账户余额及相关服务可能受到影响。",
+    "账号访问： 注销完成后，您将无法再使用当前账号登录平台。",
+    "请谨慎操作，注销完成后将无法撤销。",
+  ]);
+  await disclosure.getByRole("button", { name: "[暂不注销]", exact: true }).click();
+  await disclosure.waitFor({ state: "hidden" });
+  assert.equal((await status()).authenticated, true);
+  await deleteAccount.click();
+  await disclosure.getByRole("button", { name: "[确认注销]", exact: true }).click();
   await editor.getByLabel("当前密码").fill(newPassword);
   await editor.getByLabel("输入「注销」确认").fill("注销");
   await editor.getByRole("button", { name: "确认注销", exact: true }).click();
@@ -1713,6 +1769,15 @@ try {
   await waitDesktopSidebar(true, 335);
 
   await selectTheme("浅色");
+  await homeNav.hover();
+  await homeSidebar.waitFor();
+  for (const panel of [page.locator("#sidebar"), homeSidebar]) {
+    assert.ok(await panel.evaluate(element => {
+      const style = getComputedStyle(element);
+      return style.colorScheme === "light" && (style.backgroundColor.match(/\d+/g) || []).slice(0, 3).every(channel => Number(channel) >= 220);
+    }));
+  }
+  await page.screenshot({ path: path.join(output, "settings-sidebars-light.png") });
   await page.goto(base + "/#chat/" + olderSessionId);
   await page.locator("#messages .message").nth(3).waitFor();
   await conversationActions.locator("summary").click();

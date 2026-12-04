@@ -4,6 +4,8 @@ import { WorkspaceStore } from "./store.js";
 import { createApi } from "./api.js";
 import { ModelClient } from "./model-client.js";
 import { Intelligence } from "./intelligence.js";
+import { AutomationCenter } from "./automation.js";
+import { WorkflowRunner } from "./workflows.js";
 import { PRODUCT_NAME } from "../public/brand.js";
 import { MODEL_BRAND_ASSETS } from "../public/model-brand.js";
 
@@ -12,7 +14,9 @@ const store = new WorkspaceStore(process.env.DATA_DIR || "./data");
 const runtimeVersion = (process.env.APP_VERSION || "0.3.0-local") + (process.env.MODEL_GATEWAY_URL ? '-models-v1' : '');
 const model = new ModelClient(store);
 const intelligence = new Intelligence(store, model);
-const api = createApi(store, runtimeVersion, model, { intelligence });
+const workflows = new WorkflowRunner(store, model);
+const automation = new AutomationCenter(store, workflows);
+const api = createApi(store, runtimeVersion, model, { intelligence, workflows, automation });
 
 const host = process.env.HOST ?? "127.0.0.1";
 const portValue = process.env.PORT ?? "3000";
@@ -31,6 +35,9 @@ const assets = new Map([
   ["/data-center.css", ["data-center.css", "text/css; charset=utf-8"]],
   ["/utility-pages.css", ["utility-pages.css", "text/css; charset=utf-8"]],
   ["/creation-art.webp", ["creation-art.webp", "image/webp"]],
+  ["/automation-center.js", ["automation-center.js", "text/javascript; charset=utf-8"]],
+  ["/creative-studio.js", ["creative-studio.js", "text/javascript; charset=utf-8"]],
+  ["/workspace-studios.css", ["workspace-studios.css", "text/css; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/chat-center.js", ["chat-center.js", "text/javascript; charset=utf-8"]],
   ["/model-brand.js", ["model-brand.js", "text/javascript; charset=utf-8"]],
@@ -122,12 +129,14 @@ server.listen(Number(portValue), host, () => {
     : address.address;
   console.log(`${PRODUCT_NAME} running at http://${urlHost}:${address.port}`);
   intelligence.start();
+  automation.start();
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     clearInterval(recycleTimer);
     intelligence.stop();
+    automation.stop();
     server.close(() => { store.close(); process.exit(0); });
     setTimeout(() => process.exit(1), 5000).unref();
   });

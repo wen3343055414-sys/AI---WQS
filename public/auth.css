@@ -20,7 +20,7 @@
   background: #060a16b0;
   backdrop-filter: blur(7px);
 }
-.auth-panel { padding: 26px 36px 28px; min-width: 0; }
+.auth-panel { position: relative; padding: 26px 36px 28px; min-width: 0; }
 .auth-brand {
   display: flex; align-items: center; gap: 8px; width: fit-content; margin-bottom: 21px;
   color: #edf6ff;
@@ -124,3 +124,19 @@
   .auth-tabs button { font-size: 11px; }
   .auth-input-wrap input { font-size: 13px; }
 }
+
+.auth-skip {
+  position: absolute;
+  inset: 23px 24px auto auto;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 1px solid #4b628c;
+  border-radius: 7px;
+  background: #263956;
+  color: #d6e8ff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.auth-skip:hover { background: #344e75; }
+@media (max-width: 480px) { .auth-skip { inset: 20px 16px auto auto; } }

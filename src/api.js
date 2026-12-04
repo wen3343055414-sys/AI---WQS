@@ -7,7 +7,8 @@ import { Intelligence } from "./intelligence.js";
 import { MATERIAL_ID, previewMime } from "./materials.js";
 import { archiveChatReply } from "./material-assets.js";
 import { isWorkflowId } from "../public/workflow-core.js";
-import { WorkflowRunner } from "./workflows.js";
+import { automationRunId, WorkflowRunner } from "./workflows.js";
+import { AutomationCenter, automationRuleId } from "./automation.js";
 import { usageQuery } from "../public/usage-core.js";
 import { TaskOrchestrator } from "./chat-orchestrator.js";
 import { searchReferences } from "./chat-search.js";
@@ -64,7 +65,7 @@ function serveMaterial(request, response, file) {
 
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
   intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient),
-  chatRooms = new TaskOrchestrator(store, modelClient) } = {}) {
+  chatRooms = new TaskOrchestrator(store, modelClient), automation = new AutomationCenter(store, workflows) } = {}) {
   const accounts = new Accounts(store);
   const attempts = new Map();
   function checkAttempts(key) {
@@ -182,6 +183,39 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           json(action === "stop" ? 200 : 202, action === "stop" ? chatRooms.stop(user.id, id) : chatRooms.start(user, id));
           return true;
         }
+      }
+      if (pathname === "/api/automation" && readOnly) {
+        const query = new URL(request.url, "http://localhost").searchParams;
+        const page = Number(query.get("page") ?? 0);
+        if (!Number.isInteger(page) || page < 0 || page > 1_000_000) throw new HttpError(400, "invalid_page", "页码无效。");
+        const filters = { page, status: (query.get("status") || "").slice(0, 30),
+          source: (query.get("source") || "").slice(0, 30), search: (query.get("search") || "").slice(0, 100) };
+        json(200, { ...automation.list(user.id, filters), userId: user.id });
+        return true;
+      }
+      const automationRun = pathname.match(/^\/api\/automation\/runs\/([^/]+)$/)?.[1];
+      if (readOnly && automationRunId(automationRun)) {
+        const run = workflows.runRecord(user.id, automationRun);
+        if (!run) throw new HttpError(404, "workflow_run_missing", "执行记录不存在。");
+        json(200, { run, userId: user.id });
+        return true;
+      }
+      const automationRule = pathname.match(/^\/api\/automation\/rules\/([^/]+)(\/run)?$/);
+      if (method === "POST" && (pathname === "/api/automation/rules" || automationRuleId(automationRule?.[1]))) {
+        const id = automationRule?.[1];
+        const input = await readJson(request, 24000);
+        if (input?.userId !== user.id || store.sessionUser(token)?.id !== user.id) {
+          throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+        }
+        if (id && automationRule[2]) {
+          json(202, { runId: automation.runNow(user.id, id), userId: user.id });
+        } else if (id && input.remove === true) {
+          automation.remove(user.id, id);
+          json(200, { userId: user.id });
+        } else {
+          json(id ? 200 : 201, { rule: automation.update(user.id, id, input), userId: user.id });
+        }
+        return true;
       }
       const workflowRoute = pathname.match(/^\/api\/workflows\/([^/]+)\/run(?:\/(stop))?$/);
       if (workflowRoute && isWorkflowId(workflowRoute[1])) {
@@ -338,7 +372,7 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       if (pathname === "/api/workspace" && method === "PUT") {
         const body = await readJson(request);
         if ((body.userId !== undefined && body.userId !== user.id) || (body.userId === undefined && !user.legacy)) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
-        json(200, store.save(body.state, body.baseRevision, user.id)); return true;
+        json(200, store.save(body.state, body.baseRevision, user.id, automation.workspaceHook(user.id))); return true;
       }
       throw new HttpError(404, "not_found", "接口不存在。");
     } catch (error) {

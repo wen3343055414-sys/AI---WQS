@@ -199,9 +199,31 @@ export class AccountSettingsView {
       <p class="field-help">${t("保存后可用新邮箱和密码登录。")}</p>${current}`);
     if (id === "phone") this.form(id, `<label>${t("新手机号")}<input class="input" type="tel" name="phone" autocomplete="tel" maxlength="32" required></label>
       <p class="field-help">${t("手机号用于联系，短信登录暂未开通。")}</p>${current}`);
-    if (id === "delete" && this.getSync().canChangeAccount("delete-account")) this.form(id, `
+    if (id === "delete") {
+      this.openDialog("确认注销账号？", `<div class="dialog-body account-delete-disclosure" lang="zh-CN">
+        <p>您确定要注销当前账号吗？</p>
+        <p>注销账号后，请注意以下事项：</p>
+        <ul>
+          <li><strong>账号信息：</strong> 您的个人资料及账号信息将按照平台注销规则处理。</li>
+          <li><strong>数据记录：</strong> 历史对话、创作作品、项目配置及相关数据可能无法恢复。</li>
+          <li><strong>会员权益：</strong> 尚未使用的会员权益、账户余额及相关服务可能受到影响。</li>
+          <li><strong>账号访问：</strong> 注销完成后，您将无法再使用当前账号登录平台。</li>
+        </ul>
+        <p><strong>请谨慎操作，注销完成后将无法撤销。</strong></p>
+        <div class="dialog-actions">
+          ${this.button("close-dialog", "[暂不注销]", "", "btn")}
+          ${this.button("account-settings", "[确认注销]", "", "btn btn-danger", 'data-id="delete-verify"')}
+        </div>
+      </div>`, "account-delete-disclosure-dialog");
+      return;
+    }
+    if (id === "delete-verify" && this.dialog.open && this.dialog.classList.contains("account-delete-disclosure-dialog")) {
+      this.closeDialog();
+      if (!this.getSync().canChangeAccount("delete-account")) return;
+      this.form("delete", `
       <p class="account-delete-note">${t("注销会删除当前账号的资料、工作空间和登录记录，并退出所有会话。此操作无法撤销。已有备份仍会保留。")}</p>
       ${current}<label>${t("输入「注销」确认")}<input class="input" name="confirmation" autocomplete="off" maxlength="2" required></label>`, "确认注销");
+    }
   }
 
   async showRecords(history) {

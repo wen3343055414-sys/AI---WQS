@@ -4,10 +4,12 @@ import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInitialState, validateState, uid } from "../public/core.js";
+import { createInitialState, validateState, uid, saveTodo } from "../public/core.js";
 import { canConnectWorkflow, projectWorkflow, validateWorkflow, workflowPosition } from "../public/workflow-core.js";
 import { WorkspaceStore } from "../src/store.js";
 import { createApi } from "../src/api.js";
+import { WorkflowRunner } from "../src/workflows.js";
+import { AutomationCenter } from "../src/automation.js";
 
 const modelConfig = {
   ready: true, model: "规划模型", defaultModelKey: "model_a",
@@ -123,4 +125,83 @@ test("workflow API runs independent models together, passes their outputs downst
   await until(async () => (await run()).status === "cancelled");
   assert.equal(calls.length, 6);
   assert.equal((await run()).nodes.filter(node => node.status === "cancelled").length, 4);
+  const automationUrl = new URL("/api/automation", url);
+  const responseOwner = await fetch(automationUrl, { headers: { Cookie: ownerCookie } });
+  const history = await responseOwner.json();
+  assert.equal(responseOwner.status, 200);
+  assert.equal(history.total, 2);
+  assert.deepEqual(history.runs.map(item => item.status), ["cancelled", "success"]);
+  const recordUrl = new URL("/api/automation/runs/" + start.requestId, url);
+  const recorded = await fetch(recordUrl, { headers: { Cookie: ownerCookie } });
+  assert.equal((await recorded.json()).run.nodes[0].output, "需求规划的交付");
+  assert.equal((await fetch(recordUrl, { headers: { Cookie: otherCookie } })).status, 404);
+});
+
+test("automation schedules and workspace triggers queue owned work and keep past outputs for replay", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "wqs-automation-"));
+  const store = new WorkspaceStore(directory);
+  const owner = store.setup("automation-fixture-password");
+  const other = store.register({ account: "other", email: "other@example.test", password: "automation-test-only" });
+  t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+
+  const flow = example();
+  const { state, revision } = store.read(owner.id);
+  state.workflows = [flow];
+  const saved = store.save(state, revision, owner.id);
+  const calls = [];
+  const model = { config: async () => modelConfig, async chat(input, userId) {
+    calls.push({ input, userId });
+    return { content: "交付内容", model: input.modelKey, usage: { totalTokens: 4 } };
+  }};
+  const runner = new WorkflowRunner(store, model);
+  const automation = new AutomationCenter(store, runner);
+  const time = Date.parse("2035-01-03T00:00:00Z");
+  const first = Date.parse("2035-01-05T00:30:00Z");
+  const common = { workflowId: flow.id, enabled: true, goal: "" };
+  const once = automation.update(owner.id, "", { ...common, kind: "schedule", name: "定时交付",
+    repeat: "once", firstAt: "2035-01-05T08:30", goal: "生成一份项目周报。" }, time);
+  assert.equal(once.firstAt, first);
+  const trigger = automation.update(owner.id, "", { ...common, kind: "trigger", name: "新增待办后执行", event: "todo" }, time);
+  assert.throws(() => automation.update(other.id, once.id, { ...common, kind: "schedule", name: "跨账号" }), { code: "automation_rule_missing" });
+  const untilIdle = async () => {
+    const deadline = Date.now() + 3000;
+    while (runner.active) {
+      if (Date.now() > deadline) assert.fail("automation run did not complete");
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  };
+
+  await automation.tick(first - 1);
+  assert.equal(calls.length, 0);
+  await automation.tick(first);
+  await untilIdle();
+  await automation.tick(first + 5000);
+  assert.equal(calls.length, flow.nodes.length);
+  assert.match(calls[0].input.messages[0].content, /生成一份项目周报。/);
+  const list = automation.list(owner.id, { source: "schedule" });
+  assert.equal(list.total, 1);
+  assert.equal(list.runs[0].status, "success");
+  assert.equal(list.runs[0].completed, flow.nodes.length);
+  assert.equal(list.runs[0].tokens, flow.nodes.length * 4);
+  assert.equal(list.rules.find(rule => rule.id === once.id).enabled, false);
+  const scheduledRun = runner.runRecord(owner.id, list.runs[0].id);
+  assert.ok(scheduledRun.nodes[1].upstream.includes(flow.nodes[0].title));
+
+  saveTodo(state, "", { title: "自动化回归验收", notes: "" }, new Date(time).toISOString());
+  assert.ok(validateState(state));
+  assert.throws(() => store.save(state, revision, owner.id, automation.workspaceHook(owner.id)), { code: "revision_conflict" });
+  assert.equal(automation.list(owner.id).queued.length, 0);
+  const next = store.save(state, saved.revision, owner.id, automation.workspaceHook(owner.id));
+  store.save(state, next.revision, owner.id, automation.workspaceHook(owner.id));
+  assert.equal(automation.list(owner.id).queued.length, 1);
+  assert.equal(automation.list(owner.id).queued[0].ruleId, trigger.id);
+  await automation.tick(first + 10000);
+  await untilIdle();
+  assert.equal(calls.length, flow.nodes.length * 2);
+  assert.ok(calls.every(call => call.userId === owner.id));
+  assert.equal(automation.list(owner.id, { source: "todo" }).total, 1);
+  assert.equal(runner.runRecord(owner.id, scheduledRun.id).nodes[0].output, "交付内容");
+  assert.equal(automation.list(other.id).total, 0);
+  assert.equal(runner.runRecord(other.id, scheduledRun.id), null);
+  assert.throws(() => automation.runNow(other.id, trigger.id), { code: "automation_rule_missing" });
 });
