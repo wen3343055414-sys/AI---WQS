@@ -41,7 +41,105 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(base, { waitUntil: "networkidle" });
   const modal = page.locator(".server-access");
-  await page.locator(".server-access[open]").waitFor();
+  const portal = page.locator("#public-home");
+  const openLogin = async () => {
+    await page.locator("#public-login").click();
+    await page.locator(".server-access[open]").waitFor();
+  };
+  await portal.waitFor();
+  assert.match(await portal.locator("h1").innerText(), /在宙桥相遇/);
+  assert.equal(await modal.evaluate(element => element.open), false);
+  assert.equal(await page.locator("#app").isVisible(), false);
+  const planets = portal.locator(".orbit-node");
+  assert.ok(await planets.count() >= 35, "The directory should span the major global model families");
+  const logosReady = () => page.waitForFunction(() =>
+    [...document.querySelectorAll(".orbit-node img, .atlas-model img")].every(img => img.complete && img.naturalWidth > 0));
+  await logosReady();
+  const contained = () => page.waitForFunction(() => {
+    const scene = document.querySelector(".orbit-scene").getBoundingClientRect();
+    return scene.width > 0 && document.documentElement.scrollWidth <= innerWidth &&
+      [...document.querySelectorAll(".orbit-avatar")].every(node => {
+        const b = node.getBoundingClientRect();
+        return b.width > 0 && b.top >= scene.top && b.left >= scene.left &&
+          b.right <= scene.right && b.bottom <= scene.bottom;
+      });
+  });
+  await contained();
+  const positions = () => planets.evaluateAll(nodes => nodes.slice(0, 1)
+    .concat(nodes.find(node => node.dataset.orbit === "development"), nodes.find(node => node.dataset.orbit === "creative"))
+    .map(node => [node.offsetWidth, node.style.transform]));
+  const firstPositions = await positions();
+  await page.waitForFunction(previous => {
+    const nodes = [...document.querySelectorAll(".orbit-node")];
+    const sample = [nodes[0], nodes.find(n => n.dataset.orbit === "development"), nodes.find(n => n.dataset.orbit === "creative")];
+    return sample.every((node, index) => node.style.transform !== previous[index][1]);
+  }, firstPositions);
+  const angles = () => page.evaluate(() => {
+    const field = document.querySelector(".orbit-scene").getBoundingClientRect();
+    return [...document.querySelectorAll(".orbit-node[data-orbit]")]
+      .filter((node, index, all) => index === all.findIndex(item => item.dataset.orbit === node.dataset.orbit))
+      .map(node => {
+        const box = node.getBoundingClientRect();
+        return Math.atan2(box.top + box.height / 2 - field.top - field.height / 2,
+          box.left + box.width / 2 - field.left - field.width / 2);
+      });
+  });
+  const previousAngles = await angles();
+  await page.waitForFunction(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const differences = (await angles()).map((next, index) =>
+    Math.atan2(Math.sin(next - previousAngles[index]), Math.cos(next - previousAngles[index])));
+  assert.ok(differences[0] > 0 && differences[1] < 0 && differences[2] > 0, "The rings turn in alternating directions");
+  await portal.getByRole("button", { name: /暂停/ }).click();
+  const frozen = await positions();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.deepEqual(await positions(), frozen);
+  await portal.getByRole("button", { name: "速度 ×1", exact: true }).click();
+  await portal.getByRole("button", { name: "速度 ×2", exact: true }).waitFor();
+  const gravity = portal.getByRole("button", { name: "引力线", exact: true });
+  await gravity.click();
+  assert.equal(await gravity.getAttribute("aria-pressed"), "false");
+  await gravity.click();
+  const tour = portal.getByRole("button", { name: "巡游", exact: true });
+  await tour.click();
+  assert.equal(await tour.getAttribute("aria-pressed"), "true");
+  await tour.click();
+  const query = portal.getByRole("searchbox", { name: "搜索模型与服务商" });
+  await query.fill("Black Forest Labs");
+  assert.equal(await portal.locator(".atlas-model:not([hidden])").count(), 1);
+  await portal.locator(".atlas-model:not([hidden])").click();
+  await portal.locator(".orbit-detail").getByText("FLUX", { exact: true }).waitFor();
+  assert.equal(await portal.locator(".orbit-detail a").getAttribute("href"), "https://bfl.ai/");
+  await query.fill("");
+  await portal.getByRole("button", { name: "图像与视频", exact: true }).click();
+  assert.ok(await portal.locator(".atlas-model:not([hidden])").count() < await planets.count());
+  await portal.getByRole("button", { name: "全部", exact: true }).click();
+  await page.locator('.orbit-node[data-model="deepseek"]').click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(output, "qiaozora-home-desktop.png"), fullPage: true });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await contained();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    if (width === 390) await page.screenshot({ path: path.join(output, "qiaozora-home-mobile.png") });
+  }
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await portal.getByRole("button", { name: /播放/ }).waitFor();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const demoContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const demo = await demoContext.newPage();
+    await demo.route("**/api/status", route => route.fulfill({ status: 404, body: "{}" }));
+    await demo.goto(base);
+    await demo.locator(".atlas-hero").getByRole("button", { name: /打开工作台演示/ }).click();
+    await demo.locator(".main-home").waitFor();
+    assert.equal(await demo.locator("#public-home").isVisible(), false);
+  } finally { await demoContext.close(); }
+  await page.locator("#public-register").click();
+  await modal.getByRole("heading", { name: "创建你的账号", exact: true }).waitFor();
+  await modal.getByRole("button", { name: "返回首页", exact: true }).click();
+  await modal.waitFor({ state: "hidden" });
+  await openLogin();
   assert.match(await page.title(), /宙桥 QIAOZORA/);
   assert.match(await page.locator(".auth-brand").innerText(), /宙桥\s+QIAOZORA/);
   await page.locator(".auth-brand img").evaluate(logo => logo.decode());
@@ -101,7 +199,7 @@ try {
   const logout = async () => {
     await page.goto(base + "/#settings");
     await page.locator('[data-sync="logout"]').click();
-    await page.locator(".server-access[open]").waitFor();
+    await openLogin();
   };
   await logout();
   await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
@@ -126,7 +224,7 @@ try {
   assert.equal(Object.hasOwn(remembered, "password"), false);
   await logout();
   await page.reload({ waitUntil: "networkidle" });
-  await page.locator(".server-access[open]").waitFor();
+  await openLogin();
   assert.equal(await page.locator("#auth-account").inputValue(), "admin");
   assert.equal(await page.getByLabel("记住账号", { exact: true }).isChecked(), true);
   await page.getByLabel("记住账号", { exact: true }).uncheck();
@@ -1255,7 +1353,7 @@ try {
   await editor.getByLabel("当前密码").fill(newPassword);
   await editor.getByLabel("输入「注销」确认").fill("注销");
   await editor.getByRole("button", { name: "确认注销", exact: true }).click();
-  await page.locator(".server-access[open]").waitFor();
+  await openLogin();
   assert.equal((await status()).authenticated, false);
   await page.getByRole("tab", { name: "账号密码", exact: true }).click();
   await page.locator("#auth-account").fill("admin");
@@ -1607,8 +1705,8 @@ try {
       await page.getByRole("tab", { name: method, exact: true }).click();
       assert.ok(await modal.evaluate(element => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().width <= innerWidth), "Login must fit width " + width);
     }
-    assert.match(await page.locator(".auth-mobile-brand").innerText(), /宙桥\s+QIAOZORA/);
-    await page.locator(".auth-mobile-brand img").evaluate(logo => logo.decode());
+    assert.match(await modal.locator(".auth-brand").innerText(), /宙桥\s+QIAOZORA/);
+    await modal.locator(".auth-brand img").evaluate(logo => logo.decode());
     await page.screenshot({ path: path.join(output, "login-mobile-" + width + ".png") });
     await page.getByRole("button", { name: "去注册", exact: true }).click();
     assert.ok(await modal.evaluate(element => element.scrollWidth <= element.clientWidth));
@@ -1733,7 +1831,7 @@ try {
   console.log("Personal profile and account security passed: avatar chooser, saved photo and bio after reload, email and phone changes, password confirmation, session and history dialogs, account closure, account switching and responsive settings.");
   console.log("Data management passed: history moved to Settings, conversation recovery, retention dates and narrow layout.");
   console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
-  console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. Blue authentication UI passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
+  console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();
   if (child.exitCode === null && child.signalCode === null) { const stopped = once(child, "exit"); child.kill(); await stopped; }

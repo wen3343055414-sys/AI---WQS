@@ -1,5 +1,6 @@
 import { STORAGE_KEY, validateState } from "./core.js";
 import { AuthDialog } from "./auth.js";
+import { PublicHome } from "./public-home.js";
 import { t } from "./locale.js";
 import { activeWorkspace } from "./recycle-bin-core.js";
 
@@ -14,6 +15,14 @@ export class WorkspaceSync {
     this.accountDrafts = new Map();
     this.auth = new AuthDialog({ request: (...args) => this.request(...args), onAuthenticated: () => this.connect(), onCancel: () => this.cancelAccountLogin() });
     this.dialog = this.auth.element;
+    this.home = new PublicHome(document.querySelector("#public-home"), {
+      login: register => this.openLogin(register),
+      enterDemo: () => {
+        this.unlock();
+        if (!location.hash) location.hash = "#home";
+      },
+      retry: () => this.connect(),
+    });
     document.body.classList.add("server-locked");
     window.addEventListener("online", () => { if (!this.switchingAccount) this.connect(); });
     window.addEventListener("beforeunload", event => {
@@ -52,18 +61,31 @@ export class WorkspaceSync {
     if (!response.ok) { const error = new Error(body.message || "暂时无法完成操作，请稍后重试。"); error.status = response.status; error.body = body; throw error; }
     return body;
   }
-  showLogin(setup) {
+  showHome(mode, setupRequired = false) {
     document.body.classList.add("server-locked");
-    this.auth.open({ register: setup, legacyAccount: this.lastStatus?.legacyAccount, smsEnabled: this.lastStatus?.authMethods?.sms });
+    this.auth.close();
+    this.home.show(mode, setupRequired);
   }
-  unlock() { this.switchingAccount = false; document.body.classList.remove("server-locked"); this.auth.close(); }
+  openLogin(register) {
+    if (this.mode !== "server" || this.authenticated || this.connecting) return;
+    this.auth.open({ register, legacyAccount: this.lastStatus?.legacyAccount,
+      smsEnabled: this.lastStatus?.authMethods?.sms, cancellable: true });
+  }
+  unlock() {
+    this.switchingAccount = false;
+    const onPublicHome = !this.home.root.hidden;
+    this.home.hide();
+    document.body.classList.remove("server-locked");
+    this.auth.close();
+    if (onPublicHome) window.scrollTo(0, 0);
+  }
   lock() {
     this.switchingAccount = false;
     this.authCycle++;
     this.authenticated = false;
     clearInterval(this.timer);
     this.status("请登录账号");
-    this.showLogin(false);
+    this.showHome("guest");
   }
   validateSnapshot(snapshot) {
     if (!validateState(snapshot.state) || snapshot.userId !== this.user.id) {
@@ -81,8 +103,12 @@ export class WorkspaceSync {
     try {
       const response = await fetch("/api/status", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(5000) });
       if (cycle !== this.authCycle) return;
-      if (response.status === 404 && this.mode === "connecting") {
-        this.mode = "local"; this.unlock(); this.status("静态版 · 浏览器保存"); return;
+      if (response.status === 404 && (this.mode === "connecting" || this.mode === "local")) {
+        this.mode = "local";
+        if (location.hash) this.unlock();
+        else this.showHome("demo");
+        this.status("静态版 · 浏览器保存");
+        return;
       }
       if (!response.ok) throw new Error("连接未就绪，请稍后重试。");
       const status = await response.json();
@@ -93,7 +119,7 @@ export class WorkspaceSync {
       this.serverId = status.serverId;
       this.version = status.version;
       this.authenticated = status.authenticated;
-      if (!status.authenticated) { this.status("请登录账号"); this.showLogin(status.setupRequired); return; }
+      if (!status.authenticated) { this.status("请登录账号"); this.showHome("guest", status.setupRequired); return; }
       if (!status.user || !Number.isSafeInteger(status.user.id)) throw new Error("登录信息无法识别，请刷新重试。");
       this.user = status.user;
       this.identity = status.serverId + "." + status.user.id;
@@ -147,7 +173,7 @@ export class WorkspaceSync {
       if (error.status === 401) this.lock();
       else this.status("连接异常 · 等待重试");
       this.callbacks.onNotice?.(error.message, true);
-      if (document.body.classList.contains("server-locked") && !this.dialog.open) this.showLogin(false);
+      if (document.body.classList.contains("server-locked") && !this.dialog.open && error.status !== 401) this.showHome("offline");
     } finally {
       this.connecting = false;
       this.scheduleFlush();
@@ -307,6 +333,7 @@ export class WorkspaceSync {
     this.switchingAccount = true;
     clearInterval(this.timer);
     document.body.classList.add("server-locked");
+    this.home.show("guest");
     this.auth.open({ smsEnabled: this.lastStatus?.authMethods?.sms, switchAccount: true, cancellable: true });
   }
   async cancelAccountLogin() {
@@ -324,7 +351,7 @@ export class WorkspaceSync {
       this.authenticated = false;
       document.body.classList.add("server-locked");
       this.callbacks.onSignedOut?.();
-      this.showLogin(false);
+      this.showHome("guest");
       this.status("已退出账号");
     } catch (error) {
       if (this.authenticated) this.timer = setInterval(() => this.poll(), 8000);
@@ -349,7 +376,7 @@ export class WorkspaceSync {
       this.identity = "";
       document.body.classList.add("server-locked");
       this.callbacks.onSignedOut?.();
-      this.showLogin(result.setupRequired);
+      this.showHome("guest", result.setupRequired);
       this.status("账号已注销");
       this.callbacks.onNotice?.("账号已注销");
     } finally {

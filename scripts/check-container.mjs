@@ -20,7 +20,7 @@ try {
   const home = await get("/");
   assert.equal(home.status, 200);
   assert.match(home.headers.get("content-type"), /text\/html/);
-  assert.match(await home.text(), /<title>宙桥 QIAOZORA · AI 大模型工作台<\/title>/);
+  assert.match(await home.text(), /<title>宙桥 QIAOZORA · 全球 AI 模型生态<\/title>/);
 
   for (const [path, mime] of [
     ["/app.js", "javascript"],
@@ -28,6 +28,11 @@ try {
     ["/sync.js", "javascript"],
     ["/auth.js", "javascript"],
     ["/auth.css", "text/css"],
+    ["/public-home.css", "text/css"],
+    ["/public-home.js", "text/javascript"],
+    ["/model-universe.js", "text/javascript"],
+    ["/model-logos/gemini.svg", "image/svg+xml"],
+    ["/model-logos/kling.svg", "image/svg+xml"],
     ["/intel.js", "javascript"],
     ["/intel.css", "text/css"],
     ["/styles.css", "text/css"],

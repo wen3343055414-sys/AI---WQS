@@ -81,6 +81,7 @@ try {
   pageForFailure = page; contextForFailure = context;
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(base + '/#plugins', { waitUntil: 'networkidle' });
+  await page.locator('#public-login').click();
   await page.locator('#auth-account').fill('admin'); await page.locator('#auth-password').fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.locator('.server-access[open]').waitFor({ state: 'hidden' });
