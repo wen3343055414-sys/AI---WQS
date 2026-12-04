@@ -1769,7 +1769,7 @@ try {
   await waitDesktopSidebar(true, 335);
 
   await selectTheme("浅色");
-  await page.locator('#sidebar a[href="#home"]').hover();
+  await homeNav.hover();
   await homeSidebar.waitFor();
   for (const panel of [page.locator("#sidebar"), homeSidebar]) {
     assert.ok(await panel.evaluate(element => {
