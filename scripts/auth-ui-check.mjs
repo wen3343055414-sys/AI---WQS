@@ -665,8 +665,19 @@ try {
 
   await hoverSidebarFrom(automationNav, automationSidebar, "#workflows");
   await automationSidebar.getByRole("link", { name: "定时任务", exact: true }).click();
-  await page.getByRole("heading", { name: "定时任务", exact: true }).waitFor();
-  await page.getByRole("button", { name: "新建定时任务", exact: true }).click();
+  const schedules = page.locator("[data-automation-page=schedules]");
+  await schedules.getByRole("link", { name: "创建工作流", exact: true }).click();
+  await page.waitForURL("**/#workflows");
+  await workflowBoard.getByRole("button", { name: "新建工作流", exact: true }).click();
+  const definition = page.getByRole("dialog", { name: "新建工作流", exact: true });
+  await definition.locator('[name="name"]').fill("浏览器验收工作流");
+  await definition.getByLabel("项目目标").fill("验证工作流设置。");
+  await definition.getByRole("button", { name: "创建工作流", exact: true }).click();
+  await page.waitForURL("**/#workflows/workflow-*");
+  const workflowHash = new URL(page.url()).hash;
+  await hoverSidebarFrom(automationNav, automationSidebar, workflowHash);
+  await automationSidebar.getByRole("link", { name: "定时任务", exact: true }).click();
+  await schedules.getByRole("button", { name: "新建定时任务", exact: true }).click();
   const scheduleDialog = page.getByRole("dialog", { name: "新建定时任务", exact: true });
   await scheduleDialog.getByLabel("规则名称").fill("浏览器验收计划");
   await scheduleDialog.getByLabel("工作流", { exact: true }).selectOption({ index: 1 });

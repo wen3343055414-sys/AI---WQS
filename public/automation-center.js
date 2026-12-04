@@ -79,9 +79,11 @@ export class AutomationView {
     const [, title, glyph] = automationPages.find(([id]) => id === page);
     const { id } = this.getRoute();
     const detail = page === "run-audit" && id;
+    const hasWorkflows = Boolean(this.getState().workflows?.length);
     const action = page === "agent-collaboration" ? this.button("automation-new-room", "新建协作", "plus", "btn btn-primary") :
       isLog(page) ? (detail ? `<a href="#run-audit" class="btn">${this.icon("list")}回放记录</a>` : "") :
-      this.button("automation-edit", page === "schedules" ? "新建定时任务" : "新建触发器", "plus", "btn btn-primary");
+      hasWorkflows ? this.button("automation-edit", page === "schedules" ? "新建定时任务" : "新建触发器", "plus", "btn btn-primary") :
+        `<a class="btn btn-primary" href="#workflows">${this.icon("workflow")}创建工作流</a>`;
     const filters = isLog(page) && !detail ? `<form class="studio-filter" data-automation-filters>
       <label>搜索<input class="input" name="search" type="search" maxlength="100" value="${e(this.filters.search)}" placeholder="工作流名称或运行编号"></label>
       <label>状态<select class="input" name="status">${choice("", "全部状态", this.filters.status)}${choices(Object.fromEntries(
@@ -242,7 +244,8 @@ export class AutomationView {
       <section class="studio-card"><div class="studio-card-header"><div><h2>${heading}</h2><p>${info}</p></div><a class="btn" href="#run-logs">执行日志 ${this.icon("arrow")}</a></div>
       ${rows ? `<div class="studio-table-scroll"><table class="studio-table"><thead><tr><th>规则 / 工作流</th><th>${kind === "schedule" ? "频率" : "事件"}</th>
         <th>${kind === "schedule" ? "下次执行 · 北京时间" : "触发条件"}</th><th>状态</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div>` :
-        this.empty(kind === "schedule" ? "暂无定时任务。新建规则以选择工作流和执行时间。" : "暂无触发器。新建规则以选择触发事件和工作流。")}</section>`;
+        this.empty(!workflows.length ? "请创建工作流后，再为它设置定时或触发规则。" :
+          kind === "schedule" ? "暂无定时任务。新建规则以选择工作流和执行时间。" : "暂无触发器。新建规则以选择触发事件和工作流。")}</section>`;
   }
   logs(page) {
     const { runs, total, page: index, pageSize, queued } = this.result;
