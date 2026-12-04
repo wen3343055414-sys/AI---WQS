@@ -63,12 +63,16 @@ test(
     const home = await get("/");
     assert.equal(home.status, 200);
     assert.match(home.headers.get("content-type"), /text\/html/);
-    assert.match(await home.text(), /<title>宙桥 QIAOZORA · AI 大模型工作台<\/title>/);
+    assert.match(await home.text(), /<title>宙桥 QIAOZORA · 全球 AI 模型生态<\/title>/);
     for (const [path, type] of [
       ["/styles.css", "text/css"],
       ["/app.js", "text/javascript"],
       ["/core.js", "text/javascript"],
       ["/brand.js", "text/javascript"],
+      ["/public-home.js", "text/javascript"],
+      ["/public-home.css", "text/css"],
+      ["/model-universe.js", "text/javascript"],
+      ["/model-logos/mistral.svg", "image/svg+xml"],
       ["/qiaozora.png", "image/png"],
       ["/favicon.svg", "image/svg+xml"],
     ]) {
