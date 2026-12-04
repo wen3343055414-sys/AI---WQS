@@ -24,12 +24,10 @@ function readRemembered() {
   } catch { return null; }
 }
 export class AuthDialog {
-  constructor({ request, onAuthenticated, onCancel }) {
+  constructor({ request, onAuthenticated }) {
     this.request = request;
     this.onAuthenticated = onAuthenticated;
-    this.onCancel = onCancel;
     this.cancellable = false;
-    this.switchingAccount = false;
     const remembered = readRemembered();
     this.method = remembered?.method || "account";
     this.registration = false;
@@ -82,16 +80,8 @@ export class AuthDialog {
     });
     document.body.append(this.element);
   }
-  open({ register = false, legacyAccount = "", smsEnabled = false, switchAccount = false, cancellable = false } = {}) {
-    this.cancelState = switchAccount ? { method: this.method, remember: this.remember, drafts: { ...this.drafts }, registrationDrafts: { ...this.registrationDrafts } } : null;
-    this.switchingAccount = switchAccount;
+  open({ register = false, legacyAccount = "", smsEnabled = false, cancellable = false } = {}) {
     this.cancellable = cancellable;
-    if (switchAccount) {
-      this.method = "account";
-      this.drafts = {};
-      this.registrationDrafts = {};
-      this.remember = false;
-    }
     this.registration = register;
     this.recovery = false;
     this.smsEnabled = smsEnabled;
@@ -105,8 +95,6 @@ export class AuthDialog {
     clearInterval(this.codeTimer);
     this.remaining = 0;
     this.cancellable = false;
-    this.switchingAccount = false;
-    this.cancelState = null;
   }
   forgetUser(user) {
     const matches = (field, value) => Boolean(user[field] && value?.toLowerCase() === user[field].toLowerCase());
@@ -121,10 +109,8 @@ export class AuthDialog {
   }
   cancel() {
     if (!this.cancellable || this.busy) return;
-    if (this.cancelState) Object.assign(this, this.cancelState);
-    else this.capture();
+    this.capture();
     this.close();
-    this.onCancel?.();
   }
   capture() {
     const form = this.element.querySelector("form");
@@ -150,9 +136,8 @@ export class AuthDialog {
   frame(content, mode) {
     return `<section class="auth-panel auth-${mode}">
       <div class="auth-brand">${productIcon("auth-logo")}<span>${productWordmark}</span></div>
-      ${this.switchingAccount ? '<button type="button" class="auth-skip" data-auth="cancel">跳过</button>' : ""}
       ${content}
-      ${this.cancellable ? `<p class="auth-cancel-return"><button type="button" class="auth-text-link" data-auth="cancel">${this.switchingAccount ? "返回当前账号" : "返回首页"}</button></p>` : ""}
+      ${this.cancellable ? `<p class="auth-cancel-return"><button type="button" class="auth-text-link" data-auth="cancel">返回首页</button></p>` : ""}
     </section>`;
   }
   render() {
@@ -178,7 +163,7 @@ export class AuthDialog {
       fields = this.method === "email" ? this.field("email", "邮箱", "name@example.com", "email", "mail") + password()
         : this.field("account", "账号", "", "text", "user") + password();
     }
-    const heading = `<header class="auth-heading"><h1 id="auth-title">${register ? "创建你的账号" : this.switchingAccount ? "登录其他账号" : "登录"}</h1></header>`;
+    const heading = `<header class="auth-heading"><h1 id="auth-title">${register ? "创建你的账号" : "登录"}</h1></header>`;
     const tabs = register ? "" : `<div class="auth-tabs" role="tablist" aria-label="登录方式">${methods.map(([key, label]) => `<button type="button" role="tab" id="auth-tab-${key}" aria-controls="auth-form" aria-selected="${this.method === key}" tabindex="${this.method === key ? 0 : -1}" data-auth="method" data-method="${key}">${label}</button>`).join("")}</div>`;
     const options = register || this.method === "sms" ? ""
       : `<div class="auth-login-options"><label class="auth-remember" for="auth-remember"><input id="auth-remember" name="remember" type="checkbox" ${this.remember ? "checked" : ""} />记住账号</label><button type="button" class="auth-text-link" data-auth="recover">忘记密码？</button></div>`;
