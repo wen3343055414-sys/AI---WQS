@@ -57,14 +57,33 @@ try {
   await logosReady();
   const contained = () => page.waitForFunction(() => {
     const scene = document.querySelector(".orbit-scene").getBoundingClientRect();
+    const canvas = document.querySelector(".orbit-paint");
+    const pixelRatio = Math.min(devicePixelRatio || 1, 2);
     return scene.width > 0 && document.documentElement.scrollWidth <= innerWidth &&
+      canvas.width === Math.round(scene.width * pixelRatio) && canvas.height === Math.round(scene.height * pixelRatio) &&
       [...document.querySelectorAll(".orbit-avatar")].every(node => {
         const b = node.getBoundingClientRect();
         return b.width > 0 && b.top >= scene.top && b.left >= scene.left &&
           b.right <= scene.right && b.bottom <= scene.bottom;
       });
   });
+  const assertPortalGutters = async () => {
+    const { width, gutters } = await portal.evaluate(root => {
+      const page = root.getBoundingClientRect();
+      const sections = root.querySelectorAll(".atlas-header-inner, .atlas-orbit, .atlas-section, .atlas-footer");
+      return { width: page.width, gutters: [...sections].map(section => {
+        const bounds = section.getBoundingClientRect();
+        return [bounds.left - page.left, page.right - bounds.right];
+      }) };
+    });
+    const [left, right] = gutters[0];
+    assert.ok(left >= 10 && left <= width * .05 && Math.abs(left - right) <= 1,
+      `The homepage should fill a ${width}px viewport with even side gutters: ${gutters[0]}`);
+    assert.ok(gutters.every(([start, end]) => Math.abs(start - left) <= 1 && Math.abs(end - right) <= 1),
+      "The header, model orbit, directory, workspace, and footer should share page gutters");
+  };
   await contained();
+  await assertPortalGutters();
   const positions = () => planets.evaluateAll(nodes => nodes.slice(0, 1)
     .concat(nodes.find(node => node.dataset.orbit === "development"), nodes.find(node => node.dataset.orbit === "creative"))
     .map(node => [node.offsetWidth, node.style.transform]));
@@ -116,10 +135,16 @@ try {
   await page.locator('.orbit-node[data-model="deepseek"]').click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: path.join(output, "qiaozora-home-desktop.png"), fullPage: true });
-  for (const width of [768, 390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
+  for (const width of [2048, 2560, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: width >= 2048 ? 1112 : 844 });
     await contained();
+    await assertPortalGutters();
     await page.evaluate(() => window.scrollTo(0, 0));
+    if (width === 2048) {
+      const columns = await portal.locator(".atlas-models").evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(" ").length);
+      assert.ok(columns > 4, "The model directory should show more columns on a wide display");
+      await page.screenshot({ path: path.join(output, "qiaozora-home-wide.png"), fullPage: true });
+    }
     if (width === 390) await page.screenshot({ path: path.join(output, "qiaozora-home-mobile.png") });
   }
   await page.setViewportSize({ width: 1440, height: 960 });
