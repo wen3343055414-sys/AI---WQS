@@ -143,8 +143,7 @@ try {
         bounds.right <= sidebar.right && bounds.left >= sidebar.left;
     }), "The toggle must sit to the right of the brand inside the sidebar");
   };
-  const navigationHrefs = ["#home", "#usage", "#creation", "#models",
-    "#workflows", "#plugins", "#computer", "#data-center", "#more"];
+  const navigationHrefs = ["#home", "#creation", "#models", "#workflows", "#plugins", "#data-center", "#more"];
   const creationNav = page.locator('#sidebar nav a[href="#creation"]');
   const creationSidebar = page.locator("#creation-sidebar");
   const creationNewChat = creationSidebar.getByRole("button", { name: "新对话", exact: true });
@@ -165,7 +164,6 @@ try {
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').count(), 0);
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
-    assert.equal(await page.locator('#sidebar nav a[href="#usage"]').innerText(), "模型用量");
     assert.equal(await page.locator('#sidebar nav a[href="#workflows"]').innerText(), "自动化");
     assert.equal(await page.locator('#sidebar nav a[href="#plugins"]').innerText(), "插件扩展");
     assert.equal(await page.locator("#sidebar .sidebar-new-chat").count(), 0);
@@ -294,9 +292,9 @@ try {
   await page.keyboard.press("Tab");
   assert.ok(await page.locator('#sidebar nav a[href="#home"]').evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
-  assert.ok(await page.locator('#sidebar a[href="#usage"]').evaluate(element => element === document.activeElement));
-  await page.keyboard.press("Tab");
   assert.ok(await creationNav.evaluate(element => element === document.activeElement));
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator('#sidebar a[href="#models"]').evaluate(element => element === document.activeElement));
   await page.screenshot({ path: path.join(output, "sidebar-collapsed-desktop.png"), style: "#toast { visibility: hidden }" });
   await page.locator("#message-input").focus();
   await page.keyboard.press("Control+Shift+S");
@@ -368,13 +366,34 @@ try {
   const homeSidebar = page.locator("#home-sidebar");
   const homeResize = page.locator("[data-home-sidebar-resize]");
   const homeNewChat = homeSidebar.getByRole("button", { name: "新对话", exact: true });
-  const hoverHomeFrom = async hash => {
+  const hoverSidebarFrom = async (trigger, sidebar, hash) => {
     await page.waitForURL("**/" + hash);
-    await homeNav.hover();
-    await homeSidebar.waitFor();
+    await trigger.hover();
+    await sidebar.waitFor();
     assert.equal(new URL(page.url()).hash, hash);
-    assert.equal(await homeNav.getAttribute("aria-controls"), "home-sidebar");
-    assert.equal(await homeNav.getAttribute("aria-expanded"), "true");
+    assert.equal(await trigger.getAttribute("aria-controls"), await sidebar.getAttribute("id"));
+    assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+  };
+  const hoverHomeFrom = hash => hoverSidebarFrom(homeNav, homeSidebar, hash);
+  const assertSidebarAdjoins = async sidebar => {
+    await page.waitForFunction(id => {
+      const rail = document.getElementById(id).getBoundingClientRect();
+      const primary = document.querySelector("#sidebar").getBoundingClientRect();
+      const workspace = document.querySelector(".workspace").getBoundingClientRect();
+      return Math.abs(rail.left - primary.right) < 1 && Math.abs(rail.right - workspace.left) < 1;
+    }, await sidebar.getAttribute("id"));
+  };
+  const dragPageSidebar = async (handle, offset) => {
+    const width = Number(await handle.getAttribute("aria-valuenow")) + offset;
+    const bounds = await handle.boundingBox();
+    assert.ok(bounds);
+    const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + offset, y, { steps: 6 });
+    assert.equal(Number(await handle.getAttribute("aria-valuenow")), width);
+    await page.mouse.up();
+    return width;
   };
   assert.equal(await homeNav.getAttribute("aria-current"), "page");
   assert.equal(await homeNav.getAttribute("aria-expanded"), "false");
@@ -431,20 +450,42 @@ try {
   await page.keyboard.press("Escape");
   assert.ok(await homeSearch.evaluate(element => element === document.activeElement));
   await page.screenshot({ path: path.join(output, "navigation-home-desktop.png") });
-  const computerNav = page.locator('#sidebar nav a[href="#computer"]');
   const moreNav = page.locator('#sidebar nav a[href="#more"]');
+  const automationNav = page.locator('#sidebar nav a[href="#workflows"]');
+  const automationSidebar = page.locator("#workflows-sidebar");
+  const automationResize = automationSidebar.getByRole("separator", { name: "调整自动化侧栏宽度", exact: true });
+  const computerNav = automationSidebar.getByRole("link", { name: "电脑操作中心", exact: true });
   const dataCenterNav = page.locator('#sidebar nav a[href="#data-center"]');
+  const dataCenterSidebar = page.locator("#data-center-sidebar");
+  const dataCenterResize = dataCenterSidebar.getByRole("separator", { name: "调整数据中心侧栏宽度", exact: true });
+  const modelUsageNav = dataCenterSidebar.getByRole("link", { name: "模型用量", exact: true });
   const dataCenter = page.locator(".main-data-center");
+  const dataCenterTitle = dataCenter.getByRole("heading", { name: "数据中心", exact: true });
   await dataCenterNav.click();
-  await dataCenter.getByRole("heading", { name: "数据中心", exact: true }).waitFor();
+  await dataCenterTitle.waitFor();
   assert.equal(await dataCenter.locator('a[href="#tasks"] strong').textContent(), "2");
   const trendBars = dataCenter.locator(".data-center-bars li");
   assert.equal(await trendBars.count(), 7);
   await dataCenter.getByRole("button", { name: "最近 30 天", exact: true }).click();
   assert.equal(await trendBars.count(), 30);
   assert.equal(await dataCenter.getByRole("button", { name: "最近 30 天", exact: true }).getAttribute("aria-pressed"), "true");
+  await hoverSidebarFrom(dataCenterNav, dataCenterSidebar, "#data-center");
+  assert.deepEqual(await dataCenterSidebar.locator("nav .nav-link").evaluateAll(navigationItems), ["#usage"]);
+  await assertSidebarAdjoins(dataCenterSidebar);
+  const dataCenterWidth = await dragPageSidebar(dataCenterResize, 38);
+  assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.data-center.sidebar.width.v1")), String(dataCenterWidth));
+  await page.screenshot({ path: path.join(output, "data-center-sidebar-desktop.png") });
+  await dataCenterTitle.hover();
+  await dataCenterSidebar.waitFor({ state: "hidden" });
+  assert.equal(await dataCenterNav.getAttribute("aria-expanded"), "false");
+  await dataCenterNav.press("Enter");
+  await modelUsageNav.waitFor();
+  assert.ok(await modelUsageNav.evaluate(link => link === document.activeElement));
+  await page.keyboard.press("Escape");
+  await dataCenterSidebar.waitFor({ state: "hidden" });
+  assert.ok(await dataCenterNav.evaluate(link => link === document.activeElement));
   await hoverHomeFrom("#data-center");
-  await dataCenter.getByRole("heading", { name: "数据中心", exact: true }).hover();
+  await dataCenterTitle.hover();
   await homeSidebar.waitFor({ state: "hidden" });
   const dataDownload = page.waitForEvent("download");
   await dataCenter.getByRole("button", { name: "数据备份", exact: true }).click();
@@ -452,32 +493,22 @@ try {
   await page.screenshot({ path: path.join(output, "data-center-desktop.png") });
   const assertComingSoon = async (target, route, title = "敬请期待") => {
     await target.waitForURL("**/#" + route);
-    await target.locator('#sidebar a[href="#' + route + '"][aria-current="page"]').waitFor({ state: "attached" });
+    const sidebar = route === "computer" ? "#workflows-sidebar" : "#sidebar";
+    await target.locator(`${sidebar} a[href="#${route}"][aria-current="page"]`).waitFor({ state: "attached" });
     const main = target.locator(".main-coming-soon");
     await main.getByRole("heading", { name: title, exact: true }).waitFor();
     assert.equal((await main.innerText()).trim(), title);
     assert.ok(await main.evaluate(element => element.scrollWidth <= element.clientWidth));
   };
+  await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
+  assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems), ["#computer"]);
   await computerNav.click();
   await assertComingSoon(page, "computer");
   await moreNav.click();
   await assertComingSoon(page, "more");
 
-  const automationNav = page.locator('#sidebar nav a[href="#workflows"]');
-  const automationSidebar = page.locator("#workflows-sidebar");
-  const automationResize = automationSidebar.getByRole("separator", { name: "调整自动化侧栏宽度", exact: true });
-  const hoverAutomationFrom = async hash => {
-    await page.waitForURL("**/" + hash);
-    await automationNav.hover();
-    await automationSidebar.waitFor();
-    assert.equal(new URL(page.url()).hash, hash);
-    assert.equal(await automationNav.getAttribute("aria-controls"), "workflows-sidebar");
-    assert.equal(await automationNav.getAttribute("aria-expanded"), "true");
-    assert.equal((await automationSidebar.innerText()).trim(), "");
-    assert.equal(await automationSidebar.locator("nav, a, button").count(), 0);
-  };
   await automationSidebar.waitFor({ state: "hidden" });
-  await hoverAutomationFrom("#more");
+  await hoverSidebarFrom(automationNav, automationSidebar, "#more");
   await automationResize.press("Escape");
   await automationSidebar.waitFor({ state: "hidden" });
   assert.equal(new URL(page.url()).hash, "#more");
@@ -488,24 +519,10 @@ try {
   const workflowBoard = page.locator("#workflow-board");
   await workflowBoard.locator(".flow-node").first().waitFor();
   const nodeCount = await workflowBoard.locator(".flow-node").count();
-  await hoverAutomationFrom("#workflows");
-  await page.waitForFunction(() => {
-    const rail = document.querySelector("#workflows-sidebar").getBoundingClientRect();
-    const primary = document.querySelector("#sidebar").getBoundingClientRect();
-    const workspace = document.querySelector(".workspace").getBoundingClientRect();
-    return Math.abs(rail.left - primary.right) < 1 && Math.abs(rail.right - workspace.left) < 1;
-  });
-  const startingWidth = Number(await automationResize.getAttribute("aria-valuenow"));
-  const automationHandle = await automationResize.boundingBox();
-  assert.ok(automationHandle);
-  const handleX = automationHandle.x + automationHandle.width / 2;
-  const handleY = automationHandle.y + 240;
-  await page.mouse.move(handleX, handleY);
-  await page.mouse.down();
-  await page.mouse.move(handleX + 42, handleY, { steps: 6 });
-  assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), startingWidth + 42);
-  await page.mouse.up();
-  assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.workflows.sidebar.width.v1")), String(startingWidth + 42));
+  await hoverSidebarFrom(automationNav, automationSidebar, "#workflows");
+  await assertSidebarAdjoins(automationSidebar);
+  const automationWidth = await dragPageSidebar(automationResize, 42);
+  assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.workflows.sidebar.width.v1")), String(automationWidth));
   assert.equal(await workflowBoard.locator(".flow-node").count(), nodeCount);
   await page.screenshot({ path: path.join(output, "automation-sidebar-desktop.png") });
   await workflowBoard.locator(".flow-viewport").hover();
@@ -514,14 +531,28 @@ try {
 
   await moreNav.click();
   await assertComingSoon(page, "more");
-  await hoverAutomationFrom("#more");
-  assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), startingWidth + 42);
+  await hoverSidebarFrom(automationNav, automationSidebar, "#more");
+  assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), automationWidth);
   await page.locator("#page-title").hover();
   await automationSidebar.waitFor({ state: "hidden" });
   await page.locator("#sidebar .brand").click();
   await recent.getByRole("link", { name: "整理产品方案", exact: true }).click();
-  await page.waitForURL("**/#chat/" + olderSessionId);
-  await page.locator('#sidebar nav a[href="#usage"]').click();
+  const historyHash = "#chat/" + olderSessionId;
+  await page.waitForURL("**/" + historyHash);
+  await page.reload({ waitUntil: "networkidle" });
+  const chatInput = page.locator("#message-input");
+  await chatInput.focus();
+  await hoverSidebarFrom(creationNav, creationSidebar, historyHash);
+  assert.deepEqual(await creationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
+    ["new-chat", "#chat", "#todo", "#projects"]);
+  await aiChatEntry.hover();
+  assert.ok(await chatInput.evaluate(input => input === document.activeElement));
+  await assertSidebarAdjoins(creationSidebar);
+  await page.screenshot({ path: path.join(output, "creation-sidebar-from-chat.png") });
+  await hoverSidebarFrom(dataCenterNav, dataCenterSidebar, historyHash);
+  await creationSidebar.waitFor({ state: "hidden" });
+  assert.equal(Number(await dataCenterResize.getAttribute("aria-valuenow")), dataCenterWidth);
+  await modelUsageNav.click();
   await page.getByRole("heading", { name: "模型用量", exact: true }).waitFor();
   await hoverHomeFrom("#usage");
   await page.waitForFunction(() => {
@@ -652,7 +683,7 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "");
   const noChatRails = async () => {
     assert.equal(await page.locator("#chat-session-panel, #chat-members-panel, [data-action='chat-mode'], [data-action='chat-team'], [data-action='chat-open-panel']").count(), 0);
-    assert.equal(await page.locator("#creation-sidebar").count(), 0);
+    await creationSidebar.waitFor({ state: "hidden" });
     assert.equal(await page.locator(".new-chat-start").getByRole("button", {
       name: /^(写文案|总结文档|翻译润色|分析数据|头脑风暴)$/,
     }).count(), 0);
@@ -1241,6 +1272,14 @@ try {
     await page.goto(base + "/#computer");
     await assertComingSoon(page, "computer");
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
+    await automationNav.click();
+    await page.waitForURL("**/#workflows");
+    await computerNav.waitFor();
+    assert.ok(await computerNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
+    await computerNav.click();
+    await assertComingSoon(page, "computer");
+    await automationSidebar.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await moreNav.click();
     await assertComingSoon(page, "more");
     if (width === 320) await page.screenshot({ path: path.join(output, "more-mobile-320.png") });
@@ -1255,12 +1294,24 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await openCreationLink(aiChatEntry);
     await page.locator(".chat-layout").waitFor();
-    assert.equal(await creationSidebar.count(), 0);
+    await creationSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await dataCenterNav.click();
-    await dataCenter.getByRole("heading", { name: "数据中心", exact: true }).waitFor();
+    await page.waitForURL("**/#data-center");
+    await modelUsageNav.waitFor();
+    assert.ok(await modelUsageNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
+    assert.ok(await dataCenterSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
+    if (width === 320) await page.screenshot({ path: path.join(output, "data-center-sidebar-mobile.png") });
+    await page.locator(".data-center-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
+    await dataCenterSidebar.waitFor({ state: "hidden" });
+    await dataCenterTitle.waitFor();
     assert.ok(await dataCenter.evaluate(main => main.scrollWidth === main.clientWidth && document.documentElement.scrollWidth <= innerWidth));
     if (width === 320) await page.screenshot({ path: path.join(output, "data-center-mobile.png"), fullPage: true });
+    await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
+    await dataCenterNav.click();
+    await modelUsageNav.click();
+    await page.getByRole("heading", { name: "模型用量", exact: true }).waitFor();
+    await dataCenterSidebar.waitFor({ state: "hidden" });
     await page.goto(base + "/#home");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "false");
     assert.equal(await page.locator(".topbar [data-menu-button]").count(), 1);
@@ -1308,7 +1359,7 @@ try {
     await page.keyboard.press("Tab");
     assert.ok(await homeNav.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Tab");
-    assert.ok(await page.locator('#sidebar a[href="#usage"]').evaluate(element => element === document.activeElement));
+    assert.ok(await creationNav.evaluate(element => element === document.activeElement));
     await drawerSettings.focus();
     await page.keyboard.press("Tab");
     assert.ok(await drawerBrand.evaluate(element => element === document.activeElement));
@@ -1414,8 +1465,13 @@ try {
   };
   await selectTheme("深色");
   await dataCenterNav.click();
-  await dataCenter.getByRole("heading", { name: "数据中心", exact: true }).waitFor();
+  await dataCenterTitle.hover();
+  await dataCenterSidebar.waitFor({ state: "hidden" });
   await page.screenshot({ path: path.join(output, "data-center-dark.png") });
+  await hoverSidebarFrom(dataCenterNav, dataCenterSidebar, "#data-center");
+  await assertSidebarAdjoins(dataCenterSidebar);
+  await page.screenshot({ path: path.join(output, "data-center-sidebar-dark.png") });
+  await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   await computerNav.click();
   await assertComingSoon(page, "computer");
   await page.screenshot({ path: path.join(output, "computer-center-dark.png") });
@@ -1575,7 +1631,12 @@ try {
     await settingsPage.getByRole("complementary", { name: "AI Studio sidebar", exact: true })
       .getByRole("link", { name: "AI chat", exact: true }).waitFor();
     await settingsPage.getByRole("button", { name: "Image prompt", exact: true }).waitFor();
-    await settingsPage.locator('#sidebar a[href="#computer"]').click();
+    await settingsPage.locator('#sidebar a[href="#data-center"]').hover();
+    await settingsPage.getByRole("complementary", { name: "Data center sidebar", exact: true })
+      .getByRole("link", { name: "Model usage", exact: true }).waitFor();
+    await settingsPage.locator('#sidebar a[href="#workflows"]').hover();
+    await settingsPage.getByRole("complementary", { name: "Automation sidebar", exact: true })
+      .getByRole("link", { name: "Computer center", exact: true }).click();
     await assertComingSoon(settingsPage, "computer", "Coming soon");
     await settingsPage.locator('#sidebar a[href="#more"]').click();
     await assertComingSoon(settingsPage, "more", "Coming soon");
@@ -1632,7 +1693,7 @@ try {
   } finally { await settingsContext.close(); }
   assert.deepEqual(errors, []);
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
-  console.log("Page sidebars passed: cross-page hover, compact navigation, pinned panel restoration, shortcut navigation, draft and focus retention, resizing, and mobile drawer access.");
+  console.log("Page sidebars passed: global Home, AI Studio, Automation and Data center hover, retained focus and drafts, pinned panel restoration, separate widths, and keyboard and mobile drawer access.");
   console.log("Data center passed: navigation above More, real conversation counts, both chart ranges, a JSON backup, and narrow layouts.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
   console.log("Computer center and More passed: placeholder-only content, navigation, both themes, localization and narrow screens. The plugin navigation label opens the existing plugin catalog.");
