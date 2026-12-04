@@ -116,7 +116,7 @@ try {
   await page.locator('.orbit-node[data-model="deepseek"]').click();
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: path.join(output, "qiaozora-home-desktop.png"), fullPage: true });
-  for (const width of [390, 320]) {
+  for (const width of [768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await contained();
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -205,7 +205,7 @@ try {
   await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
   await page.locator("#auth-email").fill("bob@example.test");
   await page.locator("#auth-password").fill(bobPassword);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".server-access").open);
   await page.goto(base + "/#prompts");
   await page.getByRole("heading", { name: "Bob 的独立提示词", exact: true }).waitFor();
@@ -214,7 +214,7 @@ try {
   await page.locator("#auth-account").fill("admin");
   await page.getByLabel("记住账号", { exact: true }).check();
   await page.locator("#auth-password").fill(password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".server-access").open);
   await page.goto(base + "/#prompts");
   await page.getByRole("heading", { name: "原有工作空间记录", exact: true }).waitFor();
@@ -229,7 +229,7 @@ try {
   assert.equal(await page.getByLabel("记住账号", { exact: true }).isChecked(), true);
   await page.getByLabel("记住账号", { exact: true }).uncheck();
   await page.locator("#auth-password").fill(password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".server-access").open);
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.auth.preferences.v1")), null);
   const assertSidebarHeaderToggle = async () => {
@@ -1247,7 +1247,7 @@ try {
   assert.equal((await status()).user.account, "admin");
   await page.locator("#auth-account").fill("bob");
   await page.locator("#auth-password").fill("fixture-wrong-password");
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
   await page.getByRole("alert").filter({ hasText: "账号或密码不正确" }).waitFor();
   assert.equal((await status()).user.account, "admin");
   await page.keyboard.press("Escape");
@@ -1262,7 +1262,7 @@ try {
   await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
   await page.locator("#auth-email").fill("bob@example.test");
   await page.locator("#auth-password").fill(bobPassword);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".server-access").open);
   assert.equal(await page.locator("[data-current-account]").innerText(), "bob");
   assert.equal(await page.locator("[data-current-email]").innerText(), "bob@example.test");
@@ -1358,7 +1358,7 @@ try {
   await page.getByRole("tab", { name: "账号密码", exact: true }).click();
   await page.locator("#auth-account").fill("admin");
   await page.locator("#auth-password").fill(password);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForFunction(() => !document.querySelector(".server-access").open);
   assert.equal(await page.locator("[data-current-account]").innerText(), "admin");
   await page.goto(base + "/#prompts");

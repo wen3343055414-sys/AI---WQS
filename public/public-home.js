@@ -362,7 +362,7 @@ export class PublicHome {
     }
     const delta = this.lastFrame ? Math.min((time - this.lastFrame) / 1000, 0.05) : 0;
     this.lastFrame = time;
-    if (!this.hoveringPlanet && !this.scene.contains(document.activeElement)) {
+    if (!this.hoveringPlanet && !document.activeElement?.matches(".orbit-node:focus-visible")) {
       this.orbitTime += delta * this.speed;
       this.tourTime += delta;
       if (this.tour && this.tourTime >= 5) {
