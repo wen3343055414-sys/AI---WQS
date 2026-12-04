@@ -3,7 +3,7 @@ import { Transform } from 'node:stream';
 import { MAX_MODEL_CHAT_BYTES } from './model-protocols.js';
 
 const LOOPBACKS = new Set(['127.0.0.1', 'localhost', '[::1]']);
-const ASSETS = ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/favicon.svg'];
+const ASSETS = ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/brand.js', '/qiaozora.png', '/favicon.svg'];
 const ROUTES = new Map([
   ...ASSETS.map(name => [name, ['GET', 'HEAD']]),
   ['/api/health', ['GET', 'HEAD']], ['/api/status', ['GET', 'HEAD']],

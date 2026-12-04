@@ -22,7 +22,18 @@ import { LanNetwork } from './lan-network.js';
 const CODE_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ROOT = process.env.AI_WQS_ADMIN_HOME ? path.resolve(process.env.AI_WQS_ADMIN_HOME) : CODE_ROOT;
 const COOKIE = 'ai_wqs_admin_session';
-const assets = new Map([['/', ['index.html', 'text/html; charset=utf-8']], ['/app.js', ['app.js', 'text/javascript; charset=utf-8']], ['/api-settings.js', ['api-settings.js', 'text/javascript; charset=utf-8']], ['/websites.js', ['websites.js', 'text/javascript; charset=utf-8']], ['/websites.css', ['websites.css', 'text/css; charset=utf-8']], ['/models.css', ['models.css', 'text/css; charset=utf-8']], ['/styles.css', ['styles.css', 'text/css; charset=utf-8']], ['/favicon.svg', ['favicon.svg', 'image/svg+xml']]]);
+const PRODUCT = '宙桥 QIAOZORA 服务端';
+const assets = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
+  ['/api-settings.js', ['api-settings.js', 'text/javascript; charset=utf-8']],
+  ['/websites.js', ['websites.js', 'text/javascript; charset=utf-8']],
+  ['/websites.css', ['websites.css', 'text/css; charset=utf-8']],
+  ['/models.css', ['models.css', 'text/css; charset=utf-8']],
+  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
+  ['/qiaozora.png', ['qiaozora.png', 'image/png']],
+  ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
+]);
 function tokenFrom(request) {
   return request.headers.cookie?.split(';').map(value => value.trim()).find(value => value.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || '';
 }
@@ -102,14 +113,14 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
       }
       if (pathname === '/api/health' && request.method === 'GET') {
         const hosting = websiteRuntime?.status();
-        return send(200, { status: 'ok', mode: 'admin', version: '1.5.0', revision: settings.revision || 'local', draining,
+        return send(200, { status: 'ok', mode: 'admin', product: PRODUCT, version: '1.5.0', revision: settings.revision || 'local', draining,
           ...(hosting ? { websites: { available: hosting.available, localOrigin: hosting.localOrigin,
             publicOrigin: hosting.publicOrigin || (hosting.tunnel?.state === 'ready' ? hosting.tunnel.url : null), state: hosting.state || hosting.tunnel?.state,
             ...(hosting.target ? { target: hosting.target, lanEnabled: hosting.lanEnabled, lanOrigins: hosting.lanOrigins } : {}) } } : {}) });
       }
       const token = tokenFrom(request);
       const session = store.session(token);
-      if (pathname === '/api/session' && request.method === 'GET') return send(200, { setupRequired: !store.hasOwner(), authenticated: Boolean(session), csrf: session?.csrf, product: '智作台服务端', port: addressPort });
+      if (pathname === '/api/session' && request.method === 'GET') return send(200, { setupRequired: !store.hasOwner(), authenticated: Boolean(session), csrf: session?.csrf, product: PRODUCT, port: addressPort });
       if (request.method === 'POST') {
         const expected = `http://${request.headers.host}`;
         if (request.headers.origin !== expected || request.headers['sec-fetch-site'] === 'cross-site') throw new HttpError(403, '请求来源验证失败，请在管理页面操作。');
@@ -340,7 +351,7 @@ async function main() {
   });
   const networkRefresh = setInterval(() => { network.read({ force: true }).then(value => { networkSnapshot = value; }).catch(() => {}); }, 30_000); networkRefresh.unref();
   const { server } = createAdminServer({ store, websites, domains, websiteRuntime, settings: { ...settings, codeRoot: CODE_ROOT, revision: process.env.APP_VERSION || 'local', bridgeToken: await bridgeToken(ROOT) } });
-  server.listen(settings.port, '127.0.0.1', () => console.log(`${new Date().toISOString()} 管理服务已启动：http://127.0.0.1:${settings.port}`));
+  server.listen(settings.port, '127.0.0.1', () => console.log(`${new Date().toISOString()} ${PRODUCT}已启动：http://127.0.0.1:${settings.port}`));
   let stopping = false;
   async function shutdown(code = 0) {
     if (stopping) return; stopping = true;

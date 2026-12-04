@@ -25,5 +25,5 @@ fi
 
 "${docker_command[@]}" compose version >/dev/null
 "${docker_command[@]}" compose up --build --detach --wait --wait-timeout 90
-printf '\n智作台已启动：http://127.0.0.1:%s\n' "${WORKBENCH_PORT:-3000}"
+printf '\n宙桥 QIAOZORA 已启动：http://127.0.0.1:%s\n' "${WORKBENCH_PORT:-3000}"
 echo 'Docker Desktop → Containers → ai-wqs，可查看容器与日志。'

@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from "./brand.js";
+
 export const LANGUAGES = Object.freeze({ "zh-CN": "简体中文", en: "English" });
 export const DEFAULT_LANGUAGE = "zh-CN";
 export let language = DEFAULT_LANGUAGE;
@@ -11,8 +13,7 @@ export function t(message) {
 }
 
 const english = {
-  "智作台": "Zhizuotai",
-  "智作台首页": "Zhizuotai home",
+  [`${PRODUCT_NAME} 首页`]: `${PRODUCT_NAME} home`,
   "首页": "Home",
   "首页侧栏": "Home sidebar",
   "调整首页侧栏宽度": "Resize home sidebar",
@@ -153,7 +154,7 @@ const english = {
   "备份已恢复": "Backup restored",
   "备份文件不能超过 8 MB。": "Backup files must be 8 MB or smaller.",
   "不是有效的 JSON 备份文件。": "Choose a valid JSON backup file.",
-  "备份格式不符合智作台的数据规范，未修改当前数据。": "This backup format is unsupported. Your data is unchanged.",
+  [`备份格式不符合${PRODUCT_NAME} 的数据规范，未修改当前数据。`]: "This backup format is unsupported. Your data is unchanged.",
   "工作空间状态已变化，请结束当前回复并重新选择备份。": "The workspace has changed. Wait for the current reply to finish, then select the backup again.",
   "版本与更新": "Version and updates",
   "当前版本": "Current version",
@@ -163,7 +164,7 @@ const english = {
   "静态演示版": "Static demo",
   "使用帮助": "Help",
   "打开使用帮助": "Open help",
-  "欢迎使用智作台": "Welcome to Zhizuotai",
+  [`欢迎使用${PRODUCT_NAME}`]: `Welcome to ${PRODUCT_NAME}`,
   "个人资料": "Profile",
   "编辑个人资料": "Edit profile",
   "资料已保存": "Profile saved",

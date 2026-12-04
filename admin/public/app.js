@@ -1,5 +1,6 @@
 import { initApiSettings } from './api-settings.js';
 import { initWebsites } from './websites.js';
+const productTitle = document.title;
 const $ = id => document.getElementById(id);
 const icon = name => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const number = value => new Intl.NumberFormat('zh-CN').format(value || 0);
@@ -108,6 +109,7 @@ function toast(message) {
   toastTimer = setTimeout(() => { $('toast').hidden = true; }, 5500);
 }
 function showAuth(setup) {
+  document.title = productTitle;
   setupRequired = setup; $('auth-view').hidden = false; $('app-view').hidden = true; $('auth-form').hidden = false;
   $('confirm-field').hidden = !setup; $('password-confirm').required = setup;
   $('password').setAttribute('autocomplete', setup ? 'new-password' : 'current-password');
@@ -151,7 +153,7 @@ function navigate(page) {
   const title = pages[page];
   $('page-title').textContent = title;
   setMenu(false);
-  document.title = `${title} · 智作台服务端`; history.replaceState(null, '', `#${page}`);
+  document.title = `${title} · ${productTitle}`; history.replaceState(null, '', `#${page}`);
   if (page === 'logs' && authenticated) loadLogs();
   if (page === 'api-settings' && authenticated) modelUI.load();
   if (page === 'websites' && authenticated) websiteUI.load();

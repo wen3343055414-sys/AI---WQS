@@ -37,7 +37,7 @@ else:
         return value
     task = ET.Element("{" + namespace + "}Task", {"version": "1.4"})
     registration = element(task, "RegistrationInfo")
-    element(registration, "Description", "Independent localhost-only AI-WQS service management server")
+    element(registration, "Description", "Independent localhost-only QIAOZORA service management server")
     user = subprocess.run(["whoami.exe"], capture_output=True, text=True, creationflags=flags, check=True).stdout.strip()
     trigger = element(element(task, "Triggers"), "LogonTrigger")
     element(trigger, "Enabled", "true")

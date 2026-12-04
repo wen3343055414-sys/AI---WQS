@@ -150,7 +150,7 @@ export async function requestFeed(value, { etag, modified, curated = false, reso
   const original = feedUrl(value);
   const signal = AbortSignal.timeout(timeout);
   let url = original;
-  const headers = { 'User-Agent': 'ZhiZuoTai-Feed/1.0', Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1' };
+  const headers = { 'User-Agent': 'QIAOZORA-Feed/1.0', Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*;q=0.1' };
   if (etag) headers['If-None-Match'] = etag;
   if (modified) headers['If-Modified-Since'] = modified;
   try {

@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="color-scheme" content="light"><title>智作台服务端</title>
-  <link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/models.css"><link rel="stylesheet" href="/websites.css"><script type="module" src="/app.js"></script>
+  <meta name="color-scheme" content="light"><title>宙桥 QIAOZORA 服务端</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/models.css"><link rel="stylesheet" href="/websites.css"><script type="module" src="/app.js"></script>
 </head>
 <body>
 <svg class="symbol-bank" aria-hidden="true"><defs>
@@ -33,7 +33,10 @@
 <section id="auth-view" class="auth-layout">
   <div class="auth-main">
     <div class="auth-card">
-      <div class="brand auth-brand"><span class="brand-icon"><svg aria-hidden="true"><use href="#i-server"/></svg></span>智作台服务端</div>
+      <div class="brand auth-brand">
+        <img class="brand-icon" src="/qiaozora.png" width="192" height="192" alt="">
+        <span class="brand-name">宙桥 <span class="brand-sub"><span lang="en">QIAOZORA</span> · 服务端</span></span>
+      </div>
       <h1 id="auth-title">管理后台</h1>
       <p id="auth-description" role="status">正在连接…</p>
       <form id="auth-form" hidden>
@@ -52,7 +55,10 @@
 
 <div id="app-view" class="app-layout" hidden>
   <aside class="sidebar" id="admin-sidebar">
-    <button class="brand" type="button" data-page="overview"><span class="brand-icon"><svg aria-hidden="true"><use href="#i-server"/></svg></span>智作台服务端</button>
+    <button class="brand" type="button" data-page="overview" aria-label="宙桥 QIAOZORA 服务端">
+      <img class="brand-icon" src="/qiaozora.png" width="192" height="192" alt="">
+      <span class="brand-name">宙桥 <span class="brand-sub"><span lang="en">QIAOZORA</span> · 服务端</span></span>
+    </button>
     <nav aria-label="后台导航">
       <button class="nav-item active" data-page="overview"><svg aria-hidden="true"><use href="#i-grid"/></svg>服务器总览</button>
       <button class="nav-item" data-page="services"><svg aria-hidden="true"><use href="#i-server"/></svg>服务管理</button>

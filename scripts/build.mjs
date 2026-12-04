@@ -34,6 +34,8 @@ for (const name of [
   "workflows.css",
   "workflow-core.js",
   "workflows.js",
+  "brand.js",
+  "qiaozora.png",
   "favicon.svg",
 ]) {
   await cp(

@@ -24,7 +24,7 @@
 .auth-story::before { left: -190px; bottom: -164px; background: #ffffff78; transform: rotate(14deg); }
 .auth-story::after { left: -45px; bottom: -216px; background: #a8caff38; transform: rotate(-17deg); }
 .auth-brand { display: flex; align-items: center; gap: 11px; width: fit-content; color: #1c365f; font-size: 20px; font-weight: 750; letter-spacing: 1px; }
-.auth-logo { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; flex: 0 0 auto; border: 1px solid #ffffff75; border-radius: 13px; background: linear-gradient(145deg, #5c9bff, #2368fa 80%); box-shadow: 0 6px 14px #3d7df12b, inset 0 1px 1px #ffffff80; color: #fff; font-size: 24px; font-weight: 700; }
+.auth-logo { display: block; width: 42px; height: 42px; flex: none; }
 .auth-story-content { display: flex; flex: 1; flex-direction: column; justify-content: center; align-items: center; padding: 14px 0 28px; text-align: center; }
 .auth-visual { width: 340px; max-width: calc(100% + 24px); margin: -2px -12px 10px; }
 .auth-illustration { display: block; width: 100%; height: auto; }
@@ -95,7 +95,7 @@
   .auth-story { display: none; }
   .auth-panel, .auth-register .auth-panel, .auth-recovery .auth-panel { padding: 27px 30px 23px; border-radius: 20px; }
   .auth-mobile-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 28px; color: #24446f; font-size: 18px; font-weight: 700; }
-  .auth-mobile-brand .auth-logo { width: 33px; height: 33px; border-radius: 10px; font-size: 20px; }
+  .auth-mobile-brand .auth-logo { width: 33px; height: 33px; }
   .auth-heading { margin-bottom: 20px; }
   .auth-heading h1 { font-size: 25px; }
   .auth-heading p { font-size: 11px; }

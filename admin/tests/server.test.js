@@ -39,8 +39,12 @@ async function fixture(t, managerOverrides = {}) {
 
 test('health is public; service data and operations require independent admin login', async t => {
   const f = await fixture(t);
-  assert.equal((await f.request('/api/health')).data.mode, 'admin');
-  assert.equal((await f.request('/api/session')).data.setupRequired, true);
+  const health = await f.request('/api/health');
+  assert.equal(health.data.mode, 'admin');
+  assert.equal(health.data.product, '宙桥 QIAOZORA 服务端');
+  const session = await f.request('/api/session');
+  assert.equal(session.data.setupRequired, true);
+  assert.equal(session.data.product, health.data.product);
   for (const endpoint of ['/api/overview', '/api/logs', '/api/backups/workspace-test.sqlite', '/api/model-settings']) assert.equal((await f.request(endpoint)).status, 401);
   assert.equal((await f.request('/api/actions', { method: 'POST', body: { action: 'stop', confirmation: 'stop' } })).status, 401);
   assert.deepEqual(f.calls, []);
@@ -119,9 +123,12 @@ test('source files, configuration, database and path traversal are never static 
   const f = await fixture(t);
   for (const target of ['/config.json', '/data/admin.sqlite', '/src/server.js', '/.env', '/%2e%2e/config.json']) assert.equal((await f.request(target)).status, 404);
   const page = await f.request('/'); assert.equal(page.status, 200);
-  assert.ok(page.data.includes('智作台服务端')); assert.ok(page.data.includes('API 接口设置'));
+  assert.ok(page.data.includes('<title>宙桥 QIAOZORA 服务端</title>')); assert.ok(page.data.includes('API 接口设置'));
   assert.match(page.response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal((await f.request('/styles.css')).status, 200);
+  const logo = await f.request('/qiaozora.png');
+  assert.equal(logo.status, 200);
+  assert.equal(logo.response.headers.get('content-type'), 'image/png');
   assert.equal((await f.request('/favicon.svg')).status, 200);
 });
 

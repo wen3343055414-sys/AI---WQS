@@ -159,19 +159,10 @@ svg.icon {
   white-space: nowrap;
 }
 .brand-mark {
+  display: block;
   width: 38px;
   height: 38px;
-  background: linear-gradient(145deg, #284669, #152944 75%);
-  color: #cbecff;
-  border: 1px solid #658abb93;
-  box-shadow: inset 0 1px #b8e0ff38, 0 4px 16px #3689ff24;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-}
-.brand-mark .icon {
-  width: 26px;
-  height: 26px;
+  flex-shrink: 0;
 }
 .brand-name {
   color: #f2f7ff;
@@ -183,9 +174,10 @@ svg.icon {
 .brand-caption {
   display: block;
   font-size: 9px;
-  letter-spacing: 2px;
-  color: var(--muted);
-  margin-top: 3px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  line-height: 1.2;
+  opacity: .86;
 }
 .workspace-label {
   margin: 42px 14px 12px;
@@ -1660,10 +1652,6 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
-.brand-mark {
-  flex-shrink: 0;
-}
-
 /* Workspace synchronization. */
 .server-locked #app{display:none}
 .server-sync-label{font-size:10px;color:var(--muted,#75829e);max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2946,6 +2934,8 @@ button.chat-member-row:hover { background: var(--surface); }
   box-shadow: 0 11px 24px #245ab63b, inset 0 1px 1px #ffffff65;
 }
 .chat-hero-center .icon { width: 31px; height: 31px; transform: rotate(6deg); }
+.chat-hero[data-mode="single"] .chat-hero-center { border: 0; background: none; box-shadow: none; }
+.chat-hero-logo { display: block; width: 100%; height: 100%; }
 .chat-welcome h2 { font-size: clamp(21px, 3.1cqi, 29px); letter-spacing: -.035em; line-height: 1.35; font-weight: 740; }
 .chat-starters { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; margin: 20px auto 0; }
 .chat-starter {
@@ -3265,17 +3255,10 @@ button.chat-member-row:hover { background: var(--surface); }
   letter-spacing: -.025em;
 }
 .new-chat-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 54px;
   height: 54px;
-  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--line));
-  border-radius: 18px;
-  background: linear-gradient(155deg, var(--surface), var(--tint));
-  color: var(--primary);
-  box-shadow: var(--panel-shadow);
 }
-.new-chat-mark .icon { width: 26px; height: 26px; }
 .new-chat-input {
   width: 100%;
   border-radius: 22px;

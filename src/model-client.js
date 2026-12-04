@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import { HttpError } from './store.js';
 import { modelRequestKey } from './model-usage.js';
+import { PRODUCT_NAME } from '../public/brand.js';
 
 // Account IDs are never reused. A new account registered after closure must get a fresh model cache namespace.
 export const retainsLegacyModelIds = user => user.legacy && user.id === 1;
@@ -15,16 +16,16 @@ export class ModelClient {
   async request(endpoint, input, { signal, onDelta } = {}) {
     const stopped = () => new HttpError(409, 'model_cancelled', '模型生成已停止。');
     if (signal?.aborted) throw stopped();
-    if (!this.baseUrl || !this.tokenFile) throw new HttpError(503, 'model_unconfigured', '请在智作台服务端配置模型接口。');
+    if (!this.baseUrl || !this.tokenFile) throw new HttpError(503, 'model_unconfigured', `请在${PRODUCT_NAME} 服务端配置模型接口。`);
     let token;
     try { token = (await readFile(this.tokenFile, 'utf8')).trim(); }
-    catch { throw new HttpError(503, 'bridge_unavailable', '模型服务连接未就绪，请检查智作台服务端。'); }
+    catch { throw new HttpError(503, 'bridge_unavailable', `模型服务连接未就绪，请检查${PRODUCT_NAME} 服务端。`); }
     if (signal?.aborted) throw stopped();
     const url = new URL(this.baseUrl + endpoint);
     if (url.protocol !== 'http:' || !['host.docker.internal', '127.0.0.1', 'localhost'].includes(url.hostname) ||
       !/^[a-f0-9]{64}$/.test(token)) throw new HttpError(503, 'bridge_invalid', '模型桥接配置无效。');
     const payload = input === undefined ? null : JSON.stringify(input);
-    const disconnected = () => new HttpError(503, 'bridge_unavailable', '智作台服务端暂时不可用，请启动服务端后重试。');
+    const disconnected = () => new HttpError(503, 'bridge_unavailable', `${PRODUCT_NAME} 服务端暂时不可用，请启动服务端后重试。`);
     const invalid = () => new HttpError(502, 'bridge_response', '模型服务响应格式无效。');
     return new Promise((resolve, reject) => {
       let settled = false;

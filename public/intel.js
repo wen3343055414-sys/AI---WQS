@@ -1,4 +1,5 @@
 import { t } from "./locale.js";
+import { PRODUCT_ICON, PRODUCT_NAME } from "./brand.js";
 import { escapeHtml as e, markdown, INTEL_TOPICS } from './core.js';
 
 const views = { feed: '信息流', sources: '信源', alerts: '提醒', saved: '收藏' };
@@ -126,7 +127,11 @@ export class IntelligenceView {
       this.toast(fresh.length === 1 ? `订阅提醒 · ${fresh[0].title}` : `有 ${fresh.length} 条新订阅提醒`);
       if (this.notificationsEnabled()) {
         try {
-          const notification = new Notification('智作台 · 订阅提醒', { body: fresh.length === 1 ? fresh[0].title : `${fresh.length} 条新提醒`, tag: 'wqs-intelligence' });
+          const notification = new Notification(`${PRODUCT_NAME} · 订阅提醒`, {
+            body: fresh.length === 1 ? fresh[0].title : `${fresh.length} 条新提醒`,
+            icon: PRODUCT_ICON,
+            tag: 'wqs-intelligence',
+          });
           notification.onclick = () => { window.focus(); this.setView('alerts'); location.hash = '#intelligence'; };
         }
         catch { /* In-app alerts are kept even if device notifications are unavailable. */ }

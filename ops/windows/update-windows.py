@@ -472,7 +472,7 @@ class Deployment:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="AI-WQS Windows local deployment")
+    parser = argparse.ArgumentParser(description="QIAOZORA Windows local deployment")
     parser.add_argument("command", choices=("update", "backup", "rollback", "status"))
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent)
     arguments = parser.parse_args()
