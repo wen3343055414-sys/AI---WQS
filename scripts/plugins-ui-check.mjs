@@ -336,6 +336,10 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.locator('.new-chat-thread #messages .message.assistant').nth(1).waitFor();
   const threadId = threadHash.split('/')[1];
+  await page.locator('#sidebar nav a[href="#home"]').hover();
+  const homeSidebar = page.locator('#home-sidebar');
+  await homeSidebar.waitFor();
+  await homeSidebar.getByRole('button', { name: '新对话', exact: true }).press('ArrowRight');
   const simpleMenu = page.locator('#new-chat-list [data-new-chat-session="' + threadId + '"] .row-actions');
   await simpleMenu.locator('summary').click();
   const [pinSaved] = await Promise.all([

@@ -153,6 +153,9 @@ try {
   const openCreationLink = async (link) => {
     await creationNav.click();
     await link.click();
+    if (link === creationNewChat && await page.evaluate(() => matchMedia("(max-width: 760px), (hover: none)").matches)) {
+      await page.locator("#new-chat-list .new-chat-list-create").click();
+    }
   };
   const openHistory = async () => {
     await page.locator('#sidebar a[href="#settings"]').click();
@@ -662,6 +665,19 @@ try {
   assert.ok(await handoffDraft.evaluate(input => input === document.activeElement));
   await handoffDraft.hover();
   await homeSidebar.waitFor({ state: "hidden" });
+  const newChatList = page.locator("#new-chat-list");
+  await newChatList.waitFor({ state: "hidden" });
+  await hoverSidebarFrom(creationNav, creationSidebar, "#new-chat");
+  await creationNewChat.hover();
+  await newChatList.waitFor();
+  assert.equal(await creationNewChat.getAttribute("aria-expanded"), "true");
+  assert.equal(new URL(page.url()).hash, "#new-chat");
+  assert.ok(await handoffDraft.evaluate(input => input === document.activeElement));
+  await newChatList.getByRole("button", { name: "新对话", exact: true }).hover();
+  assert.ok(await creationSidebar.isVisible());
+  await handoffDraft.hover();
+  await newChatList.waitFor({ state: "hidden" });
+  await creationSidebar.waitFor({ state: "hidden" });
   await handoffDraft.fill("");
   await page.locator("#sidebar .brand").click();
   await home.getByRole("heading", { name: "首页", exact: true }).waitFor();

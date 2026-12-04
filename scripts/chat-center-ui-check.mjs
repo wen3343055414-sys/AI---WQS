@@ -234,13 +234,54 @@ try {
 
   await page.goto(base + '/#new-chat');
   const threads = page.locator('#new-chat-list');
-  const threadToggle = page.locator('[data-new-chat-toggle]');
+  const homeNav = page.locator('#sidebar nav a[href="#home"]');
+  const homeSidebar = page.locator('#home-sidebar');
+  const threadEntry = homeSidebar.getByRole('button', { name: '新对话', exact: true });
   const threadStart = threads.getByRole('button', { name: '新对话', exact: true });
+  const previewThreads = async () => {
+    const hash = new URL(page.url()).hash;
+    await homeNav.hover();
+    await threadEntry.hover();
+    await threads.waitFor();
+    assert.equal(new URL(page.url()).hash, hash);
+    assert.equal(await threadEntry.getAttribute('aria-expanded'), 'true');
+  };
+  const openThreadsWithKeyboard = async () => {
+    await homeNav.hover();
+    await homeSidebar.waitFor();
+    await threadEntry.press('ArrowRight');
+    await threads.waitFor();
+    assert.ok(await threadStart.evaluate(button => button === document.activeElement));
+  };
+  const openMobileThreads = async () => {
+    await page.locator('.topbar [data-menu-button]').click();
+    await homeNav.click();
+    await threadEntry.click();
+    await threads.waitFor();
+  };
   const recent = threads.locator('[data-new-chat-section="recent"]');
   const pinned = threads.locator('[data-new-chat-section="pinned"]');
-  await threads.waitFor();
+  await threads.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.topbar [aria-controls="new-chat-list"]').count(), 0);
+  await composer.locator('textarea').focus();
+  await previewThreads();
+  assert.ok(await composer.locator('textarea').evaluate(input => input === document.activeElement));
+  await page.waitForFunction(() => {
+    const sidebar = document.querySelector('#home-sidebar').getBoundingClientRect();
+    const list = document.querySelector('#new-chat-list').getBoundingClientRect();
+    const header = document.querySelector('.topbar').getBoundingClientRect();
+    const main = document.querySelector('#main').getBoundingClientRect();
+    return Math.abs(sidebar.right - list.left) < 1 && Math.abs(header.bottom - list.top) < 1 &&
+      Math.abs(list.right - main.left) < 1;
+  });
+  await threadStart.hover();
+  assert.ok(await homeSidebar.isVisible());
+  assert.ok(await threadStart.evaluate(button => button.matches(':hover')));
   assert.ok(await threadStart.evaluate(button => button.nextElementSibling?.dataset.newChatSection === 'pinned'));
   assert.deepEqual(await threads.locator('[data-new-chat-section] > summary').allTextContents().then(labels => labels.map(label => label.trim())), ['置顶', '项目', '最近']);
+  await page.locator('#page-title').hover();
+  await threads.waitFor({ state: 'hidden' });
+  await homeSidebar.waitFor({ state: 'hidden' });
   await send('新对话列表联调甲');
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
   const firstTitle = '新对话列表联调甲', secondTitle = '新对话列表联调乙', renamedTitle = firstTitle + '已改名';
@@ -248,9 +289,11 @@ try {
     has: page.locator('summary[aria-label="' + title + '的会话操作"]'),
   });
   let firstThread = recent.getByRole('link', { name: firstTitle, exact: true });
+  await previewThreads();
   await firstThread.waitFor();
   await threadStart.click();
   await page.locator('.new-chat-start #message-form[data-draft="new"]').waitFor();
+  await previewThreads();
   assert.ok(await recent.locator('ul').evaluate(list => {
     const extra = Array.from({ length: 60 }, () => list.firstElementChild.cloneNode(true));
     list.append(...extra);
@@ -265,6 +308,7 @@ try {
   assert.equal(await page.locator('.new-chat-thread-header .row-actions').count(), 0);
   const draft = composer.locator('textarea');
   await draft.fill('隐藏后保留输入');
+  await openThreadsWithKeyboard();
   const firstMenu = threadActions(firstTitle);
   await firstMenu.locator('summary').click();
   const options = firstMenu.locator('.row-action-list');
@@ -303,11 +347,11 @@ try {
   await recent.locator(':scope > summary').click();
   await firstThread.waitFor();
 
-  await threadToggle.click();
+  await page.keyboard.press('Escape');
   await threads.waitFor({ state: 'hidden' });
-  assert.equal(await threadToggle.getAttribute('aria-expanded'), 'false');
-  await threadToggle.click();
-  await threads.waitFor();
+  assert.equal(await threadEntry.getAttribute('aria-expanded'), 'false');
+  await draft.hover();
+  await previewThreads();
   assert.equal(await draft.inputValue(), '隐藏后保留输入');
   const splitter = page.locator('[data-chat-list-resize]');
   const start = Number(await splitter.getAttribute('aria-valuenow'));
@@ -332,6 +376,7 @@ try {
     localStorage.setItem(key, JSON.stringify({ state, baseRevision: revision - 1 }));
   }, { key, state: saved.state, revision: saved.revision });
   await page.reload({ waitUntil: 'networkidle' });
+  await previewThreads();
   await secondThread.waitFor();
   assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
   assert.equal(await page.locator('#sync-conflict').isVisible(), false);
@@ -339,10 +384,10 @@ try {
   await page.screenshot({ path: path.join(output, 'new-chat-rail-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await threads.waitFor({ state: 'hidden' });
-  await threadToggle.click();
+  await openMobileThreads();
   await firstThread.waitFor();
-  await threadToggle.press('Tab');
   assert.ok(await threadStart.evaluate(node => node === document.activeElement));
+  assert.ok(await page.locator('.main').evaluate(element => element.inert));
   const mobileMenu = threadActions(renamedTitle);
   await mobileMenu.locator('summary').press('Enter');
   const mobileRename = mobileMenu.getByRole('button', { name: '重命名对话', exact: true });
@@ -352,7 +397,7 @@ try {
   await page.screenshot({ path: path.join(output, 'new-chat-row-actions-mobile.png') });
   await page.keyboard.press('Escape');
   await mobileRename.waitFor({ state: 'hidden' });
-  assert.equal(await threadToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(await threadEntry.getAttribute('aria-expanded'), 'true');
   await page.screenshot({ path: path.join(output, 'new-chat-rail-mobile.png') });
   await firstThread.click();
   await page.getByRole('heading', { name: renamedTitle, exact: true }).waitFor();
@@ -360,7 +405,7 @@ try {
   await page.locator('.new-chat-thread .message.assistant').first().waitFor();
   const firstUrl = page.url();
   await draft.fill('删除其他会话时保留输入');
-  await threadToggle.click();
+  await openMobileThreads();
   await secondMenu.locator('summary').click();
   await secondMenu.getByRole('button', { name: '删除会话', exact: true }).click();
   const recycle = page.waitForResponse(response =>
@@ -369,11 +414,12 @@ try {
   const recycled = await recycle;
   assert.ok(recycled.ok(), 'Moving the conversation to the recycle bin returned HTTP ' + recycled.status());
   await secondThread.waitFor({ state: 'detached' });
-  assert.equal(page.url(), firstUrl);
-  await threadToggle.click();
+  assert.equal(new URL(page.url()).hash, '#home');
+  await firstThread.click();
+  await page.waitForURL(firstUrl);
   await threads.waitFor({ state: 'hidden' });
   assert.equal(await draft.inputValue(), '删除其他会话时保留输入');
-  await threadToggle.click();
+  await openMobileThreads();
   await threadStart.click();
   await page.locator('.new-chat-start #message-form[data-draft="new"]').waitFor();
   await threads.waitFor({ state: 'hidden' });
@@ -386,7 +432,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(failedRequests, []);
   console.log('AI chat center passed: group and collaboration scheduling, bridge deltas, permissions, files, stop, profile names, row actions, shared model avatars and full workspace layout.');
-  console.log('New chat rail passed: row actions, pinning, resizing, draft retention, mobile keyboard access, and recycling after a lost save confirmation.');
+  console.log('New chat rail passed: hover and keyboard opening, row actions, pinning, resizing, draft retention, mobile access, and recycling after a lost save confirmation.');
 } catch (error) {
   if (page) {
     console.log('Failed server requests: ' + JSON.stringify(failedRequests));

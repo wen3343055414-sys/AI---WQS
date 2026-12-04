@@ -324,8 +324,6 @@ const english = {
   "置顶": "Pinned",
   "最近": "Recent",
   "新对话列表": "New chat sidebar",
-  "显示对话侧栏": "Show chat sidebar",
-  "隐藏对话侧栏": "Hide chat sidebar",
   "调整对话侧栏宽度": "Resize chat sidebar",
   "关闭对话侧栏": "Close chat sidebar",
   "今天想聊点什么？": "What would you like to chat about?",
