@@ -60,9 +60,10 @@ try {
     });
   });
   await page.goto(base + '/#chat');
+  await page.locator('#public-login').click();
   await page.locator('#auth-account').fill('admin');
   await page.locator('#auth-password').fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click();
   await page.locator('.server-access[open]').waitFor({ state: 'hidden' });
   await page.goto(base + '/#settings');
   const userName = '联调成员 <样例>';

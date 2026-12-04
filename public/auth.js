@@ -23,41 +23,6 @@ function readRemembered() {
     return typeof value[name] === "string" && value[name].length <= (name === "email" ? 254 : 32) ? value : null;
   } catch { return null; }
 }
-const illustration = mode => `<svg class="auth-illustration" viewBox="0 0 360 290" fill="none" aria-hidden="true">
-<defs>
-  <linearGradient id="auth-card-edge" x1="66" y1="35" x2="275" y2="204" gradientUnits="userSpaceOnUse"><stop stop-color="#e8f2ff"/><stop offset=".48" stop-color="#91b7ff"/><stop offset="1" stop-color="#4c7df0"/></linearGradient>
-  <linearGradient id="auth-card-face" x1="88" y1="55" x2="252" y2="192" gradientUnits="userSpaceOnUse"><stop stop-color="#8fb7ff"/><stop offset=".46" stop-color="#518dff"/><stop offset="1" stop-color="#235ce5"/></linearGradient>
-  <linearGradient id="auth-shield" x1="234" y1="150" x2="305" y2="248" gradientUnits="userSpaceOnUse"><stop stop-color="#6eaaff"/><stop offset="1" stop-color="#1357ed"/></linearGradient>
-  <linearGradient id="auth-white" x1="115" y1="81" x2="143" y2="144" gradientUnits="userSpaceOnUse"><stop stop-color="white"/><stop offset="1" stop-color="#c7deff"/></linearGradient>
-  <linearGradient id="auth-stage" x1="74" y1="223" x2="283" y2="264" gradientUnits="userSpaceOnUse"><stop stop-color="#f7fbff"/><stop offset=".55" stop-color="#d6e6ff"/><stop offset="1" stop-color="#a7c5ff"/></linearGradient>
-  <radialGradient id="auth-glow"><stop stop-color="#80adff" stop-opacity=".24"/><stop offset="1" stop-color="#80adff" stop-opacity="0"/></radialGradient>
-  <filter id="auth-shadow" x="-45%" y="-45%" width="190%" height="210%"><feDropShadow dx="0" dy="13" stdDeviation="11" flood-color="#477bdb" flood-opacity=".2"/></filter>
-</defs>
-<ellipse cx="180" cy="170" rx="169" ry="119" fill="url(#auth-glow)"/>
-<path d="M40 151c-9-43 36-90 115-104 76-15 151 4 164 42" stroke="#fff" stroke-width="1.5" stroke-dasharray="3 7"/>
-<circle cx="45" cy="143" r="4" fill="#fff"/><circle cx="318" cy="89" r="4" fill="#fff"/>
-<ellipse cx="183" cy="264" rx="137" ry="18" fill="#6c9cf2" opacity=".12"/>
-<path d="M62 233v13c0 15 53 27 118 27s118-12 118-27v-13H62Z" fill="url(#auth-stage)"/>
-<ellipse cx="180" cy="232" rx="118" ry="26" fill="#f5f9ff"/><ellipse cx="180" cy="232" rx="98" ry="18" fill="#e5eeff"/>
-<g filter="url(#auth-shadow)" transform="rotate(-8 171 132)">
-  <rect x="69" y="46" width="218" height="153" rx="18" fill="url(#auth-card-edge)"/>
-  <rect x="75" y="49" width="205" height="142" rx="13" fill="url(#auth-card-face)" stroke="#e3eeff" stroke-width="2"/>
-  <path d="M88 58h177" stroke="white" stroke-opacity=".36" stroke-width="2" stroke-linecap="round"/>
-  <circle cx="127" cy="105" r="19" fill="url(#auth-white)"/>
-  <path d="M94 151c0-17 14-26 33-26s33 9 33 26v5H94v-5Z" fill="url(#auth-white)"/>
-  <rect x="179" y="91" width="70" height="9" rx="4.5" fill="#f0f6ff"/><rect x="179" y="112" width="53" height="7" rx="3.5" fill="#b5d4ff"/>
-  <rect x="179" y="137" width="28" height="7" rx="3.5" fill="#c8dfff"/><rect x="215" y="137" width="29" height="7" rx="3.5" fill="#c8dfff"/>
-</g>
-<path d="m135 202-8 18h102l-8-18" fill="#bdd4ff"/><path d="M113 220h129l12 10H100l13-10Z" fill="#f4f8ff" stroke="#c5dbff" stroke-width="2"/>
-<g filter="url(#auth-shadow)">
-  <path d="M268 151c14 9 27 12 39 14v35c0 22-15 38-39 49-24-11-39-27-39-49v-35c12-2 25-5 39-14Z" fill="#b2d0ff" stroke="#eef6ff" stroke-width="3"/>
-  <path d="M268 160c11 6 20 9 30 11v29c0 17-10 29-30 39-20-10-30-22-30-39v-29c10-2 19-5 30-11Z" fill="url(#auth-shield)"/>
-  ${mode === "register" ? '<path d="m253 198 10 10 20-22" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>' : mode === "sms" ? '<rect x="256" y="178" width="24" height="39" rx="5" stroke="white" stroke-width="3"/><path d="M264 209h8" stroke="white" stroke-width="3" stroke-linecap="round"/>' : '<rect x="253" y="193" width="30" height="23" rx="5" fill="#edf5ff"/><path d="M259 193v-7a9 9 0 0 1 18 0v7" stroke="#edf5ff" stroke-width="4"/><path d="M268 202v6" stroke="#4b83f4" stroke-width="3" stroke-linecap="round"/>'}
-</g>
-<g transform="translate(49 177) rotate(-12)" filter="url(#auth-shadow)"><rect width="53" height="43" rx="12" fill="#f9fcff" stroke="white" stroke-width="2"/><path d="m13 21 9 8 18-17" stroke="#5b93fb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></g>
-<path d="m298 40 3 8 8 3-8 3-3 8-3-8-8-3 8-3 3-8Z" fill="#8eb6ff"/><path d="m51 86 2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6Z" fill="#a5c7ff"/>
-<circle cx="308" cy="132" r="3" fill="#9bbcff"/><circle cx="85" cy="29" r="3" fill="#bed4ff"/>
-</svg>`;
 export class AuthDialog {
   constructor({ request, onAuthenticated, onCancel }) {
     this.request = request;
@@ -76,6 +41,7 @@ export class AuthDialog {
     this.busy = false;
     this.element = document.createElement("dialog");
     this.element.className = "server-access";
+    this.element.lang = "zh-CN";
     this.element.setAttribute("aria-labelledby", "auth-title");
     this.element.addEventListener("cancel", event => { event.preventDefault(); this.cancel(); });
     this.element.addEventListener("click", event => {
@@ -156,6 +122,7 @@ export class AuthDialog {
   cancel() {
     if (!this.cancellable || this.busy) return;
     if (this.cancelState) Object.assign(this, this.cancelState);
+    else this.capture();
     this.close();
     this.onCancel?.();
   }
@@ -181,18 +148,11 @@ export class AuthDialog {
     return `<div class="auth-field"><label for="auth-${name}">${label}</label><div class="auth-input-wrap">${icon(symbol)}<input id="auth-${name}" name="${name}" type="${type}" autocomplete="${autocomplete}" placeholder="${placeholder}" value="${password ? "" : e(drafts[name] || "")}" maxlength="${password ? 128 : name === "email" ? 254 : 32}" ${password && this.registration ? 'minlength="10"' : ""} required />${password ? `<button type="button" class="auth-eye" data-auth="password" data-field="${name}" aria-label="显示密码" aria-pressed="false">${icon("eye")}</button>` : ""}</div></div>`;
   }
   frame(content, mode) {
-    const brand = `${productIcon("auth-logo")}<span>${productWordmark}</span>`;
-    return `<div class="auth-layout auth-${mode}">
-      <aside class="auth-story">
-        <div class="auth-brand">${brand}</div>
-        <div class="auth-story-content"><div class="auth-visual">${illustration(mode)}</div></div>
-      </aside>
-      <section class="auth-panel">
-        <div class="auth-mobile-brand">${brand}</div>
-        ${content}
-        ${this.cancellable ? '<p class="auth-cancel-return"><button type="button" class="auth-text-link" data-auth="cancel">返回当前账号</button></p>' : ""}
-      </section>
-    </div>`;
+    return `<section class="auth-panel auth-${mode}">
+      <div class="auth-brand">${productIcon("auth-logo")}<span>${productWordmark}</span></div>
+      ${content}
+      ${this.cancellable ? `<p class="auth-cancel-return"><button type="button" class="auth-text-link" data-auth="cancel">${this.switchingAccount ? "返回当前账号" : "返回首页"}</button></p>` : ""}
+    </section>`;
   }
   render() {
     if (this.recovery) {
