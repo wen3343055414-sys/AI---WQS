@@ -1660,6 +1660,9 @@ try {
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
     assert.equal(await settingsPage.locator("#message-input").getAttribute("placeholder"), "Ask a question or describe what you want to do…");
+    await settingsPage.locator('#sidebar nav a[href="#home"]').hover();
+    await settingsPage.getByRole("complementary", { name: "Home sidebar", exact: true })
+      .getByRole("button", { name: "New chat", exact: true }).hover();
     await settingsPage.getByRole("complementary", { name: "New chat sidebar", exact: true })
       .getByRole("button", { name: "New chat", exact: true }).waitFor();
     await settingsPage.goto(base + "/#chat/" + olderSessionId);

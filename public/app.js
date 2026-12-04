@@ -2097,10 +2097,14 @@ function chatMessagePanel(session, showWelcome = true, room = false) {
     ${room ? `<div id="chat-live-answers">${LiveAnswers(roomRun(session), chatModelAvatar)}</div>` : ""}
     <div id="chat-request-status">${chatRequestNotice(session)}</div></div></div>`;
 }
+function newChatList(currentId, populated = true) {
+  return NewChatSidebar({ currentId,
+    sessions: populated ? sortedConversations().filter(item => conversationPage(item) === "new-chat") : [],
+    projects: populated ? state.promptProjects || [] : [], folded: threadSections, icon, button, actions: chatSessionActions });
+}
 function renderNewChatList(currentId) {
-  const list = NewChatSidebar({ currentId, sessions: sortedConversations().filter(item => conversationPage(item) === "new-chat"),
-    projects: state.promptProjects || [], folded: threadSections, icon, button, actions: chatSessionActions });
-  return `<div class="new-chat-rail" hidden>${list}
+  const populated = Boolean(threadsSidebar);
+  return `<div class="new-chat-rail" data-populated="${populated}" hidden>${newChatList(currentId, populated)}
     <div class="sidebar-resize new-chat-list-resize" data-chat-list-resize role="separator" tabindex="0" aria-orientation="vertical"
       aria-controls="new-chat-list" aria-label="${t("调整对话侧栏宽度")}" aria-valuemin="${sidebarSizes.threads.min}" hidden></div>
   </div><button type="button" class="new-chat-list-backdrop" data-action="close-new-chat-list"
@@ -2996,6 +3000,12 @@ function syncNewChatList() {
 }
 function openNewChatList(trigger, mode) {
   const source = trigger.closest("[data-page-sidebar]").dataset.pageSidebar;
+  const rail = app.querySelector(".new-chat-rail");
+  if (rail.dataset.populated === "false") {
+    const current = route();
+    rail.querySelector("#new-chat-list").outerHTML = newChatList(current.page === "new-chat" ? current.id : undefined);
+    rail.dataset.populated = "true";
+  }
   clearTimeout(threadsSidebarTimer);
   clearTimeout(pageSidebarTimer);
   threadsSidebar = { source, mode };
@@ -4120,7 +4130,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("#new-chat-list a") ||
-      (threadsSidebar?.mode === "keyboard" && !threadsHoverZone(event.target))) closeNewChatList();
+      (threadsSidebar?.mode === "keyboard" && !threadsHoverZone(event.target) && !dialog.contains(event.target))) closeNewChatList();
   const target = event.target.closest("[data-action]");
   if (!event.target.closest("#chat-mention-menu, #message-input, [data-action='chat-open-mention']")) updateMentionMenu(undefined);
   if (event.target.closest(".chat-session-list a") && chatPanel) setChatPanel("", false);
