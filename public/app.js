@@ -163,7 +163,7 @@ const nav = [
   ["settings", "设置", "settings"],
 ];
 const pageSidebarPages = {
-  home: ["new-chat", "todo", "usage", "creation", "models", "workflows", "knowledge", "plugins", "computer", "more"],
+  home: ["new-chat", "creation", "models", "workflows", "plugins", "more"],
   creation: ["new-chat", "chat", "todo", "projects"],
   workflows: ["computer"],
   "data-center": ["usage"],
