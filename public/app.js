@@ -303,7 +303,7 @@ const sidebarSizes = {
   threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
   home: { key: "zhizuotai.home.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
   creation: { key: "zhizuotai.creation.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
-  workflows: { key: "zhizuotai.workflows.sidebar.width.v1", min: 136, max: 360, preferred: 160 },
+  workflows: { key: "zhizuotai.workflows.sidebar.width.v1", min: 136, max: 360, preferred: 188 },
   "data-center": { key: "zhizuotai.data-center.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
 };
 const pageSidebarLabels = {
