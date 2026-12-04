@@ -105,33 +105,30 @@ test("待发送缓存按账号隔离，保存请求携带账号绑定", async t 
   assert.equal(body.userId, 1);
 });
 
-test("账号管理不会丢弃未同步修改或提前退出当前会话", async () => {
+test("退出账号前保留未同步修改", async () => {
   const sync = client();
   const pending = sync.pending;
   const notices = [];
   let calls = 0;
   sync.callbacks.onNotice = message => notices.push(message);
   sync.request = async () => { calls++; return {}; };
-  sync.auth = { open() { calls++; } };
-  await sync.addAccount();
   await sync.logout();
   assert.equal(calls, 0);
   assert.equal(sync.authenticated, true);
   assert.equal(sync.pending, pending);
-  assert.equal(notices.length, 2);
-  assert.ok(notices.every(message => message.includes("未同步")));
+  assert.equal(notices.length, 1);
+  assert.match(notices[0], /未同步/);
 });
 
-test("同步进行时优先提示账号切换前有未发送内容", () => {
+test("同步进行时优先提示退出前有未发送内容", () => {
   const sync = client();
   sync.busy = true;
   const notices = [];
   sync.callbacks.onNotice = message => notices.push(message);
   sync.callbacks.canChangeAccount = () => false;
-  assert.equal(sync.canChangeAccount("add-account"), false);
   assert.equal(sync.canChangeAccount("logout"), false);
-  assert.ok(notices.every(message => message.includes("未发送")));
-  assert.equal(notices.length, 2);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0], /未发送/);
 });
 
 test("退出请求失败时保留当前账号并恢复同步", async t => {

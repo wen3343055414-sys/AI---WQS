@@ -11,9 +11,9 @@ function matchesSavedWorkspace(snapshot, draft) {
 
 export class WorkspaceSync {
   constructor(callbacks) {
-    Object.assign(this, { callbacks, mode: "connecting", authenticated: false, revision: 0, sequence: 0, version: "", pending: null, conflict: null, busy: false, authCycle: 0, switchingAccount: false, accountActionBusy: false, label: "正在连接" });
+    Object.assign(this, { callbacks, mode: "connecting", authenticated: false, revision: 0, sequence: 0, version: "", pending: null, conflict: null, busy: false, authCycle: 0, accountActionBusy: false, label: "正在连接" });
     this.accountDrafts = new Map();
-    this.auth = new AuthDialog({ request: (...args) => this.request(...args), onAuthenticated: () => this.connect(), onCancel: () => this.cancelAccountLogin() });
+    this.auth = new AuthDialog({ request: (...args) => this.request(...args), onAuthenticated: () => this.connect() });
     this.dialog = this.auth.element;
     this.home = new PublicHome(document.querySelector("#public-home"), {
       login: register => this.openLogin(register),
@@ -24,14 +24,13 @@ export class WorkspaceSync {
       retry: () => this.connect(),
     });
     document.body.classList.add("server-locked");
-    window.addEventListener("online", () => { if (!this.switchingAccount) this.connect(); });
+    window.addEventListener("online", () => this.connect());
     window.addEventListener("beforeunload", event => {
       if (this.pending || this.accountDrafts.size) { event.preventDefault(); event.returnValue = ""; }
     });
     document.addEventListener("click", event => {
       const action = event.target.closest("[data-sync]")?.dataset.sync;
       if (action === "retry") this.connect();
-      if (action === "add-account") this.addAccount().catch(error => this.callbacks.onNotice?.(error.message, true));
       if (action === "logout") this.logout().catch(error => this.callbacks.onNotice?.(error.message, true));
       if (action === "reload") location.reload();
       if (action === "use-server") this.resolveConflict(false);
@@ -72,7 +71,6 @@ export class WorkspaceSync {
       smsEnabled: this.lastStatus?.authMethods?.sms, cancellable: true });
   }
   unlock() {
-    this.switchingAccount = false;
     const onPublicHome = !this.home.root.hidden;
     this.home.hide();
     document.body.classList.remove("server-locked");
@@ -80,7 +78,6 @@ export class WorkspaceSync {
     if (onPublicHome) window.scrollTo(0, 0);
   }
   lock() {
-    this.switchingAccount = false;
     this.authCycle++;
     this.authenticated = false;
     clearInterval(this.timer);
@@ -241,7 +238,7 @@ export class WorkspaceSync {
     }
   }
   async changeWorkspace(path, input) {
-    if (!this.authenticated || this.switchingAccount) throw new Error("请先登录账号。");
+    if (!this.authenticated) throw new Error("请先登录账号。");
     if (this.busy || this.connecting || this.pending || this.conflict) throw new Error("工作空间正在同步，请稍后重试。");
     this.busy = this.changingWorkspace = true;
     const cycle = this.authCycle, userId = this.user.id;
@@ -271,7 +268,7 @@ export class WorkspaceSync {
     return true;
   }
   async poll() {
-    if (!this.authenticated || this.busy || this.connecting || this.pending || this.conflict || this.switchingAccount || this.accountActionBusy) return;
+    if (!this.authenticated || this.busy || this.connecting || this.pending || this.conflict || this.accountActionBusy) return;
     this.busy = true;
     const cycle = this.authCycle;
     const sequence = this.sequence;
@@ -315,31 +312,17 @@ export class WorkspaceSync {
     if (useLocal) { this.cachePending(); this.flush(); } else this.status("已载入最新版本，冲突内容已在浏览器备份");
   }
   canChangeAccount(action) {
-    if (this.switchingAccount || this.accountActionBusy) return false;
+    if (this.accountActionBusy) return false;
     if (this.mode !== "server" || !this.authenticated) { this.callbacks.onNotice?.("请先连接并登录工作台。", true); return false; }
     if (this.callbacks.canChangeAccount?.(action) === false) {
-      const message = action === "add-account" ? "还有未发送内容或正在进行的对话，请先完成后再添加账号。"
-        : action === "delete-account" ? "请先处理未发送内容或等待对话完成，再注销账号。"
-          : "还有未发送内容，请先保存或清空后再退出账号。";
+      const message = action === "delete-account" ? "请先处理未发送内容或等待对话完成，再注销账号。"
+        : "还有未发送内容，请先保存或清空后再退出账号。";
       this.callbacks.onNotice?.(message, true);
       return false;
     }
     if (this.pending || this.conflict) { this.callbacks.onNotice?.("还有未同步修改，请等待保存完成或先处理冲突。", true); return false; }
     if (this.busy || this.connecting) { this.callbacks.onNotice?.("正在同步账号数据，请稍后重试。", true); return false; }
     return true;
-  }
-  async addAccount() {
-    if (!this.canChangeAccount("add-account")) return;
-    this.switchingAccount = true;
-    clearInterval(this.timer);
-    document.body.classList.add("server-locked");
-    this.home.show("guest");
-    this.auth.open({ smsEnabled: this.lastStatus?.authMethods?.sms, switchAccount: true, cancellable: true });
-  }
-  async cancelAccountLogin() {
-    if (!this.switchingAccount) return;
-    this.switchingAccount = false;
-    await this.connect();
   }
   async logout() {
     if (!this.canChangeAccount("logout")) return;
@@ -360,7 +343,7 @@ export class WorkspaceSync {
   }
   async deleteAccount(input) {
     if (!this.authenticated || input.userId !== this.user?.id) throw new Error("账号已切换，请重新登录。");
-    if (this.accountActionBusy || this.switchingAccount || this.connecting || this.busy || this.pending || this.conflict)
+    if (this.accountActionBusy || this.connecting || this.busy || this.pending || this.conflict)
       throw new Error("正在同步账号数据，请稍后重试。");
     this.accountActionBusy = true;
     clearInterval(this.timer);

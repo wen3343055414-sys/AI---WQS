@@ -82,7 +82,6 @@ export class AccountSettingsView {
       <div class="security-account"><span>${t("登录账号")}</span><strong data-current-account>${e(account)}</strong></div>
       <div class="account-security-rows" data-account-security-rows>${this.securityRows()}</div>
       <div class="settings-actions">
-        <button type="button" class="btn btn-tinted" data-sync="add-account" ${user ? "" : "disabled"}>${this.icon("plus")}${t("添加其他账号登录")}</button>
         <button type="button" class="btn btn-quiet" data-sync="logout" ${user ? "" : "disabled"}>${t("退出当前账号")}</button>
         ${this.action("delete", "注销账号", "", "btn btn-quiet account-delete")}
       </div>

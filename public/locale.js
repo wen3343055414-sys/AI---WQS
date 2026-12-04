@@ -188,7 +188,6 @@ const english = {
   "更改手机号": "Change phone number",
   "登录记录": "Active sessions",
   "历史登录记录": "Sign-in history",
-  "添加其他账号登录": "Sign in to another account",
   "退出当前账号": "Sign out",
   "注销账号": "Delete account",
   "未设置": "Not set",
