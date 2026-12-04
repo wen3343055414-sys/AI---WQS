@@ -20,7 +20,9 @@ try {
   const home = await get("/");
   assert.equal(home.status, 200);
   assert.match(home.headers.get("content-type"), /text\/html/);
-  assert.match(await home.text(), /<title>宙桥 QIAOZORA · 全球 AI 模型生态<\/title>/);
+  const html = await home.text();
+  assert.match(html, /<title>宙桥 QIAOZORA · 全球 AI 模型生态<\/title>/);
+  assert.match(html, /<link rel="icon" type="image\/png" sizes="192x192" href="\.\/qiaozora\.png"\s*\/?>/);
 
   for (const [path, mime] of [
     ["/app.js", "javascript"],
