@@ -324,7 +324,7 @@ export class AutomationView {
     const available = workflows.some(flow => flow.id === selected);
     this.openDialog(title, `<form class="dialog-body" data-automation-rule-form>
       <label>规则名称<input class="input" name="name" maxlength="80" required value="${e(rule?.name || "")}"></label>
-      <label>工作流<select class="input" name="workflowId" required>${choice("", "选择工作流", available ? selected : "")}
+      <label>工作流<select class="input" name="workflowId" aria-label="工作流" required>${choice("", "选择工作流", available ? selected : "")}
         ${workflows.map(flow => choice(flow.id, flow.name, selected)).join("")}</select></label>
       ${kind === "schedule" ? `<div class="studio-fields"><label>首次执行 · 北京时间<input class="input" type="datetime-local" name="firstAt" required value="${firstAt}"></label>
         <label>频率<select class="input" name="repeat">${choices(intervals, rule?.repeat || "once")}</select></label></div>` :
