@@ -1,13 +1,3 @@
-.sidebar-disclosure {
-  display: flex;
-  margin-inline-start: auto;
-  color: var(--sidebar-label);
-}
-.sidebar-disclosure .icon { width: 15px; height: 15px; }
-.sidebar [data-creation-sidebar-trigger]::after { content: none; }
-.sidebar [data-creation-sidebar-trigger][aria-expanded="true"] .sidebar-disclosure { color: var(--sidebar-focus); }
-.sidebar-collapsed .sidebar .sidebar-disclosure { display: none; }
-
 #creation-sidebar {
   background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 8%, transparent), transparent 220px), var(--surface);
 }

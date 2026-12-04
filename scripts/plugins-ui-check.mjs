@@ -606,7 +606,8 @@ try {
   await board.getByRole('button', { name: '适应画布', exact: true }).click();
   await page.screenshot({ path: path.join(output, 'workflow-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.locator('#sidebar').getByRole('link', { name: '模型用量', exact: true }).click();
+  await page.locator('#sidebar a[href="#data-center"]').hover();
+  await page.locator('#data-center-sidebar').getByRole('link', { name: '模型用量', exact: true }).click();
   await page.getByRole('heading', { name: '模型用量', exact: true }).waitFor();
   const usage = page.locator('#usage-dashboard');
   await usage.locator('.usage-kpi').nth(3).waitFor();
