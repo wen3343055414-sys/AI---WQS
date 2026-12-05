@@ -335,24 +335,20 @@ body[data-theme="dark"] .demo-badge {
   width: 17px;
   height: 17px;
 }
-.sidebar-toggle {
-  display: grid;
-  place-items: center;
+.brand-toggle {
   position: relative;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border-radius: 7px;
-  color: var(--muted);
+  text-align: start;
+  border-radius: 9px;
+  padding-block: 0;
+  padding-inline-end: 6px;
 }
-.sidebar-toggle .icon { width: 19px; height: 19px; }
-.sidebar-toggle:hover, .sidebar-toggle[aria-expanded="false"] { background: var(--soft); color: var(--text); }
-.sidebar-toggle [data-sidebar-toggle-label] {
+.sidebar .brand-toggle:hover { background: #95b9ef1c; }
+.brand-toggle-hint {
   display: none;
   position: absolute;
   inset-block-start: calc(100% + 6px);
   inset-inline-start: 0;
+  z-index: 1;
   padding: 5px 9px;
   border: 1px solid var(--line);
   border-radius: 7px;
@@ -364,18 +360,12 @@ body[data-theme="dark"] .demo-badge {
   white-space: nowrap;
   pointer-events: none;
 }
-.sidebar-header .sidebar-toggle { width: 34px; color: var(--sidebar-label); }
-.sidebar-header .sidebar-toggle:is(:hover, [aria-expanded="false"]) {
-  background: #95b9ef1c;
-  color: #f2f7ff;
-}
-.sidebar-header [data-sidebar-toggle-label] {
-  inset-inline: auto 0;
-  z-index: 1;
-}
 @media (hover: hover) {
-  .sidebar-toggle:hover [data-sidebar-toggle-label] { display: block; }
+  .brand-toggle:hover .brand-toggle-hint { display: block; }
 }
+.topbar > .brand-toggle { flex: none; padding-inline: 0; margin-inline-end: 10px; }
+.topbar > .brand-toggle .brand-name { display: none; }
+.topbar > .brand-toggle .brand-mark { width: 34px; height: 34px; }
 .main {
   padding: 37px 40px 30px;
   max-width: 1410px;
@@ -1838,7 +1828,7 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 .sidebar-collapsed .sidebar { --sidebar-padding: 10px; overflow: visible; }
 .sidebar-collapsed .sidebar-header { flex-direction: column; margin-bottom: 15px; }
 .sidebar-collapsed .sidebar-header .brand { flex: none; width: 100%; }
-.sidebar-collapsed .sidebar-header [data-sidebar-toggle-label] {
+.sidebar-collapsed .sidebar-header .brand-toggle-hint {
   inset-block-start: 50%;
   inset-inline: calc(100% + 18px) auto;
   transform: translateY(-50%);
@@ -3583,10 +3573,7 @@ body[data-theme="light"] .sidebar .nav-link[data-page-sidebar-trigger="home"]:is
 }
 body[data-theme="light"] .sidebar .brand-name { color: #203952; }
 body[data-theme="light"] .sidebar .sidebar-settings-wrap { border-color: var(--line); }
-body[data-theme="light"] .sidebar-header .sidebar-toggle:is(:hover, [aria-expanded="false"]) {
-  background: var(--tint);
-  color: var(--primary);
-}
+body[data-theme="light"] .sidebar .brand-toggle:hover { background: var(--tint); }
 body[data-theme="light"] .sidebar-new-chat[aria-current="page"] { color: var(--primary); }
 body[data-theme="light"] :is(.sidebar, .page-sidebar) .nav-link.active::after { box-shadow: none; }
 #dialog.account-delete-disclosure-dialog { width: min(555px, calc(100vw - 28px)); }

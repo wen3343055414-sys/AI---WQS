@@ -53,6 +53,7 @@ import { CreativeStudio, creativePages } from "./creative-studio.js";
 import { ModelUsageView } from "./usage.js";
 import { usageDate } from "./usage-core.js";
 import { AccountSettingsView } from "./account-settings.js";
+import { HomeControls } from "./home-controls.js";
 import { ChatRuns, chatRunning } from "./chat-runs.js";
 import { modelAvatarSource } from "./model-brand.js";
 import { apiFetch, apiUrl } from "./api-client.js";
@@ -116,8 +117,8 @@ const paths = {
   refresh: '<path d="M20 8A8.5 8.5 0 1 0 21 14M20 3v5h-5"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-  "sidebar-close": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16m7-12-4 4 4 4"/>',
-  "sidebar-open": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16m4-12 4 4-4 4"/>',
+  crown: '<path d="M3 7l4.5 3L12 4l4.5 6L21 7l-2 12H5L3 7z"/><path d="M5 15h14"/>',
+  logout: '<path d="M10 4H5v16h5M9 12h12m-4-4 4 4-4 4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
   folder: '<path d="M3 5h7l2 3h9v12H3V5Z"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
@@ -169,7 +170,7 @@ const nav = [
   ...creativePages,
 ];
 const pageSidebarPages = {
-  home: ["new-chat", "creation", "models", "workflows", "plugins", "data-center", "more"],
+  home: ["new-chat"],
   creation: ["new-chat", "chat", "todo", "projects", ...creativePages.map(([id]) => id)],
   workflows: ["computer", "workflows", ...automationPages.map(([id]) => id)],
   "data-center": ["usage"],
@@ -213,6 +214,8 @@ const searchScopes = [
   ["todo", "任务", ["todo"]],
   ["document", "资料", ["document"]],
   ["prompt", "提示词", ["prompt"]],
+  ["model", "模型", ["model"]],
+  ["agent", "智能体", ["agent"]],
 ];
 const searchCommands = [
   { id: "new-chat", title: "新对话", name: "chat", run: startNewConversation },
@@ -220,7 +223,7 @@ const searchCommands = [
   { id: "new-prompt", title: "新建提示词", name: "pen", run: () => promptEditor() },
   { id: "intelligence", title: "信息收集与分析", name: "globe", run: () => go("intelligence") },
 ];
-const searchIcons = { prompt: "layers", session: "chat", document: "file", task: "history", todo: "list" };
+const searchIcons = { prompt: "layers", session: "chat", document: "file", task: "history", todo: "list", model: "orbit", agent: "users" };
 const categoryStyle = {
   写作: ["purple", "pen"],
   营销: ["pink", "megaphone"],
@@ -294,8 +297,12 @@ const roomRuns = new ChatRuns({ getSync: () => sync, flush: () => flushWorkspace
 const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, icon, button, openDialog, closeDialog, toast,
   onProfile(name) {
     for (const label of app.querySelectorAll("[data-chat-user-name]")) label.textContent = name || t("你");
+    homeControls.paintProfile();
   },
 });
+const homeControls = new HomeControls({ app, dialog, icon, button, getSync: () => sync,
+  getProfile: () => ({ name: accountView.displayName || t("浏览器模式"), image: accountView.profile?.avatar || "" }),
+  getNotices: homeNotices, render, openDialog, closeDialog, toast });
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
   icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
@@ -1448,11 +1455,36 @@ function homeTasks(tasks, today, formatDate) {
       ${icon("chevron")}`, "", "home-row", `data-id="${e(task.id)}"`)}</li>`;
   }).join("")}</ul>`;
 }
+function homeNotices() {
+  const [today] = todoDateRange();
+  const due = (state.todos || []).filter(task => !task.done && task.dueDate && task.dueDate <= today)
+    .sort(compareTodos).slice(0, 10)
+    .map(task => ({ id: "due:" + task.id + ":" + task.dueDate, title: task.title, todo: task.id, icon: "calendar",
+      description: task.dueDate === today ? t("今天到期") : t("已逾期") + " · " + task.dueDate }));
+  const sessions = new Map(state.sessions.map(item => [item.id, item]));
+  const failed = state.tasks.filter(task => task.status === "failed" && sessions.has(task.sessionId)).slice(0, 5)
+    .map(task => ({ id: "failed:" + task.id, title: task.title || sessions.get(task.sessionId).title,
+      href: conversationHref(sessions.get(task.sessionId)), icon: "chat", description: t("对话请求未完成") }));
+  const version = newServerVersion ? [{ id: "version:" + newServerVersion, title: t("新版本可用"),
+    description: newServerVersion.slice(0, 12), href: "#settings", icon: "refresh" }] : [];
+  return [...version, ...due, ...failed].slice(0, 12);
+}
+function homeTeamProjects() {
+  const projects = (state.promptProjects || []).slice(0, 4);
+  if (!projects.length) return `<div class="home-empty"><p>${t("暂无项目")}</p>
+    <a class="btn btn-tinted" href="#projects">${icon("folder")}${t("打开项目")}</a></div>`;
+  return `<ul class="home-list">${projects.map(project => `<li><a class="home-row" href="#projects/${e(project.id)}">
+    <span class="home-row-icon home-tone-purple">${icon("folder")}</span>
+    <span class="home-row-text"><strong>${e(project.name)}</strong>${project.description ? `<small>${e(project.description)}</small>` : ""}</span>
+    ${icon("chevron")}</a></li>`).join("")}</ul>`;
+}
 function homePage() {
   const [today] = todoDateRange();
   const displayedDay = new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: "Asia/Shanghai" });
   const formatDate = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "Asia/Shanghai" }).format;
-  const recent = sortedConversations().filter(session => !session.archived).slice(0, 4);
+  const team = homeControls.space === "team";
+  const recent = sortedConversations().filter(session => !session.archived &&
+    (!team || ["group", "collaborate"].includes(session.chatSetup?.mode))).slice(0, 4);
   const pending = (state.todos || []).filter(task => !task.done).sort(compareTodos).slice(0, 4);
   return `<section class="home-hero" aria-labelledby="page-title">
       <img class="home-hero-art" src="./home-orbit.webp" alt="" width="1200" height="800" fetchpriority="high">
@@ -1477,15 +1509,21 @@ function homePage() {
     </section>
     <div class="home-columns">
       <section class="home-panel" aria-labelledby="home-recent-title">
-        <header><h2 id="home-recent-title">${t("最近对话")}</h2>
-          <a href="#tasks">${t("历史对话")}${icon("arrow")}</a></header>
-        ${homeConversations(recent, formatDate)}
+        <header><h2 id="home-recent-title">${t(team ? "协作会话" : "最近对话")}</h2>
+          <a href="${team ? "#agent-collaboration" : "#tasks"}">${t(team ? "可视化多agent协作" : "历史对话")}${icon("arrow")}</a></header>
+        ${team && !recent.length ? `<div class="home-empty"><p>${t("暂无协作会话")}</p>
+          <a class="btn btn-tinted" href="#agent-collaboration">${icon("users")}${t("打开协作")}</a></div>` :
+          homeConversations(recent, formatDate)}
       </section>
-      <section class="home-panel" aria-labelledby="home-pending-title">
+      ${team ? `<section class="home-panel" aria-labelledby="home-team-projects-title">
+        <header><h2 id="home-team-projects-title">${t("团队项目")}</h2>
+          <a href="#projects">${t("全部项目")}${icon("arrow")}</a></header>
+        ${homeTeamProjects()}
+      </section>` : `<section class="home-panel" aria-labelledby="home-pending-title">
         <header><h2 id="home-pending-title" tabindex="-1">${t("待办任务")}</h2>
           <a href="#todo">${t("全部任务")}${icon("arrow")}</a></header>
         ${homeTasks(pending, today, formatDate)}
-      </section>
+      </section>`}
     </div>`;
 }
 function dataCenterMaterialCount(items) {
@@ -2467,6 +2505,7 @@ function showVersionNotice(version) {
   newServerVersion = version;
   const banner = document.querySelector("#sync-version");
   if (banner) banner.hidden = !version;
+  homeControls.paintNotices();
 }
 function workspaceNavItem([id, label, name], page, primary = false, sidebar = "") {
   const title = t(sidebar === "workflows" && id === "workflows" ? "工作流" : label);
@@ -2477,28 +2516,29 @@ function workspaceNavItem([id, label, name], page, primary = false, sidebar = ""
   if (id === "new-chat") return button("new-chat", labelSpan, name, "nav-link sidebar-new-chat",
     `aria-label="${title}" title="${title}" ${status} ${primary ? "" :
       'data-new-chat-list-trigger aria-controls="new-chat-list" aria-expanded="false" aria-keyshortcuts="ArrowRight"'}`);
-  const hasSidebar = Object.hasOwn(pageSidebarLabels, id) && (primary || (sidebar === "home" && ["creation", "data-center"].includes(id)));
+  const hasSidebar = primary && Object.hasOwn(pageSidebarLabels, id);
   return `<a class="nav-link${active ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
     ${status} ${hasSidebar ? `data-page-sidebar-trigger="${id}" aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}${labelSpan}${
       hasSidebar && id !== "home" ? `<span class="sidebar-disclosure">${icon("chevron")}</span>` : ""}</a>`;
 }
 
 function workspaceSidebar(page) {
-  const brandHome = t(`${PRODUCT_NAME} 首页`);
+  const home = page === "home";
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
-      <a class="brand" href="#home" aria-label="${brandHome}" title="${brandHome}">
-        ${productIcon("brand-mark")}<span class="brand-name">${productWordmark}</span>
-      </a>
-      ${button("toggle-sidebar", "", "sidebar-close", "sidebar-toggle",
-        `aria-label="${t("收起侧边栏")}" aria-expanded="true" aria-controls="sidebar" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" data-menu-button`)}
+      <button type="button" class="brand brand-toggle" data-action="toggle-sidebar" data-menu-button
+        aria-controls="sidebar" aria-expanded="true" aria-label="${t("收起侧边栏")}" aria-keyshortcuts="Control+Shift+S Meta+Shift+S">
+        ${productIcon("brand-mark")}<span class="brand-name" aria-hidden="true">${productWordmark}</span>
+        <span class="brand-toggle-hint" data-sidebar-toggle-label aria-hidden="true"></span>
+      </button>
     </div>
     <nav aria-label="${t("工作空间导航")}">
       ${mainSidebarPages.map(item => workspaceNavItem(item, page, true)).join("")}
     </nav>
-    <div class="sidebar-bottom"><div class="sidebar-settings-wrap">
+    <div class="sidebar-bottom">${home ? homeControls.sidebarQuota() : ""}<div class="sidebar-settings-wrap">
       <a href="#settings" class="nav-link sidebar-settings${settingsPages.includes(page) ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
         ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">${t("设置")}</span>${icon("chevron")}</a>
+      ${home ? homeControls.sidebarProfile() : ""}
     </div></div>
   </aside>`;
 }
@@ -2547,7 +2587,7 @@ function render() {
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
     ${Object.keys(pageSidebarPages).map(kind => renderPageSidebar(kind, page)).join("")}
     <div class="workspace">
-      <header class="topbar"></header>
+      <header class="topbar${page === "home" ? " topbar-home" : ""}">${page === "home" ? homeControls.header() : ""}</header>
       <div class="workspace-body">
         ${renderNewChatList(page === "new-chat" ? session?.id : undefined)}
         <main class="main${pageLayout}" id="main" tabindex="-1">
@@ -2571,7 +2611,7 @@ function render() {
   if (page === "knowledge" || page === "data-center") void refreshMaterials();
   if (page === "data-center") syncDataCenterChart();
   if (page === "recycle-bin") void recycleView.load();
-  if (page === "settings" || page === "chat") void accountView.load();
+  if (["home", "settings", "chat"].includes(page)) void accountView.load();
   syncSidebar();
   workflows.mount();
   automationView.mount();
@@ -2784,6 +2824,23 @@ function updateSearch(value) {
     sessionIds.add(sessionId);
     return true;
   }).slice(0, 30);
+  const models = query && ["all", "model"].includes(searchScope) ? modelSquareModels()
+    .filter(model => matches([model.name, model.id, model.provider].filter(Boolean).join(" "))).slice(0, 8)
+    .map(model => ({ kind: "model", id: model.key || model.id, title: model.name || model.id,
+      excerpt: model.provider || "", label: t("模型") })) : [];
+  const agents = [];
+  if (query && ["all", "agent"].includes(searchScope)) {
+    for (const session of sortedConversations()) {
+      if (session.archived || !["group", "collaborate"].includes(session.chatSetup?.mode)) continue;
+      for (const member of chatMembers(session)) {
+        if (matches([member.name, member.provider, member.version, member.assignment, CHAT_ROLES[member.role]].filter(Boolean).join(" "))) {
+          agents.push({ kind: "agent", id: session.id, title: member.name,
+            excerpt: session.title, label: t("智能体") });
+        }
+      }
+      if (agents.length >= 8) break;
+    }
+  }
   const feed = searchScope === "all" && query && sync?.authenticated
     ? [{ kind: "feed-search", id: "intelligence", title: "在信息流中搜索", name: "globe", excerpt: query }] : [];
   let index = 0;
@@ -2797,7 +2854,8 @@ function updateSearch(value) {
     </button>`).join("")}
   </div>` : "";
   const list = dialog.querySelector("#global-results");
-  list.innerHTML = group("快捷操作", shortcuts) + group(query ? "工作空间" : "最近更新", results) + group("信息流", feed, false);
+  list.innerHTML = group("快捷操作", shortcuts) + group(t("模型"), models) + group(t("智能体"), agents.slice(0, 8)) +
+    group(query ? "工作空间" : "最近更新", results) + group("信息流", feed, false);
   const input = dialog.querySelector("#global-search");
   list.hidden = !index;
   input.setAttribute("aria-expanded", String(Boolean(index)));
@@ -3030,8 +3088,13 @@ function syncNewChatList() {
   workspace.querySelector(".new-chat-list-backdrop").hidden = !drawer;
   workspace.querySelector("[data-chat-list-resize]").hidden = !threadsSidebar || drawer;
   if (parent) parent.inert = drawer;
-  workspace.querySelector(".main").inert = drawer ||
-    (mobile.matches && (Boolean(parent) || document.body.classList.contains("sidebar-open")));
+  const modalNavigation = drawer || (mobile.matches && (Boolean(parent) || document.body.classList.contains("sidebar-open")));
+  workspace.querySelector(".main").inert = modalNavigation;
+  const toolbar = workspace.querySelector(".home-toolbar");
+  if (toolbar) {
+    toolbar.inert = modalNavigation;
+    if (modalNavigation) toolbar.querySelector("[data-home-menu][open]")?.removeAttribute("open");
+  }
   for (const control of app.querySelectorAll(threadsTriggerSelector)) {
     control.setAttribute("aria-expanded", String(Boolean(threadsSidebar) && trigger === control));
   }
@@ -3142,7 +3205,7 @@ function syncSidebar() {
   const label = t(expanded ? "收起侧边栏" : "展开侧边栏");
   toggle.setAttribute("aria-expanded", String(expanded));
   toggle.setAttribute("aria-label", label);
-  toggle.innerHTML = icon(expanded ? "sidebar-close" : "sidebar-open") + `<span data-sidebar-toggle-label aria-hidden="true">${label}</span>`;
+  toggle.querySelector("[data-sidebar-toggle-label]").textContent = label;
 }
 function setMenu(open, restoreFocus = true) {
   if (open && mobile.matches) {
@@ -3920,6 +3983,17 @@ async function handleAction(target) {
       switch (kind) {
         case "command": searchCommands.find(item => item.id === id)?.run(); break;
         case "page": if (nav.some(([page]) => page === id)) go(id); break;
+        case "model": {
+          const model = modelSquareModels().find(item => (item.key || item.id) === id);
+          if (model) {
+            modelSquareCategory = "全部";
+            modelSquareProvider = model.provider || "";
+            modelSquareQuery = model.name || model.id;
+            go("models");
+          }
+          break;
+        }
+        case "agent": go("chat", id); break;
         case "prompt": promptEditor(id); break;
         case "document": showDocument(id); break;
         case "todo": todoEditor(id); break;
@@ -4136,7 +4210,7 @@ document.addEventListener("click", (event) => {
   const sidebarTrigger = event.target.closest("[data-page-sidebar-trigger]");
   if (!modified && sidebarTrigger) {
     const kind = sidebarTrigger.dataset.pageSidebarTrigger;
-    const canPin = kind === "home" || (kind === "creation" && route().page === kind) || sidebarTrigger.closest("#home-sidebar");
+    const canPin = kind === "home" || (kind === "creation" && route().page === kind);
     if (canPin || mobile.matches || !hoverAvailable.matches || event.detail === 0 || event.pointerType === "touch") {
       event.preventDefault();
       togglePageSidebar(kind);
@@ -4777,6 +4851,7 @@ function clearAccountView() {
   automationView.clear();
   creativeStudio.clear();
   accountView.clear();
+  homeControls.clear();
   recycleView.clear();
   chatAccountCycle++;
   uploadQueue = Promise.resolve();
@@ -4828,6 +4903,10 @@ sync = new WorkspaceSync({
   onStatus() {
     if (route().page === "recycle-bin") void recycleView.load();
     refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); automationView.mount();
+    if (route().page === "home") {
+      void accountView.load();
+      homeControls.refresh();
+    }
     if (route().page === "chat") roomRuns.mount(latestChatTask(chatSession()));
   },
   canApply: () => !sidebarDrag && !workflows.drag && !chatPending && !dialog.open && !document.activeElement?.matches("input, textarea, select"),
