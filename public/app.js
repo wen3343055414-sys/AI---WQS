@@ -4829,6 +4829,7 @@ sync = new WorkspaceSync({
   },
   onNotice: toast,
   onPlatform(platform) {
+    sync.home.setSite(platform);
     const title = platform?.maintenance ? '工作台维护中' : platform?.push?.title || '网站公告';
     const content = platform?.maintenance ? '工作台正在维护，请稍后重试。' : platform?.push?.body || platform?.announcement || '';
     platformNoticeId = platform?.maintenance ? 'maintenance' : platform?.push?.id || content;
