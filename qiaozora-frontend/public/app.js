@@ -1467,7 +1467,12 @@ function homeNotices() {
       href: conversationHref(sessions.get(task.sessionId)), icon: "chat", description: t("对话请求未完成") }));
   const version = newServerVersion ? [{ id: "version:" + newServerVersion, title: t("新版本可用"),
     description: newServerVersion.slice(0, 12), href: "#settings", icon: "refresh" }] : [];
-  return [...version, ...due, ...failed].slice(0, 12);
+  const site = sync?.lastStatus?.platform;
+  const title = site?.maintenance ? t("工作台维护中") : site?.push?.title || t("网站公告");
+  const body = site?.maintenance ? t("工作台正在维护，请稍后重试。") : site?.push?.body || site?.announcement;
+  const announcements = body ? [{ id: "announcement:" + (site?.push?.id || body), title,
+    description: truncateText(body, 85), icon: "bell", body }] : [];
+  return [...announcements, ...version, ...due, ...failed].slice(0, 12);
 }
 function homeTeamProjects() {
   const projects = (state.promptProjects || []).slice(0, 4);
@@ -4686,10 +4691,8 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
-  const logoActivation = event.key === " " && event.target.matches("[data-menu-button]");
-  const sidebarShortcut = (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey &&
-    !event.isComposing && event.key.toLowerCase() === "s";
-  if ((logoActivation || sidebarShortcut) && !document.querySelector("dialog[open]")) {
+  if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && !event.isComposing &&
+    event.key.toLowerCase() === "s" && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     if (!event.repeat) toggleSidebar();
     return;

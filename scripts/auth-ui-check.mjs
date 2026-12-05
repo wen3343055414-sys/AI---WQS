@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomBytes } from "node:crypto";
 import { recordExchange } from "../qiaozora-frontend/public/core.js";
+import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : "playwright");
 const directory = await mkdtemp(path.join(tmpdir(), "wqs-auth-ui-"));
@@ -26,6 +27,10 @@ try {
   const setup = await fetch(base + "/api/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
   assert.equal(setup.status, 200);
   const cookie = setup.headers.get("set-cookie").split(";")[0];
+  const planFixture = new WorkspaceStore(directory);
+  try {
+    planFixture.platform.commerce.savePlan({ name: "浏览器验收套餐", tier: "专业版", amount: 3900, quota: 200, active: true });
+  } finally { planFixture.close(); }
   const initial = await (await fetch(base + "/api/workspace", { headers: { Cookie: cookie } })).json();
   initial.state.prompts[0].title = "原有工作空间记录";
   const olderSessionId = recordExchange(initial.state, "", "整理产品方案", "AI 对话", "2026-11-14T02:00:00.000Z");
@@ -302,8 +307,10 @@ try {
     await page.waitForFunction(({ expanded, width }) => {
       const sidebar = document.querySelector("#sidebar"), workspace = document.querySelector(".workspace");
       const bounds = sidebar.getBoundingClientRect(), left = workspace.getBoundingClientRect().left;
+      const panel = document.querySelector(".app-shell.page-sidebar-open .page-sidebar:not([hidden])");
+      const edge = panel?.getBoundingClientRect().right ?? bounds.right;
       const expectedWidth = expanded ? (width ?? (innerWidth > 1250 ? 232 : 210)) : 68;
-      return Math.abs(bounds.left) < 1 && Math.abs(left - bounds.right) < 1 &&
+      return Math.abs(bounds.left) < 1 && Math.abs(left - edge) < 1 &&
         Math.abs(bounds.width - expectedWidth) < 1 && !sidebar.inert;
     }, { expanded, width });
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), String(expanded));
@@ -462,25 +469,8 @@ try {
   await page.keyboard.press("Enter");
   await waitDesktopSidebar(true);
   assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement), "Focus remains on the logo after expanding");
-  await page.evaluate(() => {
-    window.logoTrace = [];
-    for (const type of ["keydown", "keyup", "click"]) document.addEventListener(type, event => {
-      window.logoTrace.push({ type, key: event.key, target: event.target.className, prevented: event.defaultPrevented,
-        collapsed: document.body.classList.contains("sidebar-collapsed"), modal: document.querySelector("dialog[open]")?.className });
-    });
-  });
   await page.keyboard.press("Space");
-  await waitDesktopSidebar(false).catch(async error => {
-    console.log("Logo activation state", await page.evaluate(() => ({
-      trace: window.logoTrace,
-      active: document.activeElement?.className,
-      body: document.body.className,
-      label: document.querySelector("[data-menu-button]")?.getAttribute("aria-label"),
-      sidebar: document.querySelector("#sidebar").getBoundingClientRect().toJSON(),
-      workspace: document.querySelector(".workspace").getBoundingClientRect().toJSON(),
-    })));
-    throw error;
-  });
+  await waitDesktopSidebar(false);
   await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
   await waitDesktopSidebar(true);
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.sidebar.collapsed.v1")), "false");
@@ -624,6 +614,14 @@ try {
   await homeToolbar.locator(".home-account-menu header").getByText("admin", { exact: true }).waitFor();
   await homeToolbar.locator(".home-account-trigger").press("Escape");
   await page.getByRole("button", { name: "升级套餐", exact: true }).click();
+  const plans = page.locator("[data-home-plans]");
+  const selectedPlan = plans.locator(".home-plan-option").filter({ hasText: "浏览器验收套餐" });
+  await selectedPlan.getByRole("radio").check();
+  await plans.getByRole("button", { name: "提交升级订单", exact: true }).click();
+  await plans.locator(".home-order-list").getByText("浏览器验收套餐", { exact: true }).waitFor();
+  const orders = await (await context.request.get(base + "/api/platform/orders")).json();
+  assert.equal(orders.find(order => order.product === "浏览器验收套餐")?.status, "pending");
+  await page.screenshot({ path: path.join(output, "home-upgrade-plan.png"), style: "#toast { visibility: hidden }" });
   const budgetForm = page.locator("[data-home-budget-form]");
   await budgetForm.getByLabel("月度 Token 预算").fill("5000");
   await budgetForm.getByRole("button", { name: "保存预算", exact: true }).click();

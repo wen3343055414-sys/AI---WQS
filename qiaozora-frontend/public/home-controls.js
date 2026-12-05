@@ -5,6 +5,9 @@ import { usageDate } from "./usage-core.js";
 const spaces = { personal: "个人空间", team: "创作团队空间" };
 const storagePrefix = "qiaozora.home.preferences.v1.";
 const number = value => Number(value).toLocaleString(language);
+const price = cents => new Intl.NumberFormat(language, { style: "currency", currency: "CNY" }).format(cents / 100);
+const orderStates = { pending: "待处理", paid: "已支付", requested: "退款申请中", approved: "退款审核通过",
+  refunded: "已退款", cancelled: "已取消" };
 const validBudget = value => Number.isSafeInteger(value) && value > 0;
 
 export class HomeControls {
@@ -135,8 +138,10 @@ export class HomeControls {
         const body = `${this.icon(item.icon)}<span><strong>${e(item.title)}</strong><small>${e(item.description)}</small></span>
           ${read.has(item.id) ? "" : `<span class="home-notice-dot" role="img" aria-label="${t("未读")}"></span>`}`;
         const data = `data-home-notice="${e(item.id)}"`;
-        return `<li>${item.href ? `<a class="home-menu-item" href="${e(item.href)}" ${data}>${body}</a>` :
-          this.button("edit-todo", body, "", "home-menu-item", `${data} data-id="${e(item.todo)}"`)}</li>`;
+        const control = item.href ? `<a class="home-menu-item" href="${e(item.href)}" ${data}>${body}</a>` :
+          this.button(item.todo ? "edit-todo" : "home-announcement", body, "", "home-menu-item",
+            item.todo ? `${data} data-id="${e(item.todo)}"` : data);
+        return `<li>${control}</li>`;
       }).join("")}</ul>` : `<p class="home-menu-empty">${t("暂无通知")}</p>`}`;
   }
   refresh() {
@@ -169,15 +174,19 @@ export class HomeControls {
     const summary = this.dialog.querySelector("[data-home-budget-summary]");
     if (summary) summary.innerHTML = this.quota();
   }
-  editBudget() {
-    this.openDialog(t("升级套餐"), `<form class="dialog-body" data-home-budget-form>
-      <p>${t("套餐由工作台管理员管理。你也可以在此设置本浏览器的月度用量预算。")}</p>
+  openPlanDialog() {
+    this.openDialog(t("升级套餐"), `<div class="dialog-body home-plan-dialog">
+      <section data-home-plans aria-live="polite"><p class="home-plan-status">${t("正在读取套餐…")}</p></section>
+      <form class="home-budget-form" data-home-budget-form>
+      <h3>${t("本月用量预算")}</h3>
+      <p class="home-plan-status">${t("此预算用于本浏览器的 Token 用量跟踪。")}</p>
       <div class="home-budget-summary" data-home-budget-summary>${this.quota()}</div>
       <label>${t("月度 Token 预算")}<input class="input" type="number" name="budget" min="1" step="1" max="${Number.MAX_SAFE_INTEGER}"
         value="${this.preferences().budget || ""}" placeholder="${t("留空清除预算")}"></label>
       <p class="dialog-error" role="alert"></p><div class="dialog-actions">
         <a class="btn" href="#usage">${this.icon("chart")}${t("模型用量")}</a>
-        <button class="btn btn-primary" type="submit">${t("保存预算")}</button></div></form>`);
+        <button class="btn btn-primary" type="submit">${t("保存预算")}</button></div></form></div>`, "home-plan-modal");
+    void this.loadPlans(this.dialog.querySelector("[data-home-plans]"));
     const form = this.dialog.querySelector("[data-home-budget-form]");
     form.addEventListener("submit", event => {
       event.preventDefault();
@@ -192,6 +201,59 @@ export class HomeControls {
       this.closeDialog();
       this.toast(t("月度预算已保存"));
     });
+  }
+  async loadPlans(panel) {
+    const sync = this.getSync();
+    if (!sync?.authenticated) {
+      panel.innerHTML = `<p class="home-plan-status">${t("登录后可以查看工作台套餐。")}</p>`;
+      return;
+    }
+    const cycle = sync.authCycle;
+    const active = () => panel.isConnected && this.dialog.open && sync.authenticated && sync.authCycle === cycle;
+    try {
+      const [plans, orders] = await Promise.all([sync.request("/api/platform/plans"), sync.request("/api/platform/orders")]);
+      if (!active()) return;
+      const pending = new Set(orders.filter(order => order.status === "pending").map(order => order.product));
+      panel.innerHTML = `<h3>${t("可用套餐")}</h3>
+        <form data-home-plan-form>
+          <div class="home-plan-options">${plans.map(plan => {
+            const status = plan.id === "free" ? t("基础套餐") : pending.has(plan.name) ? t("已有待处理订单") : "";
+            const tag = status ? "div" : "label";
+            return `<${tag} class="home-plan-option">
+              ${status ? "" : `<input type="radio" name="planId" value="${e(plan.id)}" required>`}
+              <span><strong>${e(plan.name)}</strong><small>${t("每日调用额度")} · ${plan.quota ? number(plan.quota) : t("不限")}</small>
+              ${plan.description ? `<small>${e(plan.description)}</small>` : ""}</span>
+              <span class="home-plan-value"><strong>${price(plan.amount)}</strong>${status ? `<small>${status}</small>` : ""}</span>
+            </${tag}>`;
+          }).join("") || `<p class="home-plan-status">${t("暂无已启用的套餐")}</p>`}</div>
+          ${plans.some(plan => plan.id !== "free" && !pending.has(plan.name)) ? `<div class="home-plan-order">
+            <p class="home-plan-status">${t("提交后由工作台管理员确认订单。")}</p>
+            <button type="submit" class="btn btn-primary">${t("提交升级订单")}</button></div>` : ""}
+          <p class="dialog-error" role="alert"></p>
+        </form>
+        ${orders.length ? `<div class="home-order-list"><h3>${t("最近订单")}</h3><ul>${orders.slice(0, 4).map(order =>
+          `<li><span><strong>${e(order.product)}</strong><small>${e(order.id)}</small></span>
+            <span>${e(t(orderStates[order.status] || order.status))} · ${price(order.amount)}</span></li>`).join("")}</ul></div>` : ""}`;
+      const form = panel.querySelector("[data-home-plan-form]");
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const control = form.querySelector('[type="submit"]');
+        const planId = new FormData(form).get("planId");
+        if (!control || control.disabled || !planId || !active()) return;
+        control.disabled = true;
+        try {
+          await sync.request("/api/platform/orders", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ planId }) });
+          if (!active()) return;
+          this.toast(t("升级订单已提交"));
+          await this.loadPlans(panel);
+        } catch (error) {
+          if (active()) form.querySelector("[role=alert]").textContent = error.message;
+        } finally { control.disabled = false; }
+      });
+    } catch {
+      if (active()) panel.innerHTML = `<p class="home-plan-status" role="status">${t("暂时无法读取套餐，请稍后再试。")}</p>`;
+    }
   }
   click(event) {
     for (const menu of this.app.querySelectorAll("[data-home-menu][open]")) {
@@ -209,8 +271,10 @@ export class HomeControls {
       const ids = notice ? [notice] : this.getNotices().map(item => item.id);
       this.save({ read: [...new Set([...ids, ...this.preferences().read])].slice(0, 100) });
       this.paintNotices();
-      if (all) this.app.querySelector("[data-home-notifications] summary")?.focus();
+      this.app.querySelector("[data-home-notifications] summary")?.focus();
+      const announcement = notice && this.getNotices().find(item => item.id === notice && item.body);
+      if (announcement) this.openDialog(announcement.title, `<div class="dialog-body"><p class="home-notice-body">${e(announcement.body)}</p></div>`);
     }
-    if (event.target.closest("[data-home-budget]")) this.editBudget();
+    if (event.target.closest("[data-home-budget]")) this.openPlanDialog();
   }
 };

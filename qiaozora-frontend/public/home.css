@@ -423,3 +423,29 @@
   .home-icon-tool, .home-tool.home-account-trigger { width: 34px; height: 34px; }
   .home-notification-menu { position: fixed; inset: 63px 10px auto auto; }
 }
+
+#dialog.home-plan-modal { width: min(560px, calc(100vw - 24px)); }
+.home-plan-dialog h3 { font-size: 15px; }
+.home-plan-options { display: grid; gap: 8px; margin-top: 8px; }
+.home-plan-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--soft);
+  font-size: 13px;
+}
+.home-plan-option:has(input) { cursor: pointer; }
+.home-plan-option:has(input:checked) { border-color: var(--primary); background: var(--tint); }
+.home-plan-option input { flex: none; accent-color: var(--primary); }
+.home-plan-option :is(strong, small), .home-order-list :is(strong, small) { display: block; overflow-wrap: anywhere; }
+.home-plan-option small, .home-order-list small, .home-plan-status { color: var(--muted); font-size: 12px; }
+.home-plan-value { margin-inline-start: auto; text-align: end; }
+.home-plan-value strong { color: var(--primary); white-space: nowrap; }
+.home-plan-order { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 8px; }
+.home-order-list ul { display: grid; gap: 6px; padding: 0; margin: 6px 0 0; list-style: none; }
+.home-order-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text); }
+.home-budget-form { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.home-notice-body { white-space: pre-wrap; overflow-wrap: anywhere; }
