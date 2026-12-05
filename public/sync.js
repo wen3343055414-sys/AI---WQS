@@ -113,6 +113,7 @@ export class WorkspaceSync {
       if (status.mode !== "server") throw new Error("连接响应无法识别。");
       this.mode = "server";
       this.lastStatus = status;
+      this.home.setSite(status.platform);
       this.callbacks.onPlatform?.(status.platform);
       this.serverId = status.serverId;
       this.version = status.version;
@@ -275,8 +276,10 @@ export class WorkspaceSync {
     const sequence = this.sequence;
     try {
       const status = await this.request("/api/status");
-      if (cycle === this.authCycle) this.callbacks.onPlatform?.(status.platform);
       if (cycle !== this.authCycle) return;
+      this.lastStatus = status;
+      this.home.setSite(status.platform);
+      this.callbacks.onPlatform?.(status.platform);
       if (!status.authenticated || status.user?.id !== this.user?.id) { this.lock(); return; }
       if (status.serverId !== this.serverId) { document.body.classList.add("server-locked"); location.reload(); return; }
       if (status.version !== this.version) {

@@ -2536,7 +2536,7 @@ function render() {
   document.querySelector(".skip-link").textContent = t("跳到主要内容");
   const title = t(internalPageTitles[page] || nav.find((n) => n[0] === page)[1]);
   const project = page === "projects" ? promptProject(current.id) : null;
-  document.title = [project?.name, title, PRODUCT_NAME].filter(Boolean).join(" · ");
+  document.title = [project?.name, title, sync?.lastStatus?.platform?.name || PRODUCT_NAME].filter(Boolean).join(" · ");
   document.body.classList.remove("sidebar-open");
   app.innerHTML = `<div class="app-shell">
     ${workspaceSidebar(page)}

@@ -10,7 +10,7 @@ const id = value => requiredText(value, "记录编号", 128);
 const contentKinds = ["智能体", "工作流", "作品", "提示词"];
 const ticketKinds = ["技术类", "退款类", "财务类", "使用类"];
 const reviewKinds = ["注册限速", "免费版单日调用", "敏感词内容拦截", "API 失败复核", "大额充值复核", "密钥短时多 IP 调用"];
-const siteDefaults = { name: "宙桥 QIAOZORA", tagline: "", email: "", announcement: "", registration: true, maintenance: false };
+const siteDefaults = { name: "宙桥 QIAOZORA", tagline: "", email: "", announcement: "", announcementAt: "", registration: true, maintenance: false };
 const userJoin = `FROM users u LEFT JOIN account_profiles a ON a.user_id=u.id LEFT JOIN platform_users s ON s.user_id=u.id
   LEFT JOIN platform_plans p ON p.id=COALESCE(s.plan_id,'free') LEFT JOIN platform_verifications v ON v.user_id=u.id`;
 const userFields = `u.id,u.username AS account,COALESCE(NULLIF(a.display_name,''),u.username) AS name,u.email,
@@ -195,8 +195,10 @@ export class PlatformStore {
     if (email && !emailValid(email)) throw new HttpError(400, "invalid_email", "请输入有效的客服邮箱。");
     if (typeof input.registration !== "boolean" || typeof input.maintenance !== "boolean")
       throw new HttpError(400, "invalid_config", "站点开关配置无效。");
-    const value = { name, email, tagline: optionalText(input.tagline, "站点标语", 120),
-      announcement: optionalText(input.announcement, "网站公告", 1000), registration: input.registration, maintenance: input.maintenance };
+    const previous = this.site(), announcement = optionalText(input.announcement, "网站公告", 1000);
+    const value = { name, email, tagline: optionalText(input.tagline, "站点标语", 120), announcement,
+      announcementAt: previous.announcement === announcement ? previous.announcementAt : nowIso(),
+      registration: input.registration, maintenance: input.maintenance };
     if (!this.db.prepare("UPDATE platform_site SET body=?,revision=revision+1 WHERE id=1 AND revision=?")
       .run(JSON.stringify(value), whole(input.revision, "当前版本")).changes) throw conflict("站点设置已更新，请刷新后重试。");
     return this.site();
@@ -216,8 +218,10 @@ export class PlatformStore {
     return this.db.prepare("SELECT id,title,body,created FROM platform_pushes ORDER BY created DESC,id DESC LIMIT 10").all();
   }
   publicInfo() {
-    const { name, tagline, email, announcement, registration, maintenance } = this.site();
-    return { name, tagline, email, announcement, registration, maintenance, push: this.pushes()[0] || null };
+    const { name, tagline, email, announcement, announcementAt, registration, maintenance } = this.site();
+    const latest = this.pushes()[0];
+    const push = latest && (latest.created > announcementAt || latest.body === announcement) ? latest : null;
+    return { name, tagline, email, announcement, registration, maintenance, push };
   }
   content(q) {
     const search = inQuery(q, "q"), type = inQuery(q, "type"), status = inQuery(q, "status");

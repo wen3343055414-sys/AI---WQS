@@ -9,6 +9,7 @@ const speeds = [0.5, 1, 2];
 const fullCircle = Math.PI * 2;
 const arrow = '<span aria-hidden="true">↗</span>';
 const wordmark = productIcon("atlas-brand-icon") + `<span>${productWordmark}</span>`;
+const defaultSubtitle = "探索来自全球的对话、推理、图像与视频模型，在一个工作空间里把想法变成作品。";
 const modelImage = model => '<img src="' + e(modelBrandImage(model.brand)) + '" alt="" width="32" height="32">';
 
 function nodeMarkup(model) {
@@ -41,7 +42,7 @@ function homeMarkup() {
       <div class="atlas-hero-grid" aria-hidden="true"></div>
       <p class="atlas-eyebrow"><span aria-hidden="true"></span>全球 AI 模型生态</p>
       <h1 id="atlas-title">让全球 AI 模型<br><em>在宙桥相遇</em></h1>
-      <p class="atlas-subtitle">探索来自全球的对话、推理、图像与视频模型，在一个工作空间里把想法变成作品。</p>
+      <p class="atlas-subtitle">${defaultSubtitle}</p>
       <div class="atlas-hero-actions">
         <a class="atlas-button atlas-button-primary" href="#model-orbit" data-section="model-orbit">探索模型宇宙 <span aria-hidden="true">↓</span></a>
         <button class="atlas-button atlas-button-outline" type="button" data-portal="enter">进入工作台 ${arrow}</button>
@@ -110,7 +111,7 @@ function homeMarkup() {
   </main>
   <footer class="atlas-footer">
     <a class="atlas-brand" href="#public-main" data-section="public-main" aria-label="宙桥 QIAOZORA 首页">${wordmark}</a>
-    <span>模型标识归各服务商所有。</span>
+    <span><a class="atlas-support" hidden>联系客服</a><span>模型标识归各服务商所有。</span></span>
   </footer>`;
 }
 
@@ -191,19 +192,40 @@ export class PublicHome {
     this.mode = mode;
     this.setupRequired = setupRequired;
     if (!this.scene) this.mount();
-    const guest = mode === "guest";
-    this.root.querySelector("#public-login").hidden = !guest || setupRequired;
-    this.root.querySelector("#public-register").hidden = !guest;
+    this.applySite();
     for (const control of this.root.querySelectorAll('[data-portal="enter"]')) {
-      control.innerHTML = (mode === "demo" ? "打开工作台演示" : mode === "offline" ? "重试连接" : setupRequired ? "创建账号" : "进入工作台") + " " + arrow;
+      control.innerHTML = (mode === "demo" ? "打开工作台演示" : mode === "offline" ? "重试连接" : setupRequired && this.site?.registration !== false ? "创建账号" : "进入工作台") + " " + arrow;
     }
     const status = this.root.querySelector(".atlas-connection");
     status.hidden = mode !== "offline";
     status.textContent = mode === "offline" ? "工作台连接暂不可用，你仍可以浏览模型目录。" : "";
     this.root.hidden = false;
-    document.title = `${PRODUCT_NAME} · 全球 AI 模型生态`;
+    document.title = `${this.site?.name || PRODUCT_NAME} · 全球 AI 模型生态`;
     this.measure();
     this.queueFrame();
+  }
+
+  setSite(site) {
+    const changed = ['name', 'tagline', 'email', 'registration'].some(key => this.site?.[key] !== site?.[key]);
+    this.site = site;
+    if (changed && this.scene) this.applySite();
+  }
+
+  applySite() {
+    const name = this.site?.name || PRODUCT_NAME, guest = this.mode === 'guest', registration = this.site?.registration !== false;
+    for (const link of this.root.querySelectorAll('.atlas-brand')) {
+      const label = link.querySelector(':scope > span');
+      if (name === PRODUCT_NAME) label.innerHTML = productWordmark;
+      else label.textContent = name;
+      link.setAttribute('aria-label', name + ' 首页');
+    }
+    this.root.querySelector('.atlas-subtitle').textContent = this.site?.tagline || defaultSubtitle;
+    const support = this.root.querySelector('.atlas-support'), email = this.site?.email;
+    support.hidden = !email;
+    if (email) support.href = 'mailto:' + encodeURIComponent(email).replace('%40', '@');
+    else support.removeAttribute('href');
+    this.root.querySelector('#public-login').hidden = !guest || this.setupRequired && registration;
+    this.root.querySelector('#public-register').hidden = !guest || !registration;
   }
 
   hide() {
@@ -250,7 +272,7 @@ export class PublicHome {
     } else if (portal) {
       if (this.mode === "demo") this.enterDemo();
       else if (this.mode === "offline") this.retry();
-      else this.login(portal === "register" || this.setupRequired);
+      else this.login(this.site?.registration !== false && (portal === "register" || this.setupRequired));
     }
   }
 

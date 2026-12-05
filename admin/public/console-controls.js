@@ -40,7 +40,7 @@ function userForm(ctx, id) {
 function providerForm(ctx, id) {
   const data = ctx.state.data, item = id ? data.providers?.find(row => row.id === id) : null;
   const presetList = (data.presets || []).map(preset => [preset.id, preset.name || preset.id]);
-  const protocolList = Object.entries(data.protocols || {}).map(([key, spec]) => [key, spec.label || spec.name || key]);
+  const protocolList = Object.entries(data.protocols || {});
   ctx.modal(item ? '配置渠道' : '接入新渠道', fields(field('preset', '服务商模板', { choices: requireChoice(presetList), value: item?.preset || 'custom' }),
     field('name', '渠道名称', { value: item?.name }), field('baseUrl', 'Base URL', { value: item?.baseUrl, type: 'url', hint: 'https://api.example.com/v1' }),
     field('protocol', '接口协议', { choices: protocolList, value: item?.protocol || 'openai' }),
