@@ -46,6 +46,10 @@
           <label for="password-confirm">确认密码</label>
           <input id="password-confirm" name="confirmation" type="password" minlength="10" maxlength="128" autocomplete="new-password">
         </div>
+        <div id="otp-field" hidden>
+          <label for="otp-code">验证码</label>
+          <input id="otp-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </div>
         <p id="auth-error" class="form-error" role="alert"></p>
         <button id="auth-submit" type="submit" class="btn primary wide">登录</button>
       </form>
@@ -70,6 +74,7 @@
       <button class="nav-item" data-page="websites"><svg aria-hidden="true"><use href="#i-globe"/></svg>域名与网站</button>
     </nav>
     <div class="sidebar-foot">
+      <a class="nav-item" href="/">宙桥后台</a>
       <a id="open-workbench" class="nav-item" target="_blank" rel="noopener" href="http://127.0.0.1:3000"><svg aria-hidden="true"><use href="#i-arrow"/></svg>打开工作台</a>
     </div>
   </aside>

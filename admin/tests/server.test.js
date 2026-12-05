@@ -123,7 +123,9 @@ test('source files, configuration, database and path traversal are never static 
   const f = await fixture(t);
   for (const target of ['/config.json', '/data/admin.sqlite', '/src/server.js', '/.env', '/%2e%2e/config.json']) assert.equal((await f.request(target)).status, 404);
   const page = await f.request('/'); assert.equal(page.status, 200);
-  assert.ok(page.data.includes('<title>宙桥 QIAOZORA 服务端</title>')); assert.ok(page.data.includes('API 接口设置'));
+  assert.ok(page.data.includes('<title>宙桥后台管理界面</title>'));
+  const operations = await f.request('/operations'); assert.equal(operations.status, 200);
+  assert.ok(operations.data.includes('API 接口设置'));
   assert.match(page.response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal((await f.request('/styles.css')).status, 200);
   const logo = await f.request('/qiaozora.png');

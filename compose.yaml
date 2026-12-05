@@ -10,6 +10,7 @@ services:
     image: ai-wqs-backend:${APP_VERSION:-local}
     environment:
       MCP_ALLOWED_LOCAL_ORIGINS: ${MCP_ALLOWED_LOCAL_ORIGINS:-}
+      QIAOZORA_TRUST_FRONTEND_PROXY: "1"
     expose:
       - "3000"
     volumes:

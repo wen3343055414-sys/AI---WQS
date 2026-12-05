@@ -6,6 +6,7 @@ import { createInitialState, validateState } from "../public/core.js";
 import { MaterialStore, materialSource } from "./materials.js";
 import { ModelUsage } from "./model-usage.js";
 import { RecycleBin } from "./recycle-bin.js";
+import { PlatformStore } from "./platform-store.js";
 import { activeWorkspace, takeRecycleItem, restoreRecycleItem, restoreError, validRecycleTarget } from "../public/recycle-bin-core.js";
 
 export const WORKSPACE_REQUEST_LIMIT = 16 * 1024 * 1024;
@@ -69,6 +70,7 @@ export class WorkspaceStore {
     this.recycleBin = new RecycleBin(this.db);
     this.materialBackfilled = new Set();
     this.modelUsage = new ModelUsage(this);
+    this.platform = new PlatformStore(this);
   }
   transaction(action) {
     this.db.exec("BEGIN IMMEDIATE");
@@ -100,7 +102,7 @@ export class WorkspaceStore {
     return row?.username === "admin" && !row.email ? "admin" : "";
   }
   publicUser(row) { return row ? { id: row.id, account: row.username, email: row.email, legacy: row.id === this.legacyId() } : null; }
-  register({ account, email, password }, allowEmptyEmail = false) {
+  register({ account, email, password }, allowEmptyEmail = false, afterCreate) {
     account = typeof account === "string" ? account.trim() : "";
     email = typeof email === "string" ? email.trim().toLowerCase() : "";
     if (!accountValid(account)) throw new HttpError(400, "invalid_account", "账号需为 3–32 位字母、数字、下划线或短横线。");
@@ -118,6 +120,7 @@ export class WorkspaceStore {
           this.db.prepare("INSERT OR IGNORE INTO owner VALUES (1,?,?)").run(salt, hash);
           this.db.prepare("INSERT INTO auth_legacy VALUES (1,?)").run(id);
         }
+        afterCreate?.(id);
         return this.publicUser(this.db.prepare("SELECT * FROM users WHERE id=?").get(id));
       });
     } catch (error) {
@@ -138,7 +141,7 @@ export class WorkspaceStore {
       const field = method === "email" ? "email" : "username";
       row = this.db.prepare("SELECT * FROM users WHERE " + field + "=? COLLATE NOCASE").get(identifier.trim().toLowerCase());
     }
-    return matchesPassword(row, password) ? this.publicUser(row) : null;
+    return matchesPassword(row, password) && !this.platform.isBlocked(row.id) ? this.publicUser(row) : null;
   }
   checkPassword(password) { return Boolean(this.authenticateUser(undefined, password)); }
   verifyUserPassword(userId, password) {
@@ -171,7 +174,7 @@ export class WorkspaceStore {
     if (!row && this.db.prepare("SELECT 1 FROM sessions WHERE token_hash=? AND expires_at>?").get(hash, Date.now())) {
       row = this.db.prepare("SELECT * FROM users WHERE id=?").get(this.legacyId());
     }
-    return this.publicUser(row);
+    return row && !this.platform.isBlocked(row.id) ? this.publicUser(row) : null;
   }
   authenticated(token) { return Boolean(this.sessionUser(token)); }
   logout(token) {

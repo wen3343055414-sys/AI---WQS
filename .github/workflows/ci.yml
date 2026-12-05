@@ -86,6 +86,8 @@ jobs:
         run: PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/auth-ui/node_modules/playwright/index.mjs" node scripts/chat-center-ui-check.mjs
       - name: Verify management pages and responsive navigation
         run: PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/auth-ui/node_modules/playwright/index.mjs" node scripts/admin-ui-check.mjs
+      - name: Verify the QIAOZORA platform console
+        run: PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/auth-ui/node_modules/playwright/index.mjs" node scripts/platform-console-ui-check.mjs
       - name: Verify intelligence collection and dashboard flows
         run: PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/auth-ui/node_modules/playwright/index.mjs" node scripts/intel-ui-check.mjs
       - name: Save interface previews

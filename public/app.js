@@ -4813,6 +4813,12 @@ function clearAccountView() {
   app.innerHTML = "";
   render();
 }
+const platformNotice = document.querySelector('#platform-notice');
+let platformNoticeId = '', dismissedPlatformNotice = '';
+platformNotice.querySelector('button').addEventListener('click', () => {
+  dismissedPlatformNotice = platformNoticeId;
+  platformNotice.hidden = true;
+});
 sync = new WorkspaceSync({
   onAccountChange: clearAccountView,
   onSignedOut: clearAccountView,
@@ -4822,6 +4828,14 @@ sync = new WorkspaceSync({
     render();
   },
   onNotice: toast,
+  onPlatform(platform) {
+    const title = platform?.maintenance ? '工作台维护中' : platform?.push?.title || '网站公告';
+    const content = platform?.maintenance ? '工作台正在维护，请稍后重试。' : platform?.push?.body || platform?.announcement || '';
+    platformNoticeId = platform?.maintenance ? 'maintenance' : platform?.push?.id || content;
+    platformNotice.hidden = !content || platformNoticeId === dismissedPlatformNotice;
+    platformNotice.querySelector('strong').textContent = title;
+    platformNotice.querySelector('p').textContent = content;
+  },
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() {
     if (route().page === "recycle-bin") void recycleView.load();

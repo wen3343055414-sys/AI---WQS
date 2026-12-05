@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>宙桥后台管理界面</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/console.css">
+  <script type="module" src="/console.js"></script>
+</head>
+<body>
+  <section class="login" id="login">
+    <form class="card login-card" id="login-form">
+      <div class="brand login-brand"><span class="brand-mark">宙</span><span><strong>宙桥 QIAOZORA</strong><small>ADMIN CONSOLE</small></span></div>
+      <h1 id="login-title">管理后台</h1>
+      <p id="login-status" role="status">正在连接…</p>
+      <label id="login-account-field" hidden>管理账号<input name="account" placeholder="管理员" autocomplete="username"></label>
+      <label id="login-invite-field" hidden>邀请令牌<input name="invitation" autocomplete="off" maxlength="64"></label>
+      <label>管理密码<input type="password" name="password" autocomplete="current-password" minlength="10" maxlength="128" required></label>
+      <label id="login-confirm-field" hidden>确认密码<input type="password" name="confirmation" autocomplete="new-password" minlength="10" maxlength="128"></label>
+      <label id="login-otp-field" hidden>验证码<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+      <p class="error" id="login-error" role="alert" hidden></p>
+      <button type="submit" class="button primary" id="login-submit" disabled>登录</button>
+      <button type="button" class="quiet" id="login-invite" hidden>使用管理员邀请</button>
+    </form>
+  </section>
+
+  <div class="console" id="console" hidden>
+    <div class="window-bar">
+      <div class="window-title">
+        <button class="frame-button" type="button" data-act="sidebar" aria-label="切换后台导航" aria-controls="sidebar" aria-expanded="true"><span class="frame-layout" aria-hidden="true"></span></button>
+        <strong>宙桥后台管理界面</strong>
+      </div>
+      <div class="window-actions">
+        <button class="frame-button" type="button" data-act="window-menu" aria-label="更多操作">···</button>
+        <button class="frame-button" type="button" data-act="logout" aria-label="退出登录">×</button>
+      </div>
+    </div>
+    <aside id="sidebar" class="sidebar">
+      <a class="brand" href="#overview" data-go="overview"><span class="brand-mark">宙</span><span><strong>宙桥 QIAOZORA</strong><small>ADMIN CONSOLE</small></span></a>
+      <nav id="navigation" aria-label="后台导航"></nav>
+      <div id="sidebar-status" class="sidebar-status"></div>
+    </aside>
+    <button type="button" class="backdrop" data-act="sidebar" aria-label="关闭后台导航" tabindex="-1"></button>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb"><strong id="breadcrumb"></strong><span>/</span><span>宙桥后台</span></div>
+        <div class="top-actions">
+          <button type="button" class="search-launch" data-act="search"><span aria-hidden="true">⌕</span><span>搜索页面 / 功能…（⌘K）</span><kbd>⌘K</kbd></button>
+          <button type="button" class="button square" data-act="theme" aria-label="切换深色模式" title="切换主题">🌙</button>
+          <button type="button" class="button square bell" data-act="notifications" aria-label="通知" title="通知">🔔</button>
+          <button type="button" class="button square" data-go="settings" aria-label="系统设置" title="系统设置">⚙︎</button>
+          <button type="button" class="profile" data-act="profile"><span class="profile-icon">管</span><span><strong id="actor-name">管理员</strong><small id="actor-role">超级管理员</small></span></button>
+        </div>
+      </header>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog id="dialog" class="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -139,7 +139,7 @@ class LauncherTests(unittest.TestCase):
             copy_code(release / 'admin')
             module.write_json(release / 'ops/windows/release.json', {'schemaVersion': 1, 'nativeAdmin': True, 'modelBridge': True})
         good = self.deployment / 'releases' / B / 'admin'
-        with (good / 'public/index.html').open('a', encoding='utf-8') as stream:
+        with (good / 'public/console.html').open('a', encoding='utf-8') as stream:
             stream.write('<!-- native-release-fixture -->')
         (self.deployment / 'releases' / C / 'admin/src/server.js').write_text('process.exit(12);', encoding='utf-8')
         child = subprocess.Popen([sys.executable, str(self.home / 'scripts/launcher.py')],

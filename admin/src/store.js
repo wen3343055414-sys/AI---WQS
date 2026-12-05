@@ -17,11 +17,13 @@ export class AdminStore {
     this.db = new DatabaseSync(path.join(directory, 'admin.sqlite'));
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL, member TEXT);
       CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, time TEXT NOT NULL, action TEXT NOT NULL, result TEXT NOT NULL, detail TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, action TEXT NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL, finished TEXT, message TEXT NOT NULL, output TEXT NOT NULL);
       UPDATE jobs SET status='interrupted', finished=datetime('now'), message='管理服务重启，操作结果请以当前服务状态为准。' WHERE status='running';
     `);
+    if (!this.db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'member'))
+      this.db.exec('ALTER TABLE sessions ADD COLUMN member TEXT');
   }
   hasOwner() { return Boolean(this.db.prepare('SELECT 1 FROM owner WHERE id=1').get()); }
   async setup(password) {
@@ -41,16 +43,16 @@ export class AdminStore {
     const candidate = await derive(password, owner.salt, 64, { N: 32768, maxmem: 64 * 1024 * 1024 });
     return timingSafeEqual(candidate, Buffer.from(owner.hash, 'hex'));
   }
-  createSession() {
+  createSession(member = null) {
     this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
     const token = randomBytes(32).toString('hex');
     const csrf = randomBytes(24).toString('hex');
-    this.db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(token), csrf, Date.now() + 8 * 3600_000);
+    this.db.prepare('INSERT INTO sessions(hash,csrf,expires,member) VALUES (?, ?, ?, ?)').run(digest(token), csrf, Date.now() + 8 * 3600_000, member);
     return { token, csrf };
   }
   session(token) {
     if (!/^[a-f0-9]{64}$/.test(token || '')) return null;
-    return this.db.prepare('SELECT csrf FROM sessions WHERE hash=? AND expires>?').get(digest(token), Date.now()) || null;
+    return this.db.prepare('SELECT csrf,member FROM sessions WHERE hash=? AND expires>?').get(digest(token), Date.now()) || null;
   }
   logout(token) { if (token) this.db.prepare('DELETE FROM sessions WHERE hash=?').run(digest(token)); }
   audit(action, result, detail = '') {

@@ -12,6 +12,11 @@ const ROUTES = new Map([
   ['/api/account', ['GET', 'HEAD', 'DELETE']], ['/api/account/sessions', ['GET', 'HEAD']], ['/api/account/login-history', ['GET', 'HEAD']],
   ...['profile', 'password', 'email', 'phone'].map(section => ['/api/account/' + section, ['PUT']]),
   ['/api/workspace', ['GET', 'HEAD', 'PUT']], ['/api/model-config', ['GET']], ['/api/chat', ['POST']],
+  ['/api/platform/content', ['GET', 'HEAD']], ['/api/platform/plans', ['GET']],
+  ['/api/platform/orders', ['GET', 'POST']], ['/api/platform/order-status', ['POST']],
+  ['/api/platform/tickets', ['GET', 'POST']], ['/api/platform/submit', ['POST']],
+  ['/api/platform/verification', ['GET', 'POST']],
+  ['/api/v1/chat/completions', ['POST']],
   ['/api/plugins', ['GET', 'HEAD']], ['/api/plugins/connect', ['POST']],
 ]);
 const RESPONSE_HEADERS = new Set(['content-type', 'content-length', 'content-encoding', 'cache-control',
@@ -75,6 +80,8 @@ export function createWorkbenchGateway({ upstreamOrigin = 'http://127.0.0.1:3000
       }
       const headers = { host };
       for (const name of REQUEST_HEADERS) if (typeof request.headers[name] === 'string') headers[name] = request.headers[name];
+      if (rawPath === '/api/v1/chat/completions' && /^Bearer sk-qz-[a-f0-9]{64}$/i.test(request.headers.authorization || ''))
+        headers.authorization = request.headers.authorization;
       const session = request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1];
       if (session) headers.cookie = `wqs_session=${session}`;
       const limit = rawPath === '/api/chat' ? MAX_MODEL_CHAT_BYTES : rawPath.startsWith('/api/plugins/') || rawPath.startsWith('/api/plugin-runs/') ? 128_000 : 16 * 1024 * 1024;

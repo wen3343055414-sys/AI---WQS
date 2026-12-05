@@ -18,13 +18,23 @@ import { createWorkbenchGateway } from './workbench-gateway.js';
 import { DomainRegistry } from './domain-registry.js';
 import { LanAccess, probeWorkbench } from './lan-access.js';
 import { LanNetwork } from './lan-network.js';
+import { PlatformAccess } from './platform-access.js';
+import { PlatformConsole, WorkbenchPlatform } from './platform-console.js';
+import { PlatformModels } from './platform-models.js';
 
 const CODE_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ROOT = process.env.AI_WQS_ADMIN_HOME ? path.resolve(process.env.AI_WQS_ADMIN_HOME) : CODE_ROOT;
 const COOKIE = 'ai_wqs_admin_session';
 const PRODUCT = '宙桥 QIAOZORA 服务端';
 const assets = new Map([
-  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/', ['console.html', 'text/html; charset=utf-8']],
+  ['/operations', ['index.html', 'text/html; charset=utf-8']],
+  ['/operations/', ['index.html', 'text/html; charset=utf-8']],
+  ['/console.js', ['console.js', 'text/javascript; charset=utf-8']],
+  ['/console-pages.js', ['console-pages.js', 'text/javascript; charset=utf-8']],
+  ['/console-controls.js', ['console-controls.js', 'text/javascript; charset=utf-8']],
+  ['/console-ui.js', ['console-ui.js', 'text/javascript; charset=utf-8']],
+  ['/console.css', ['console.css', 'text/css; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/api-settings.js', ['api-settings.js', 'text/javascript; charset=utf-8']],
   ['/websites.js', ['websites.js', 'text/javascript; charset=utf-8']],
@@ -51,7 +61,16 @@ async function body(request, limit = 8192) {
 function sameToken(left, right) {
   return typeof right === 'string' && /^[a-f0-9]{48}$/.test(right) && left.length === right.length && timingSafeEqual(Buffer.from(left), Buffer.from(right));
 }
-export function createAdminServer({ root = ROOT, settings, store = new AdminStore(path.join(root, 'data')), manager = new SystemManager(root, settings), modelSettings = new ModelRegistry(store, new WindowsKeyVault(root, settings)), modelGateway = new ModelGateway(store, modelSettings, settings.bridgeToken || ''), websites = new WebsiteStore(store), websiteRuntime, domains = new DomainRegistry(store) }) {
+export function createAdminServer({ root = ROOT, settings, store = new AdminStore(path.join(root, 'data')), manager = new SystemManager(root, settings), modelSettings = new ModelRegistry(store, new WindowsKeyVault(root, settings)), modelGateway = new ModelGateway(store, modelSettings, settings.bridgeToken || ''), websites = new WebsiteStore(store), websiteRuntime, domains = new DomainRegistry(store),
+  workbenchPlatform = new WorkbenchPlatform(settings.workbenchOrigin, settings.bridgeToken) }) {
+  const access = new PlatformAccess(store);
+  const platformModels = new PlatformModels(store, modelSettings);
+  const platform = new PlatformConsole(store, workbenchPlatform, platformModels, manager, access, settings.revision || 'local');
+  if (typeof modelSettings.list === 'function') modelGateway.policy = platformModels;
+  modelGateway.onFailure = () => {
+    try { platform.observeApiRate(); }
+    catch (error) { console.error('API 异常告警未生成:', error.name); }
+  };
   let addressPort = settings.port;
   let draining = false;
   const attempts = new Map();
@@ -120,12 +139,13 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
       }
       const token = tokenFrom(request);
       const session = store.session(token);
-      if (pathname === '/api/session' && request.method === 'GET') return send(200, { setupRequired: !store.hasOwner(), authenticated: Boolean(session), csrf: session?.csrf, product: PRODUCT, port: addressPort });
+      const actor = session ? access.actor(session.member) : null;
+      if (pathname === '/api/session' && request.method === 'GET') return send(200, { setupRequired: !store.hasOwner(), authenticated: Boolean(actor), csrf: actor ? session.csrf : undefined, actor, product: PRODUCT, port: addressPort });
       if (request.method === 'POST') {
         const expected = `http://${request.headers.host}`;
         if (request.headers.origin !== expected || request.headers['sec-fetch-site'] === 'cross-site') throw new HttpError(403, '请求来源验证失败，请在管理页面操作。');
       }
-      if (['/api/setup', '/api/login'].includes(pathname) && request.method === 'POST') {
+      if (['/api/setup', '/api/login', '/api/activate'].includes(pathname) && request.method === 'POST') {
         const input = await body(request);
         const key = request.socket.remoteAddress || 'local';
         const previous = attempts.get(key);
@@ -134,22 +154,34 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
         if (hashing >= 2) throw new HttpError(429, '正在验证其他登录，请稍后重试。');
         hashing++;
         try {
-          if (pathname === '/api/setup') await store.setup(input.password);
-          else if (!(await store.checkPassword(input.password))) {
-            attempt.count++;
-            attempts.set(key, attempt);
-            store.audit('login', 'failed', '密码不正确');
-            throw new HttpError(401, '管理密码不正确。');
+          let user;
+          if (pathname === '/api/setup') {
+            await store.setup(input.password);
+            user = access.actor(null);
+          } else if (pathname === '/api/activate') {
+            if (!store.hasOwner()) throw new HttpError(409, '请先设置初始管理账号。');
+            user = await access.accept(input);
+          } else {
+            user = await access.authenticate(input);
+            if (!user) throw new HttpError(401, '管理账号或密码不正确。');
           }
           attempts.delete(key);
-          const created = store.createSession();
+          const member = user.owner ? null : user.id;
+          const created = store.createSession(member);
           response.setHeader('Set-Cookie', `${COOKIE}=${created.token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800`);
-          store.audit('login', 'success');
-          return send(200, { authenticated: true, csrf: created.csrf });
+          store.audit('login', 'success', user.name);
+          return send(200, { authenticated: true, csrf: created.csrf, actor: access.actor(member) });
+        } catch (error) {
+          if (pathname !== '/api/setup') {
+            attempt.count++;
+            attempts.set(key, attempt);
+            store.audit('login', 'failed', '管理身份校验失败');
+          }
+          throw error;
         } finally { hashing--; }
       }
       if (pathname.startsWith('/api/')) {
-        if (!session) throw new HttpError(401, '请先登录管理后台。');
+        if (!actor) throw new HttpError(401, '请先登录管理后台。');
         if (request.method === 'POST' && !sameToken(session.csrf, request.headers['x-admin-csrf'])) throw new HttpError(403, '登录校验已失效，请刷新后重试。');
         if (draining && request.method === 'POST' && pathname !== '/api/logout') throw new HttpError(503, '管理服务正在更新，请稍后重试。');
         if (pathname === '/api/logout' && request.method === 'POST') {
@@ -157,6 +189,14 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
           response.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
           return send(200, { ok: true });
         }
+        const consoleSection = /^\/api\/console\/([a-z]+)$/.exec(pathname)?.[1];
+        if (consoleSection) {
+          if (!actor.scopes.includes(consoleSection)) throw new HttpError(403, '当前管理员没有这个页面的权限。');
+          if (request.method === 'GET') return send(200, await platform.read(consoleSection, url.searchParams));
+          if (request.method === 'POST') return send(200, await platform.write(consoleSection, await body(request, 30000), actor, token));
+          throw new HttpError(405, '不支持此请求方法。');
+        }
+        if (!actor.owner) throw new HttpError(403, '此操作需要超级管理员权限。');
         if (pathname === '/api/overview' && request.method === 'GET') return send(200, { ...(await manager.overview()), jobs: store.jobs(), audit: store.audits(), modelUsage: modelGateway.usage() });
         if (pathname === '/api/model-usage' && request.method === 'GET') return send(200, modelGateway.usage());
         if (pathname === '/api/domains' && request.method === 'GET') return send(200, { domains: domains.list(), access: websiteRuntime?.access ? await websiteRuntime.access() : { available: false, enabled: false, revision: 0, addresses: [], workbench: { ready: false }, firewall: { state: 'unknown', message: '尚未启动局域网网关。' } } });
@@ -296,7 +336,7 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
   server.on('listening', () => { addressPort = server.address().port; });
   server.requestTimeout = 30000;
   server.headersTimeout = 10000;
-  return { server, store, websites };
+  return { server, store, websites, platformModels };
 }
 
 async function main() {
@@ -350,12 +390,19 @@ async function main() {
     if (publicEnabled) tunnel.restore().catch(error => console.error('公网通道未恢复：', error.message));
   });
   const networkRefresh = setInterval(() => { network.read({ force: true }).then(value => { networkSnapshot = value; }).catch(() => {}); }, 30_000); networkRefresh.unref();
-  const { server } = createAdminServer({ store, websites, domains, websiteRuntime, settings: { ...settings, codeRoot: CODE_ROOT, revision: process.env.APP_VERSION || 'local', bridgeToken: await bridgeToken(ROOT) } });
+  const { server, platformModels } = createAdminServer({ store, websites, domains, websiteRuntime, settings: { ...settings, workbenchOrigin, codeRoot: CODE_ROOT,
+    revision: process.env.APP_VERSION || 'local', bridgeToken: await bridgeToken(ROOT) } });
+  const probes = setInterval(() => {
+    try { platformModels.startProbe(true); }
+    catch (error) { console.error('上游渠道自动探活未发起:', error.name); }
+  }, 30000);
+  probes.unref();
   server.listen(settings.port, '127.0.0.1', () => console.log(`${new Date().toISOString()} ${PRODUCT}已启动：http://127.0.0.1:${settings.port}`));
   let stopping = false;
   async function shutdown(code = 0) {
     if (stopping) return; stopping = true;
     clearInterval(networkRefresh);
+    clearInterval(probes);
     const timeout = setTimeout(() => process.exit(1), 7000); timeout.unref();
     await tunnel.shutdown();
     await Promise.all([server, visitor].map(listener => new Promise(resolve => { listener.close(resolve); listener.closeIdleConnections(); })));

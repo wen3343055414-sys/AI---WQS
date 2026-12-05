@@ -225,10 +225,11 @@ export class ModelRegistry {
     return this.transaction(() => {
       if (this.db.prepare('SELECT 1 FROM ai_models WHERE provider_id=? AND model_id=?').get(providerId, modelId)) throw new HttpError(409, '该服务商已添加此模型。');
       // Keeping catalog-only entries disabled also prevents older releases from routing chat requests to them.
-      const id = this.insertModel(providerId, modelId, name, !video, 'manual');
+      const enabled = !video && input.enabled !== false;
+      const id = this.insertModel(providerId, modelId, name, enabled, 'manual');
       this.setAvatar(id, image);
       if (video) this.setVideoModel(id, true);
-      else if (!this.meta().default_model) this.db.prepare('UPDATE ai_routing SET default_model=? WHERE id=1').run(id);
+      else if (enabled && !this.meta().default_model) this.db.prepare('UPDATE ai_routing SET default_model=? WHERE id=1').run(id);
       this.bump(); this.store.audit('api_model_add', 'success', `添加模型：${modelId}`);
       return this.publicModel(this.model(id));
     });
@@ -277,7 +278,7 @@ export class ModelRegistry {
       this.store.audit('api_model_delete', 'success', `移除模型：${model.model_id}`);
     });
   }
-  async testProvider(id, revision) {
+  async testProvider(id, revision, { background = false } = {}) {
     const row = this.provider(id); this.checkRevision(row, revision);
     if (this.testing.has(id) || this.testing.size >= 2) throw new HttpError(409, '正在检测接口，请稍后重试。');
     const config = JSON.parse(row.config);
@@ -305,7 +306,9 @@ export class ModelRegistry {
         result.addedModels = added; result.skippedModels = skipped;
         if (skipped) { result.state = 'warning'; result.message += ` 模型库容量已满，${skipped} 个新模型尚未加入，请先移除不使用的模型。`; }
         this.db.prepare('UPDATE ai_providers SET last_test=? WHERE id=? AND revision=?').run(JSON.stringify(result), id, revision);
-        this.bump(); this.store.audit('api_connection_test', result.ok ? 'success' : 'failed', result.message);
+        if (!background || added) this.bump();
+        if (!background || added || !row.last_test || JSON.parse(row.last_test).state !== result.state)
+          this.store.audit('api_connection_test', result.ok ? 'success' : 'failed', result.message);
       });
       return result;
     } finally { this.testing.delete(id); }

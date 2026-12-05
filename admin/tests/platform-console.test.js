@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { platformFixture, sessionAt } from '../../scripts/testing/platform-fixture.mjs';
+
+const password = 'local-test-password-only';
+const read = (channel, page, query = '') => channel('/api/console/' + page + query);
+const send = (channel, page, action, data) => channel('/api/console/' + page, { ...data, action });
+const accepted = result => {
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  return result.data;
+};
+
+test('platform console connects real workspace records, policy, live calls and scoped admin sessions', async t => {
+  const fixture = await platformFixture();
+  t.after(() => fixture.close());
+  const admin = sessionAt(fixture.adminOrigin), user = sessionAt(fixture.workbenchOrigin);
+  const visitor = sessionAt(fixture.adminOrigin);
+  assert.equal((await read(visitor, 'users')).status, 401);
+  assert.equal((await user('/api/internal/platform/users')).status, 403);
+  accepted(await admin('/api/setup', { password }));
+  const account = accepted(await send(admin, 'users', 'create', { account: 'platform-user', name: '平台用户', email: 'local@example.test', password }));
+  assert.equal(accepted(await read(admin, 'users', '?q=平台用户')).rows[0].id, account.id);
+  assert.equal((await admin('/api/console/users', { action: 'block', ids: [account.id], blocked: true }, { 'X-Admin-CSRF': '' })).status, 403);
+  accepted(await send(admin, 'users', 'block', { ids: [account.id], blocked: true }));
+  assert.equal((await user('/api/login', { account: 'platform-user', password })).status, 401);
+  accepted(await send(admin, 'users', 'block', { ids: [account.id], blocked: false }));
+  accepted(await user('/api/login', { account: 'platform-user', password }));
+  accepted(await user('/api/platform/verification', { organization: '联调企业', reference: 'local-registry-test' }));
+  assert.equal(accepted(await read(admin, 'users', '?status=verification')).rows[0].id, account.id);
+  accepted(await send(admin, 'users', 'verification', { id: account.id, state: 'verified' }));
+  assert.equal(accepted(await user('/api/platform/verification')).verification.state, 'verified');
+  const key = accepted(await send(admin, 'keys', 'issue', { userId: account.id, name: '集成验证密钥', modelKey: fixture.model.id, dailyLimit: 1 }));
+  const request = { model: 'local-test-model', messages: [{ role: 'user', content: '验证调用' }] };
+  const auth = { Authorization: 'Bearer ' + key.secret };
+  const chat = accepted(await user('/api/v1/chat/completions', request, auth));
+  assert.equal(chat.choices[0].message.content, '测试服务回复：验证调用');
+  assert.equal(chat.usage.total_tokens, 14);
+  assert.equal((await user('/api/v1/chat/completions', request, auth)).status, 429);
+  assert.equal(fixture.providerCalls(), 1);
+  const logs = accepted(await read(admin, 'logs'));
+  assert.equal(logs.rows[0].tokens, 14);
+  assert.equal(logs.rows[0].apiKey, key.mask);
+  assert.equal(accepted(await send(admin, 'keys', 'usage', { id: key.id })).calls, 1);
+  const keys = await read(admin, 'keys');
+  assert.equal(JSON.stringify(keys).includes(key.secret), false);
+  accepted(await send(admin, 'keys', 'revoke', { id: key.id }));
+  assert.equal((await user('/api/v1/chat/completions', request, auth)).status, 401);
+
+  const submission = accepted(await user('/api/platform/submit', { title: '上线前验证', kind: '智能体', body: '提交到审核队列' }));
+  assert.equal((await user('/api/platform/content?id=' + submission.id)).status, 404);
+  accepted(await send(admin, 'content', 'review', { ids: [submission.id], operation: 'approve' }));
+  assert.equal(accepted(await user('/api/platform/content?id=' + submission.id)).title, '上线前验证');
+  const ticket = accepted(await user('/api/platform/tickets', { action: 'create', subject: '配额咨询', kind: '技术类', body: '请问如何调整额度？' }));
+  accepted(await send(admin, 'tickets', 'update', { id: ticket.id, operation: 'reply', body: '额度已经核对。' }));
+  assert.equal(accepted(await user('/api/platform/tickets?id=' + ticket.id)).messages.at(-1).body, '额度已经核对。');
+
+  const plan = accepted(await send(admin, 'orders', 'plan', { name: '联调套餐', tier: '专业版', amount: 5900, quota: 100, active: true }));
+  accepted(await send(admin, 'risk', 'rule', { id: 'payment', kind: '大额充值复核', threshold: 5000, active: true }));
+  const coupon = accepted(await send(admin, 'marketing', 'coupon', { code: 'JOIN10', name: '新用户 9 折', discount: 10, maxUses: 1 }));
+  accepted(await send(admin, 'marketing', 'campaign', { name: '首次注册', kind: '新人', couponId: coupon.id }));
+  const order = accepted(await user('/api/platform/orders', { planId: plan.id, coupon: 'JOIN10' }));
+  assert.equal(order.amount, 5310);
+  assert.equal((await user('/api/platform/orders', { planId: plan.id, coupon: 'JOIN10' })).status, 409);
+  assert.equal((await send(admin, 'orders', 'transition', { id: order.id, operation: 'payment', reference: 'local-payment-1' })).status, 409);
+  const review = accepted(await read(admin, 'risk')).rows.find(row => row.description.endsWith(order.id));
+  accepted(await send(admin, 'risk', 'review', { id: review.id, operation: 'allow' }));
+  accepted(await send(admin, 'orders', 'transition', { id: order.id, operation: 'payment', reference: 'local-payment-1' }));
+  assert.equal(accepted(await read(admin, 'finance')).net, 5310);
+  accepted(await user('/api/platform/order-status', { id: order.id, action: 'refund' }));
+  accepted(await send(admin, 'orders', 'transition', { id: order.id, operation: 'approve' }));
+  assert.equal(accepted(await read(admin, 'finance')).net, 5310);
+  accepted(await send(admin, 'orders', 'transition', { id: order.id, operation: 'refundPaid', reference: 'local-refund-1' }));
+  assert.equal(accepted(await read(admin, 'finance')).net, 0);
+
+  const routing = accepted(await read(admin, 'routing'));
+  accepted(await send(admin, 'routing', 'save', { ...routing.policy, enabled: true }));
+  accepted(await user('/api/chat', { userId: account.id, requestId: 'test_routing_request', assistant: 'general', messages: request.messages }));
+  assert.equal(accepted(await read(admin, 'routing')).stats.decisions, 1);
+  accepted(await send(admin, 'overview', 'announce', { title: '更新', body: '联调公告' }));
+  assert.equal(accepted(await user('/api/status')).platform.announcement, '联调公告');
+
+  const settings = accepted(await read(admin, 'settings'));
+  accepted(await send(admin, 'settings', 'save', { site: { ...settings.site, registration: false }, settings: settings.settings }));
+  assert.equal((await user('/api/register', { account: 'new_account', email: 'other@example.test', password })).status, 403);
+  const invite = accepted(await send(admin, 'settings', 'invite', { account: 'ops-test', name: '值班客服', scopes: ['tickets'] }));
+  const staff = accepted(await visitor('/api/activate', { invitation: invite.token, password }));
+  assert.deepEqual(staff.actor.scopes, ['tickets']);
+  assert.equal((await read(visitor, 'tickets')).status, 200);
+  assert.equal((await read(visitor, 'keys')).status, 403);
+  assert.equal((await visitor('/api/overview')).status, 403);
+  assert.equal((await visitor('/api/activate', { invitation: invite.token, password })).status, 409);
+  accepted(await send(admin, 'settings', 'permissions', { id: invite.id, active: false, scopes: ['tickets'] }));
+  assert.equal((await read(visitor, 'tickets')).status, 401);
+  accepted(await send(admin, 'users', 'block', { ids: [account.id], blocked: true }));
+  assert.equal((await user('/api/account')).status, 401);
+});

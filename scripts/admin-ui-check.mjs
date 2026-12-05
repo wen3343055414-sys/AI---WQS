@@ -74,12 +74,13 @@ const { server } = createAdminServer({
 const base = await listen(server);
 let browser;
 try {
-  browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : { channel: 'chrome' }),
+    headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
   const page = await context.newPage();
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   const password = randomBytes(18).toString('hex');
-  await page.goto(base);
+  await page.goto(base + '/operations');
   await page.getByRole('heading', { name: '设置管理密码' }).waitFor();
   assert.equal(await page.title(), '宙桥 QIAOZORA 服务端');
   await page.locator('#auth-view .brand-icon').evaluate(logo => logo.decode());
