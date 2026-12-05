@@ -8,8 +8,8 @@ import {
   BUILTIN_TOOLS, createInitialState, validateState, readState,
   saveTodo, setTodoDone, removeTodo, enabledToolIds, setToolEnabled,
   summarizeText, recordExchange, removeSession, searchWorkspace,
-} from "../public/core.js";
-import { WorkspaceStore } from "../src/store.js";
+} from "../qiaozora-frontend/public/core.js";
+import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
 
 const now = "2026-11-15T02:00:00.000Z";
 

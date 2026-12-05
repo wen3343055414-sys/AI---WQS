@@ -28,9 +28,9 @@ git pull --ff-only origin main
 
 | 内容 | 源代码目录 |
 | --- | --- |
-| 工作台前端 | `public/` |
-| 数据与模型调用后端 | `src/` |
-| 独立管理服务与界面 | `admin/` |
+| 工作台与管理界面 | `qiaozora-frontend/` |
+| 工作台 API、数据及模型调用 | `qiaozora-backend/src/` |
+| 独立管理 API 与模型桥 | `qiaozora-backend/admin/` |
 | Windows 更新器、模型 Compose 配置 | `ops/windows/` |
 | Linux 安装与更新 | `scripts/` |
 
@@ -41,7 +41,7 @@ npm ci
 npm test
 node scripts/check-source.mjs
 npm run build
-python -m unittest discover -s admin/tests -p 'test_*.py'
+python -m unittest discover -s qiaozora-backend/admin/tests -p 'test_*.py'
 ```
 
 Windows 另外运行 `python -m unittest discover -s tests -p 'test_windows_*.py'`，Linux 运行所有 `test_*.py`。修改 Compose 或后端时还应验证容器 HTTP 行为。GitHub CI 包含 Linux、Windows、Docker 与登录浏览器验收，未通过的提交不会被本机接受。
@@ -55,7 +55,7 @@ Windows 另外运行 `python -m unittest discover -s tests -p 'test_windows_*.py
 3. **发布验收**：合并后 `main` 上同一 SHA 的 push CI 成功；任务分支或 PR 的 CI 不能代替它。
 4. **本机部署**：前端容器、后端容器和独立服务端都实际运行该提交，并且管理服务验证完成。网络等待、CI 等待和构建中均属于待部署，不能报告为已更新。
 
-源码包含 `public/`、`src/`、`admin/` 与部署脚本；只发布静态前端不能同步后端和模型服务。已经部署的配置、数据库、密钥和业务数据由原有运行目录与持久卷保留。普通聊天里没有落入仓库的代码块，须先在开发任务中实施、验证和推送，不扫描或执行历史聊天文字。
+源码包含 `qiaozora-frontend/`、`qiaozora-backend/` 与部署脚本；只发布静态前端不能同步后端和模型服务。已经部署的配置、数据库、密钥和业务数据由原有运行目录与持久卷保留。普通聊天里没有落入仓库的代码块，须先在开发任务中实施、验证和推送，不扫描或执行历史聊天文字。
 
 ## Windows 更新与数据保留
 

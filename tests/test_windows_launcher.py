@@ -20,7 +20,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 A = 'a' * 40
 B, C = 'b' * 40, 'c' * 40
-SOURCE = Path(__file__).parents[1] / 'admin'
+SOURCE = Path(__file__).parents[1]
 
 
 class LauncherTests(unittest.TestCase):
@@ -128,18 +128,19 @@ class LauncherTests(unittest.TestCase):
         config = {'port': port, 'node': node, 'deploymentRoot': '../AI-WQS-local'}
         module.write_json(self.home / 'config.json', config)
 
-        def copy_code(target):
-            for name in ('src', 'public', 'scripts'):
-                shutil.copytree(SOURCE / name, target / name, ignore=shutil.ignore_patterns('__pycache__'))
-            shutil.copy2(SOURCE / 'package.json', target / 'package.json')
-
-        copy_code(self.home)
-        for revision in (B, C):
+        (self.home / 'scripts').mkdir()
+        shutil.copy2(SOURCE / 'admin/scripts/launcher.py', self.home / 'scripts/launcher.py')
+        for revision in (A, B, C):
             release = self.deployment / 'releases' / revision
-            copy_code(release / 'admin')
+            for name in ('admin', 'qiaozora-frontend', 'qiaozora-backend'):
+                shutil.copytree(SOURCE / name, release / name, ignore=shutil.ignore_patterns(
+                    '__pycache__', 'data', 'dist', 'dist-admin', 'tests', '.env', 'config.json', 'node_modules'))
+            shutil.copy2(SOURCE / 'package.json', release / 'package.json')
+            (release / 'scripts').mkdir()
+            shutil.copy2(SOURCE / 'scripts/processes.mjs', release / 'scripts/processes.mjs')
             module.write_json(release / 'ops/windows/release.json', {'schemaVersion': 1, 'nativeAdmin': True, 'modelBridge': True})
         good = self.deployment / 'releases' / B / 'admin'
-        with (good / 'public/index.html').open('a', encoding='utf-8') as stream:
+        with (good.parent / 'qiaozora-frontend/admin/index.html').open('a', encoding='utf-8') as stream:
             stream.write('<!-- native-release-fixture -->')
         (self.deployment / 'releases' / C / 'admin/src/server.js').write_text('process.exit(12);', encoding='utf-8')
         child = subprocess.Popen([sys.executable, str(self.home / 'scripts/launcher.py')],

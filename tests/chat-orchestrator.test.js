@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { beginChatPlan, createInitialState, roomHistory, uid } from "../public/core.js";
-import { TaskOrchestrator, readAssignments } from "../src/chat-orchestrator.js";
-import { WorkspaceStore } from "../src/store.js";
+import { beginChatPlan, createInitialState, roomHistory, uid } from "../qiaozora-frontend/public/core.js";
+import { TaskOrchestrator, readAssignments } from "../qiaozora-backend/src/chat-orchestrator.js";
+import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
 
 const models = [
   { key: "model_architect", name: "架构 Agent", id: "fixture-architect", provider: "fixture", imageInput: true },

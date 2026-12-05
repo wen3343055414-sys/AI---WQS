@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!public/
+!public/**
+!admin/
+!admin/**
+!scripts/
+!scripts/*.mjs
+!tests/
+!tests/*.js

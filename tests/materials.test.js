@@ -4,10 +4,10 @@ import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { beginChat, chatMessages, finishChat, removeSession } from "../public/core.js";
-import { WorkspaceStore } from "../src/store.js";
-import { createApi } from "../src/api.js";
-import { pluginFiles, saveConversationFiles } from "../src/material-assets.js";
+import { beginChat, chatMessages, finishChat, removeSession } from "../qiaozora-frontend/public/core.js";
+import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
+import { createApi } from "../qiaozora-backend/src/api.js";
+import { pluginFiles, saveConversationFiles } from "../qiaozora-backend/src/material-assets.js";
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aHQsAAAAASUVORK5CYII=", "base64");
 

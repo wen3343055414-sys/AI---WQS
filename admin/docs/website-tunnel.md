@@ -9,7 +9,7 @@
 在已安装的稳定管理目录准备通道程序，例如：
 
 ```powershell
-python C:\path\to\AI-WQS\admin\scripts\install-website-tunnel.py --root C:\path\to\AI-WQS-admin
+python C:\path\to\AI-WQS\qiaozora-backend\admin\scripts\install-website-tunnel.py --root C:\path\to\AI-WQS-admin
 ```
 
 `--root` 必须指向包含现有 `config.json` 的稳定安装目录；脚本拒绝 Git 工作副本及不可变的 `releases/`、`integrated/` 目录。安装脚本从 Cloudflare 官方 GitHub Release 下载适合当前 Windows 或 Linux 的独立程序，按照 GitHub asset digest 或发布说明中的 SHA256 校验后原子替换。校验缺失或不匹配时拒绝安装。可使用 `--version YYYY.M.N` 固定版本。

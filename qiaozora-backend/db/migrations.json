@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "baseline": "097727bb1e80c8db00d6579fdd4ec4a021647c0e",
+  "workbench": "workspace.sqlite",
+  "administration": "admin.sqlite",
+  "migrations": []
+}

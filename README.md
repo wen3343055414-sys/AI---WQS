@@ -142,13 +142,19 @@ systemctl --user start ai-wqs-update.timer
 
 自定义 `XDG_DATA_HOME` 时，使用对应的数据目录。数据库快照默认仍在同一电脑，可在设置中导出 JSON 并另存备份。需要长期停止服务时，先暂停定时器，再在 Docker Desktop 中停止 `ai-wqs-server`；保留持久卷即可保留数据库。
 
+## 独立工程
+
+- [qiaozora-frontend](qiaozora-frontend/README.md) 构建工作台和管理界面，分别生成静态产物。
+- [qiaozora-backend](qiaozora-backend/README.md) 提供工作台 API 和本机管理服务，负责会话、数据与模型调用。
+- [架构与部署](docs/architecture-split.md) 说明现状基线、接口版本、存量升级及独立发布与回滚。
+
 ## 本地开发与验证
 
 直接运行源码需要 **Node.js 24.10.0 及以上的 24.x 版本**，运行时无第三方依赖：
 
 ```bash
 npm ci
-npm start             # http://127.0.0.1:3000，数据库默认在 ./data
+npm start             # 本地联调入口，启动两个进程并保持 http://127.0.0.1:3000
 ```
 
 开发时可用 `npm run dev` 监听源码变化。提交前运行：
@@ -169,13 +175,13 @@ docker --context desktop-linux compose -f compose.yaml -f compose.dev.yaml up --
 
 GitHub CI 验证应用、Python 更新器规则、前后端容器 HTTP 行为及登录界面。`GET /api/health` 用于健康检查，`GET /api/status` 提供版本与登录状态，工作空间接口需要登录。
 
-Windows 运行 `python -m unittest discover -s tests -p 'test_windows_*.py'`，另运行 `python -m unittest discover -s admin/tests -p 'test_*.py'`；Windows 密钥测试可通过 `AI_WQS_TEST_PYTHON` 指定实际 Python 路径。
+Windows 运行 `python -m unittest discover -s tests -p 'test_windows_*.py'`，另运行 `python -m unittest discover -s qiaozora-backend/admin/tests -p 'test_*.py'`；Windows 密钥测试可通过 `AI_WQS_TEST_PYTHON` 指定实际 Python 路径。
 
 ## 静态部署
 
-`npm run build` 生成 `dist/`，可用于静态托管。GitHub Pages 需先在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**，再使用“部署 GitHub Pages”工作流发布构建产物。
+`npm run build` 生成 `qiaozora-frontend/dist/` 和 `qiaozora-frontend/dist-admin/`。工作台静态托管使用前一个目录。GitHub Pages 需先在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**，再使用“部署 GitHub Pages”工作流发布构建产物。
 
-静态版本使用浏览器存储，可展示界面和保存浏览器数据。账号登录、数据库、真实模型对话和自动更新依赖后端与对应服务端；静态托管不会启动 Node.js、SQLite、Docker 或保管模型密钥。
+未配置 API 的静态版本使用浏览器存储。为站点设置 `runtime-config.json` 的 `apiBase` 后，可接入独立后端提供的登录、数据和真实模型对话。
 
 ## Windows 管理端与真实模型接入
 

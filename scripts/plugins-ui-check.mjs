@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
-import { mcpFixture, bridgeFixture } from './testing/mcp-fixture.mjs';
+import { mcpFixture, bridgeFixture } from '../qiaozora-backend/scripts/testing/mcp-fixture.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : 'playwright');
 const directory = await mkdtemp(path.join(os.tmpdir(), 'wqs-plugin-ui-'));
@@ -54,7 +54,7 @@ const bridge = await bridgeFixture({ images: true, stream: () => 25, decorateCon
   };
 } });
 const tokenFile = path.join(directory, 'bridge-token'); await writeFile(tokenFile, bridge.token);
-const child = spawn(process.execPath, ['src/server.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: directory,
+const child = spawn(process.execPath, ['scripts/start-workbench.mjs'], { env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: directory,
   APP_VERSION: 'plugin-preview', MODEL_GATEWAY_URL: bridge.origin + '/internal/model',
   MODEL_BRIDGE_TOKEN_FILE: tokenFile, MCP_ALLOWED_LOCAL_ORIGINS: mcp.origin }, stdio: ['ignore', 'pipe', 'pipe'] });
 let browser, pageForFailure, contextForFailure, baseForFailure;

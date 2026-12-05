@@ -1,0 +1,14 @@
+{
+  "name": "qiaozora-frontend",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.10.0 <25" },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env scripts/serve.mjs",
+    "start": "node --env-file-if-exists=.env scripts/serve.mjs",
+    "start:admin": "node --env-file-if-exists=.env scripts/serve.mjs --admin",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.js"
+  }
+}

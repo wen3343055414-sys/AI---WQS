@@ -60,3 +60,5 @@ admin/config.json
 *.pem
 *.key
 artifacts/
+
+dist-admin/

@@ -4,12 +4,12 @@ import { createServer } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInitialState, validateState, uid, saveTodo } from "../public/core.js";
-import { canConnectWorkflow, projectWorkflow, validateWorkflow, workflowPosition } from "../public/workflow-core.js";
-import { WorkspaceStore } from "../src/store.js";
-import { createApi } from "../src/api.js";
-import { WorkflowRunner } from "../src/workflows.js";
-import { AutomationCenter } from "../src/automation.js";
+import { createInitialState, validateState, uid, saveTodo } from "../qiaozora-frontend/public/core.js";
+import { canConnectWorkflow, projectWorkflow, validateWorkflow, workflowPosition } from "../qiaozora-frontend/public/workflow-core.js";
+import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
+import { createApi } from "../qiaozora-backend/src/api.js";
+import { WorkflowRunner } from "../qiaozora-backend/src/workflows.js";
+import { AutomationCenter } from "../qiaozora-backend/src/automation.js";
 
 const modelConfig = {
   ready: true, model: "规划模型", defaultModelKey: "model_a",
