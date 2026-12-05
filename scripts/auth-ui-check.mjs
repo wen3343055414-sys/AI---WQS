@@ -1632,10 +1632,12 @@ try {
     await page.mouse.move(width - 8, 120);
     await page.screenshot({ path: path.join(output, "sidebar-open-mobile-" + width + ".png"), style: "#toast { visibility: hidden }" });
     assert.ok(await page.locator("#sidebar").evaluate(element => {
-      const settings = element.querySelector('a[href="#settings"]').getBoundingClientRect();
-      return settings.bottom <= innerHeight + 1 && settings.bottom >= innerHeight - 35;
-    }), "Settings must remain at the bottom of the sidebar");
-    assert.equal(await page.locator("#sidebar a").last().getAttribute("href"), "#settings");
+      const quota = element.querySelector(".home-sidebar-quota").getBoundingClientRect();
+      const settings = element.querySelector(".sidebar-settings").getBoundingClientRect();
+      const profile = element.querySelector(".home-sidebar-account").getBoundingClientRect();
+      return quota.bottom <= settings.top + 1 && settings.bottom <= profile.top + 1 &&
+        profile.bottom <= innerHeight + 1 && profile.bottom >= innerHeight - 35;
+    }), "The Home sidebar footer should keep quota, Settings and the profile in order at the bottom");
     await page.screenshot({ path: path.join(output, "navigation-menu-mobile-" + width + ".png") });
     await page.locator('#sidebar a.sidebar-settings').click();
     await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
