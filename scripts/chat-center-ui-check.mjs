@@ -444,6 +444,14 @@ try {
   await expectAvatar('.model-square-card', officialAvatar);
   await expectAvatar('.model-square-card', uploadedAvatar);
   await page.screenshot({ path: path.join(output, 'model-square-brand-avatars.png') });
+  await page.goto(base + '/#home');
+  await page.locator('.home-toolbar-search').click();
+  await page.locator('#global-search').fill('Atlas Vision');
+  const modelResult = page.getByRole('option', { name: /Atlas Vision/ }).filter({ hasText: '模型' });
+  await modelResult.click();
+  await page.waitForURL('**/#models');
+  assert.equal(await page.locator('#model-square-search').inputValue(), 'Atlas Vision');
+  await expectAvatar('.model-square-card', officialAvatar);
   assert.deepEqual(errors, []);
   assert.deepEqual(failedRequests, []);
   console.log('AI chat center passed: group and collaboration scheduling, bridge deltas, permissions, files, stop, profile names, row actions, shared model avatars and full workspace layout.');

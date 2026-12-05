@@ -7,6 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomBytes } from "node:crypto";
 import { recordExchange } from "../qiaozora-frontend/public/core.js";
+import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : "playwright");
 const directory = await mkdtemp(path.join(tmpdir(), "wqs-auth-ui-"));
@@ -26,6 +27,10 @@ try {
   const setup = await fetch(base + "/api/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
   assert.equal(setup.status, 200);
   const cookie = setup.headers.get("set-cookie").split(";")[0];
+  const planFixture = new WorkspaceStore(directory);
+  try {
+    planFixture.platform.commerce.savePlan({ name: "浏览器验收套餐", tier: "专业版", amount: 3900, quota: 200, active: true });
+  } finally { planFixture.close(); }
   const initial = await (await fetch(base + "/api/workspace", { headers: { Cookie: cookie } })).json();
   initial.state.prompts[0].title = "原有工作空间记录";
   const olderSessionId = recordExchange(initial.state, "", "整理产品方案", "AI 对话", "2026-11-14T02:00:00.000Z");
@@ -261,13 +266,14 @@ try {
     const toggle = page.locator("#sidebar .sidebar-header > [data-menu-button]");
     assert.equal(await page.locator("[data-menu-button]").count(), 1);
     assert.equal(await page.locator(".topbar [data-menu-button]").count(), 0);
+    assert.equal(await page.locator("#sidebar .sidebar-header > *").count(), 1);
     assert.ok(await toggle.evaluate(element => {
       const bounds = element.getBoundingClientRect();
-      const brand = element.previousElementSibling.getBoundingClientRect();
+      const logo = element.querySelector("img.brand-mark")?.getBoundingClientRect();
       const sidebar = element.closest("#sidebar").getBoundingClientRect();
-      return brand.right <= bounds.left && Math.abs(brand.top + brand.height / 2 - bounds.top - bounds.height / 2) < 1 &&
-        bounds.right <= sidebar.right && bounds.left >= sidebar.left;
-    }), "The toggle must sit to the right of the brand inside the sidebar");
+      return element instanceof HTMLButtonElement && logo?.width > 0 && logo.left >= bounds.left &&
+        logo.right <= bounds.right && bounds.left >= sidebar.left && bounds.right <= sidebar.right;
+    }), "The logo must be the only sidebar header control");
   };
   const navigationHrefs = ["#home", "#creation", "#models", "#workflows", "#plugins", "#data-center", "#more"];
   const creationNav = page.locator('#sidebar nav a[href="#creation"]');
@@ -284,7 +290,7 @@ try {
     }
   };
   const openHistory = async () => {
-    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('#sidebar a.sidebar-settings').click();
     await page.locator('.data-settings a[href="#tasks"]').click();
   };
   const assertNavigation = async () => {
@@ -301,8 +307,10 @@ try {
     await page.waitForFunction(({ expanded, width }) => {
       const sidebar = document.querySelector("#sidebar"), workspace = document.querySelector(".workspace");
       const bounds = sidebar.getBoundingClientRect(), left = workspace.getBoundingClientRect().left;
+      const panel = document.querySelector(".app-shell.page-sidebar-open .page-sidebar:not([hidden])");
+      const edge = panel?.getBoundingClientRect().right ?? bounds.right;
       const expectedWidth = expanded ? (width ?? (innerWidth > 1250 ? 232 : 210)) : 68;
-      return Math.abs(bounds.left) < 1 && Math.abs(left - bounds.right) < 1 &&
+      return Math.abs(bounds.left) < 1 && Math.abs(left - edge) < 1 &&
         Math.abs(bounds.width - expectedWidth) < 1 && !sidebar.inert;
     }, { expanded, width });
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), String(expanded));
@@ -416,11 +424,9 @@ try {
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
     [...control.querySelectorAll(".icon")].filter(icon => icon.getClientRects().length).length === 1)));
   await page.locator("#sidebar .brand").focus();
-  assert.equal(await page.locator("#sidebar .brand").getAttribute("aria-label"), "宙桥 QIAOZORA 首页");
+  assert.equal(await page.locator("#sidebar .brand").getAttribute("aria-label"), "展开侧边栏");
   assert.equal(await page.locator("#sidebar .brand-name").isVisible(), false);
   await page.locator("#sidebar .brand-mark").evaluate(logo => logo.decode());
-  await page.keyboard.press("Tab");
-  assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
   assert.ok(await page.locator('#sidebar nav a[href="#home"]').evaluate(element => element === document.activeElement));
   await page.keyboard.press("Tab");
@@ -447,7 +453,7 @@ try {
   await page.waitForURL("**/#projects");
   await openHistory();
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
-  assert.ok(await page.locator('#sidebar a[href="#settings"]').evaluate(link => link.classList.contains("active")));
+  assert.ok(await page.locator('#sidebar a.sidebar-settings').evaluate(link => link.classList.contains("active")));
   await waitDesktopSidebar(false);
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
@@ -462,6 +468,7 @@ try {
   await page.locator("[data-menu-button]").focus();
   await page.keyboard.press("Enter");
   await waitDesktopSidebar(true);
+  assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement), "Focus remains on the logo after expanding");
   await page.keyboard.press("Space");
   await waitDesktopSidebar(false);
   await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
@@ -531,7 +538,7 @@ try {
   assert.equal(await homeNav.getAttribute("aria-expanded"), "false");
   assert.equal(await homeSidebar.isVisible(), false);
   const navigationItems = items => items.map(item => item.getAttribute("href") || item.dataset.action);
-  const homeSidebarItems = ["new-chat", "#creation", "#models", "#workflows", "#plugins", "#data-center", "#more"];
+  const homeSidebarItems = ["new-chat"];
   const creativeSidebarItems = ["new-chat", "#chat", "#todo", "#projects", "#office", "#copywriting", "#image-design", "#video-generation", "#creative-ideas"];
   assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
   await page.mouse.move(850, 110);
@@ -582,7 +589,46 @@ try {
   await quickInput.waitFor();
   await page.keyboard.press("Escape");
   assert.ok(await homeSearch.evaluate(element => element === document.activeElement));
-  await page.screenshot({ path: path.join(output, "navigation-home-desktop.png") });
+  const homeToolbar = page.locator("[data-home-toolbar]");
+  const spacePicker = homeToolbar.locator(".home-space summary");
+  assert.match(await spacePicker.innerText(), /个人空间/);
+  await spacePicker.click();
+  await homeToolbar.getByRole("button", { name: "创作团队空间", exact: true }).click();
+  await home.getByRole("heading", { name: "团队项目", exact: true }).waitFor();
+  await home.getByRole("heading", { name: "协作会话", exact: true }).waitFor();
+  await page.reload({ waitUntil: "networkidle" });
+  await home.getByRole("heading", { name: "团队项目", exact: true }).waitFor();
+  await spacePicker.click();
+  await homeToolbar.getByRole("button", { name: "个人空间", exact: true }).click();
+  await recent.waitFor();
+  const toolbarSearch = homeToolbar.getByRole("button", { name: "搜索模型、对话、智能体、模板…", exact: true });
+  await toolbarSearch.click();
+  await quickInput.fill("椰风计划");
+  await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).waitFor();
+  await quickInput.press("Escape");
+  assert.ok(await toolbarSearch.evaluate(element => element === document.activeElement));
+  await homeToolbar.getByRole("button", { name: "使用帮助", exact: true }).click();
+  await page.getByRole("heading", { name: "欢迎使用宙桥 QIAOZORA", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await homeToolbar.locator(".home-account-trigger").click();
+  await homeToolbar.locator(".home-account-menu header").getByText("admin", { exact: true }).waitFor();
+  await homeToolbar.locator(".home-account-trigger").press("Escape");
+  await page.getByRole("button", { name: "升级套餐", exact: true }).click();
+  const plans = page.locator("[data-home-plans]");
+  const selectedPlan = plans.locator(".home-plan-option").filter({ hasText: "浏览器验收套餐" });
+  await selectedPlan.getByRole("radio").check();
+  await plans.getByRole("button", { name: "提交升级订单", exact: true }).click();
+  await plans.locator(".home-order-list").getByText("浏览器验收套餐", { exact: true }).waitFor();
+  const orders = await (await context.request.get(base + "/api/platform/orders")).json();
+  assert.equal(orders.find(order => order.product === "浏览器验收套餐")?.status, "pending");
+  await page.screenshot({ path: path.join(output, "home-upgrade-plan.png"), style: "#toast { visibility: hidden }" });
+  const budgetForm = page.locator("[data-home-budget-form]");
+  await budgetForm.getByLabel("月度 Token 预算").fill("5000");
+  await budgetForm.getByRole("button", { name: "保存预算", exact: true }).click();
+  const quotaProgress = page.locator("#sidebar .home-quota-progress");
+  await quotaProgress.waitFor();
+  assert.equal(await quotaProgress.getAttribute("max"), "5000");
+  await page.screenshot({ path: path.join(output, "navigation-home-desktop.png"), style: "#toast { visibility: hidden }" });
   const moreNav = page.locator('#sidebar nav a[href="#more"]');
   const automationNav = page.locator('#sidebar nav a[href="#workflows"]');
   const automationSidebar = page.locator("#workflows-sidebar");
@@ -701,7 +747,7 @@ try {
   assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), automationWidth);
   await page.locator("#page-title").hover();
   await automationSidebar.waitFor({ state: "hidden" });
-  await page.locator("#sidebar .brand").click();
+  await page.goto(base + "/#home");
   await recent.getByRole("link", { name: "整理产品方案", exact: true }).click();
   const historyHash = "#chat/" + olderSessionId;
   await page.waitForURL("**/" + historyHash);
@@ -728,7 +774,7 @@ try {
     return Math.abs(panel.left - primary.right) < 1 && Math.abs(panel.right - workspace.left) < 1;
   });
   await page.screenshot({ path: path.join(output, "home-sidebar-from-usage.png") });
-  await homeSidebar.getByRole("link", { name: "更多", exact: true }).click();
+  await moreNav.click();
   await assertComingSoon(page, "more");
   await homeSidebar.waitFor({ state: "hidden" });
   await sidebarToggle.click();
@@ -785,7 +831,7 @@ try {
   assert.equal(await creationSidebar.isVisible(), true);
   await hoverHomeFrom("#creation");
   await creationSidebar.waitFor({ state: "hidden" });
-  await homeSidebar.getByRole("link", { name: "AI 创作", exact: true }).hover();
+  await homeNewChat.hover();
   assert.equal(new URL(page.url()).hash, "#creation");
   await creationHeading.hover();
   await homeSidebar.waitFor({ state: "hidden" });
@@ -842,7 +888,7 @@ try {
   await newChatList.waitFor({ state: "hidden" });
   await creationSidebar.waitFor({ state: "hidden" });
   await handoffDraft.fill("");
-  await page.locator("#sidebar .brand").click();
+  await page.goto(base + "/#home");
   await home.getByRole("heading", { name: "首页", exact: true }).waitFor();
   await home.getByRole("button", { name: "新对话", exact: true }).click();
   await page.waitForURL("**/#new-chat");
@@ -952,7 +998,7 @@ try {
   const recycledResponse = await recycle;
   assert.ok(recycledResponse.ok(), "Moving the conversation to the recycle bin returned HTTP " + recycledResponse.status());
   await chatRow.waitFor({ state: "detached" });
-  await page.locator('#sidebar a[href="#settings"]').click();
+  await page.locator('#sidebar a.sidebar-settings').click();
   const dataSettings = page.locator(".data-settings");
   await dataSettings.getByRole("heading", { name: "数据管理", exact: true }).waitFor();
   assert.deepEqual(await dataSettings.locator(".settings-actions > :is(a, button)").allTextContents(),
@@ -960,7 +1006,7 @@ try {
   await page.screenshot({ path: path.join(output, "settings-data-management-desktop.png") });
   await dataSettings.getByRole("link", { name: "资料空间", exact: true }).click();
   await page.getByRole("heading", { name: "资料空间", exact: true }).waitFor();
-  await page.locator('#sidebar a[href="#settings"]').click();
+  await page.locator('#sidebar a.sidebar-settings').click();
   await dataSettings.getByRole("link", { name: "回收站", exact: true }).click();
   await page.getByRole("heading", { name: "回收站", exact: true }).waitFor();
   const recycled = page.locator(".recycle-row").filter({ hasText: "本周执行计划" });
@@ -1087,6 +1133,13 @@ try {
   await waitWorkspace(state => state.todos?.some(todo => todo.title === "从对话跟进方案" &&
     todo.sourceSessionId === olderSessionId && todo.dueDate === today));
 
+  await page.goto(base + "/#home");
+  const noticeButton = homeToolbar.locator("[data-home-notifications] summary");
+  await noticeButton.click();
+  await homeToolbar.locator("[data-home-notice-list]").getByText("从对话跟进方案", { exact: true }).waitFor();
+  await homeToolbar.getByRole("button", { name: "全部已读", exact: true }).click();
+  assert.equal(await homeToolbar.locator("[data-home-unread]").isVisible(), false);
+  await page.screenshot({ path: path.join(output, "home-notifications.png") });
   await page.goto(base + "/#todo");
   const linkedTask = page.locator(".todo-item").filter({ has: page.getByRole("heading", { name: "从对话跟进方案", exact: true }) });
   await linkedTask.waitFor();
@@ -1257,9 +1310,10 @@ try {
 
   await page.goto(base + "/#home");
   assert.equal(await page.getByText("我的工作空间", { exact: true }).count(), 0);
-  assert.equal(await page.locator('#sidebar a[href="#settings"]').count(), 1);
-  assert.equal(await page.locator("#sidebar a").last().getAttribute("href"), "#settings");
-  await page.locator('#sidebar a[href="#settings"]').click();
+  assert.equal(await page.locator('#sidebar a.sidebar-settings').count(), 1);
+  const sidebarProfile = page.locator("#sidebar .home-sidebar-account");
+  assert.equal(await sidebarProfile.getAttribute("href"), "#settings");
+  await sidebarProfile.click();
   await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
   await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
   const general = page.getByRole("region", { name: "常规设置", exact: true });
@@ -1502,8 +1556,12 @@ try {
     await dataCenterSidebar.waitFor({ state: "hidden" });
     await page.goto(base + "/#home");
     assert.equal(await page.locator("[data-menu-button]").getAttribute("aria-expanded"), "false");
-    assert.equal(await page.locator(".topbar [data-menu-button]").count(), 1);
+    assert.equal(await page.locator(".topbar [data-menu-button] img.brand-mark").count(), 1);
     await home.getByRole("heading", { name: "首页", exact: true }).waitFor();
+    assert.ok(await homeToolbar.evaluate(toolbar => {
+      const bounds = toolbar.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && toolbar.scrollWidth <= toolbar.clientWidth + 1;
+    }), "The Home tools must fit next to the logo on mobile");
     assert.ok(await home.evaluate(main => main.scrollWidth === main.clientWidth && document.documentElement.scrollWidth <= innerWidth));
     assert.equal(await home.locator(".home-shortcut-grid").evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(" ").length), 2);
     await page.screenshot({ path: path.join(output, "navigation-home-mobile-" + width + ".png") });
@@ -1517,8 +1575,7 @@ try {
     await page.locator(".home-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
     await homeSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
-    await homeNav.click();
-    await homeSidebar.getByRole("link", { name: "AI 创作", exact: true }).click();
+    await creationNav.click();
     await page.waitForURL("**/#creation");
     await aiChatEntry.waitFor();
     await page.goto(base + "/#home");
@@ -1541,19 +1598,20 @@ try {
     assert.equal(await page.locator(".main").evaluate(element => element.inert), true);
     await assertSidebarHeaderToggle();
     const drawerBrand = page.locator("#sidebar .brand");
-    const drawerSettings = page.locator('#sidebar a[href="#settings"]');
+    const drawerSettings = page.locator('#sidebar a.sidebar-settings');
     await drawerBrand.focus();
-    await page.keyboard.press("Tab");
-    assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Tab");
     assert.ok(await homeNav.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Tab");
     assert.ok(await creationNav.evaluate(element => element === document.activeElement));
+    const drawerProfile = page.locator("#sidebar .home-sidebar-account");
     await drawerSettings.focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await drawerProfile.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Tab");
     assert.ok(await drawerBrand.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Shift+Tab");
-    assert.ok(await drawerSettings.evaluate(element => element === document.activeElement));
+    assert.ok(await drawerProfile.evaluate(element => element === document.activeElement));
     await page.getByRole("button", { name: "收起侧边栏", exact: true }).click();
     await page.waitForFunction(() => document.querySelector("#sidebar").inert);
     assert.equal(await page.locator(".main").evaluate(element => element.inert), false);
@@ -1574,12 +1632,14 @@ try {
     await page.mouse.move(width - 8, 120);
     await page.screenshot({ path: path.join(output, "sidebar-open-mobile-" + width + ".png"), style: "#toast { visibility: hidden }" });
     assert.ok(await page.locator("#sidebar").evaluate(element => {
-      const settings = element.querySelector('a[href="#settings"]').getBoundingClientRect();
-      return settings.bottom <= innerHeight + 1 && settings.bottom >= innerHeight - 35;
-    }), "Settings must remain at the bottom of the sidebar");
-    assert.equal(await page.locator("#sidebar a").last().getAttribute("href"), "#settings");
+      const quota = element.querySelector(".home-sidebar-quota").getBoundingClientRect();
+      const settings = element.querySelector(".sidebar-settings").getBoundingClientRect();
+      const profile = element.querySelector(".home-sidebar-account").getBoundingClientRect();
+      return quota.bottom <= settings.top + 1 && settings.bottom <= profile.top + 1 &&
+        profile.bottom <= innerHeight + 1 && profile.bottom >= innerHeight - 35;
+    }), "The Home sidebar footer should keep quota, Settings and the profile in order at the bottom");
     await page.screenshot({ path: path.join(output, "navigation-menu-mobile-" + width + ".png") });
-    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('#sidebar a.sidebar-settings').click();
     await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
     await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
     await page.getByRole("heading", { name: "常规设置", exact: true }).waitFor();
@@ -1647,7 +1707,7 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 960 });
   const selectTheme = async name => {
-    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('#sidebar a.sidebar-settings').click();
     const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
     await page.getByRole("button", { name, exact: true }).click();
     assert.ok((await saved).ok());
@@ -1903,7 +1963,7 @@ try {
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar resize passed: live pointer movement, width limits, keyboard and Escape, retained draft, reload and responsive preferences.");
-  console.log("Sidebar verification passed: brand-side toggle, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
+  console.log("Sidebar verification passed: logo toggle, desktop icon rail, keyboard and pointer navigation, retained drafts, mobile drawer focus, and searchable pinned conversations inside chat.");
   console.log("Task and plugin catalog checks passed: navigation order, help relocation, create/edit/complete/filter/delete, real connection entry, masked credentials, empty account catalog and mobile layouts.");
   console.log("Personal profile and account security passed: avatar chooser, saved photo and bio after reload, email and phone changes, password confirmation, session and history dialogs, account closure, account switching and responsive settings.");
   console.log("Data management passed: history moved to Settings, conversation recovery, retention dates and narrow layout.");
