@@ -290,7 +290,7 @@ try {
     }
   };
   const openHistory = async () => {
-    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('#sidebar a.sidebar-settings').click();
     await page.locator('.data-settings a[href="#tasks"]').click();
   };
   const assertNavigation = async () => {
@@ -453,7 +453,7 @@ try {
   await page.waitForURL("**/#projects");
   await openHistory();
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
-  assert.ok(await page.locator('#sidebar a[href="#settings"]').evaluate(link => link.classList.contains("active")));
+  assert.ok(await page.locator('#sidebar a.sidebar-settings').evaluate(link => link.classList.contains("active")));
   await waitDesktopSidebar(false);
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
@@ -998,7 +998,7 @@ try {
   const recycledResponse = await recycle;
   assert.ok(recycledResponse.ok(), "Moving the conversation to the recycle bin returned HTTP " + recycledResponse.status());
   await chatRow.waitFor({ state: "detached" });
-  await page.locator('#sidebar a[href="#settings"]').click();
+  await page.locator('#sidebar a.sidebar-settings').click();
   const dataSettings = page.locator(".data-settings");
   await dataSettings.getByRole("heading", { name: "数据管理", exact: true }).waitFor();
   assert.deepEqual(await dataSettings.locator(".settings-actions > :is(a, button)").allTextContents(),
@@ -1006,7 +1006,7 @@ try {
   await page.screenshot({ path: path.join(output, "settings-data-management-desktop.png") });
   await dataSettings.getByRole("link", { name: "资料空间", exact: true }).click();
   await page.getByRole("heading", { name: "资料空间", exact: true }).waitFor();
-  await page.locator('#sidebar a[href="#settings"]').click();
+  await page.locator('#sidebar a.sidebar-settings').click();
   await dataSettings.getByRole("link", { name: "回收站", exact: true }).click();
   await page.getByRole("heading", { name: "回收站", exact: true }).waitFor();
   const recycled = page.locator(".recycle-row").filter({ hasText: "本周执行计划" });
@@ -1310,9 +1310,10 @@ try {
 
   await page.goto(base + "/#home");
   assert.equal(await page.getByText("我的工作空间", { exact: true }).count(), 0);
-  assert.equal(await page.locator('#sidebar a[href="#settings"]').count(), 1);
-  assert.equal(await page.locator("#sidebar a").last().getAttribute("href"), "#settings");
-  await page.locator('#sidebar a[href="#settings"]').click();
+  assert.equal(await page.locator('#sidebar a.sidebar-settings').count(), 1);
+  const sidebarProfile = page.locator("#sidebar .home-sidebar-account");
+  assert.equal(await sidebarProfile.getAttribute("href"), "#settings");
+  await sidebarProfile.click();
   await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
   await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
   const general = page.getByRole("region", { name: "常规设置", exact: true });
@@ -1597,7 +1598,7 @@ try {
     assert.equal(await page.locator(".main").evaluate(element => element.inert), true);
     await assertSidebarHeaderToggle();
     const drawerBrand = page.locator("#sidebar .brand");
-    const drawerSettings = page.locator('#sidebar a[href="#settings"]');
+    const drawerSettings = page.locator('#sidebar a.sidebar-settings');
     await drawerBrand.focus();
     await page.keyboard.press("Tab");
     assert.ok(await homeNav.evaluate(element => element === document.activeElement));
@@ -1636,7 +1637,7 @@ try {
     }), "Settings must remain at the bottom of the sidebar");
     assert.equal(await page.locator("#sidebar a").last().getAttribute("href"), "#settings");
     await page.screenshot({ path: path.join(output, "navigation-menu-mobile-" + width + ".png") });
-    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('#sidebar a.sidebar-settings').click();
     await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
     await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
     await page.getByRole("heading", { name: "常规设置", exact: true }).waitFor();
@@ -1704,7 +1705,7 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 960 });
   const selectTheme = async name => {
-    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('#sidebar a.sidebar-settings').click();
     const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
     await page.getByRole("button", { name, exact: true }).click();
     assert.ok((await saved).ok());

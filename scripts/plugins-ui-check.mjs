@@ -75,7 +75,7 @@ try {
     await page.locator('#creation-sidebar .sidebar-new-chat').click();
   };
   const openMaterials = async () => {
-    await page.locator('#sidebar a[href="#settings"]').click();
+    await page.locator('#sidebar a.sidebar-settings').click();
     await page.locator('.data-settings a[href="#knowledge"]').click();
   };
   pageForFailure = page; contextForFailure = context;
