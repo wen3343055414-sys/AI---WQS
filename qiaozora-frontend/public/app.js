@@ -2449,15 +2449,19 @@ function setMention(key) {
 }
 function settingsPage() {
   const themes = [["light", "浅色"], ["dark", "深色"], ["system", "系统"]];
-  const themePicker = themes.map(([id, label]) => button("theme", t(label), "", state.settings.theme === id ? "active" : "",
-    `data-id="${id}" aria-pressed="${state.settings.theme === id}"`)).join("");
+  const themePicker = themes.map(([id, label]) => button("theme",
+    `<span class="theme-preview" aria-hidden="true"></span><span>${t(label)}</span>${icon("check")}`,
+    "", "theme-choice", `data-id="${id}" aria-pressed="${state.settings.theme === id}"`)).join("");
   return heading("设置") +
     `<div class="settings-grid">
       ${accountView.profileCard()}
       ${accountView.securityCard()}
       <section class="settings-card settings-appearance">
         <h2>${icon("sun")}${t("外观与偏好")}</h2>
-        <div class="setting-row"><strong>${t("界面主题")}</strong><div class="segmented" role="group" aria-label="${t("界面主题")}">${themePicker}</div></div>
+        <div class="setting-row theme-setting">
+          <strong id="theme-label">${t("界面主题")}</strong>
+          <div class="theme-options" role="group" aria-labelledby="theme-label">${themePicker}</div>
+        </div>
       </section>
       ${generalSettings()}
       <section class="settings-card data-settings">
@@ -2552,7 +2556,12 @@ function renderPageSidebar(kind, page) {
   const labels = pageSidebarLabels[kind];
   const [, title] = nav.find(([id]) => id === kind);
   const links = pageSidebarPages[kind].map(id => workspaceNavItem(nav.find(([key]) => key === id), page, false, kind)).join("");
+  const header = kind === "home" ? `<header class="home-sidebar-heading">
+      <span class="home-sidebar-title"><span class="home-sidebar-symbol">${icon("chat")}</span>${t("对话空间")}</span>
+      <a class="icon-button home-sidebar-history" href="#tasks" aria-label="${t("历史对话")}" title="${t("历史对话")}">${icon("history")}</a>
+    </header>` : "";
   return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
+    ${header}
     <nav class="page-sidebar-nav" aria-label="${t(title)}">${links}</nav>
     <div class="sidebar-resize" data-${kind}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
       aria-controls="${kind}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[kind].min}"></div>
@@ -2592,7 +2601,7 @@ function render() {
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.primary.min}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
     ${Object.keys(pageSidebarPages).map(kind => renderPageSidebar(kind, page)).join("")}
-    <div class="workspace">
+    <div class="workspace${page === "more" ? " workspace-more" : ""}">
       <header class="topbar${page === "home" ? " topbar-home" : ""}">${page === "home" ? homeControls.header() : ""}</header>
       <div class="workspace-body">
         ${renderNewChatList(page === "new-chat" ? session?.id : undefined)}
@@ -4023,6 +4032,7 @@ async function handleAction(target) {
           next.settings.theme = id;
         });
         render();
+        app.querySelector(`.theme-choice[data-id="${id}"]`)?.focus({ preventScroll: true });
       }
       break;
     case "recycle-page":

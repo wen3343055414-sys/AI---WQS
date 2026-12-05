@@ -1,11 +1,11 @@
 .atlas {
-  --atlas-bg: #070a13;
-  --atlas-surface: #101625;
-  --atlas-line: #222e45;
-  --atlas-text: #f4f7ff;
-  --atlas-muted: #a5b3cb;
-  --atlas-cyan: #a0dcff;
-  --atlas-violet: #a5a2ff;
+  --atlas-bg: var(--brand-background);
+  --atlas-surface: var(--brand-surface);
+  --atlas-line: var(--brand-line);
+  --atlas-text: var(--brand-text);
+  --atlas-muted: var(--brand-muted);
+  --atlas-cyan: var(--brand-cyan);
+  --atlas-violet: var(--brand-violet);
   --atlas-gutter: clamp(32px, 3.8vw, 96px);
   color-scheme: dark;
   min-height: 100dvh;
@@ -14,7 +14,7 @@
   font-family: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
 }
 .server-locked > .skip-link { display: none; }
-.server-locked:has(.atlas:not([hidden])) { background: #070a13; }
+.server-locked:has(.atlas:not([hidden])) { background: var(--brand-background); }
 .atlas [hidden], .atlas[hidden] { display: none !important; }
 .atlas button, .atlas input { font: inherit; }
 .atlas a { color: inherit; text-decoration: none; }
@@ -66,7 +66,7 @@
 .atlas-button-quiet { color: #dae3f3; }
 .atlas-button-quiet:hover { background: #172138; }
 .atlas .atlas-button-primary {
-  color: #0a1127; background: linear-gradient(115deg, #b0edff 0%, #9ab9ff 64%, #a9a0ff 100%);
+  color: var(--brand-ink); background: var(--brand-gradient);
   box-shadow: 0 5px 20px #729bff24, inset 0 1px #ffffffa0;
 }
 .atlas .atlas-button-primary:hover { box-shadow: 0 4px 25px #9cbfff56; }

@@ -15,6 +15,7 @@ export function t(message) {
 const english = {
   [`${PRODUCT_NAME} 首页`]: `${PRODUCT_NAME} home`,
   "首页": "Home",
+  "对话空间": "Conversation space",
   "个人空间": "Personal space",
   "创作团队空间": "Creative team space",
   "切换空间": "Switch space",
