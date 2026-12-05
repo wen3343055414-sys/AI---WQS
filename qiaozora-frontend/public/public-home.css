@@ -118,6 +118,7 @@
 .atlas-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 11px; margin-top: 23px; }
 .atlas-hero-actions .atlas-button { min-height: 44px; padding-inline: 17px; }
 .atlas-hero .atlas-connection { margin-top: 15px; color: #ffcf9a; font-size: 13px; }
+.atlas-connection a { color: var(--atlas-cyan); text-decoration: underline; text-underline-offset: 3px; }
 
 .atlas-orbit {
   position: relative; border: 1px solid #354669; border-radius: 23px;

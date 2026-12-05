@@ -211,6 +211,20 @@ export class PublicHome {
     if (changed && this.scene) this.applySite();
   }
 
+  setWorkspaceLink(url = "") {
+    const status = this.root.querySelector(".atlas-connection");
+    status.hidden = !url;
+    status.replaceChildren();
+    if (!url) return;
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "在新标签页打开工作台";
+    status.append("登录成功。", link);
+    link.focus();
+  }
+
   applySite() {
     const name = this.site?.name || PRODUCT_NAME, guest = this.mode === 'guest', registration = this.site?.registration !== false;
     for (const link of this.root.querySelectorAll('.atlas-brand')) {

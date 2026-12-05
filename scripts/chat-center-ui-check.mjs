@@ -64,21 +64,31 @@ try {
   const password = 'fixture-chat-center-password';
   assert.equal((await fetch(apiOrigin + apiRoute('/setup'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).status, 200);
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
-  page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  page = await context.newPage();
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('response', response => {
-    const status = response.status();
-    if (status >= 500) failedRequests.push({
-      method: response.request().method(), path: new URL(response.url()).pathname, status,
+  const inspectPage = tab => {
+    tab.on('pageerror', error => errors.push(error.message));
+    tab.on('response', response => {
+      const status = response.status();
+      if (status >= 500) failedRequests.push({
+        method: response.request().method(), path: new URL(response.url()).pathname, status,
+      });
     });
-  });
+  };
+  inspectPage(page);
+  context.on('page', inspectPage);
   await page.goto(base + '/#chat');
   await page.locator('#public-login').click();
   await page.locator('#auth-account').fill('admin');
   await page.locator('#auth-password').fill(password);
-  await page.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click();
-  await page.locator('.server-access[open]').waitFor({ state: 'hidden' });
+  const [workspace] = await Promise.all([
+    context.waitForEvent('page'),
+    page.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click(),
+  ]);
+  await page.close();
+  page = workspace;
+  await page.locator('#sidebar').waitFor();
   await page.goto(base + '/#settings');
   const userName = '联调成员 <样例>';
   await page.getByRole('button', { name: '编辑资料', exact: true }).click();
