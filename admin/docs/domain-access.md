@@ -18,7 +18,7 @@
 4. Windows 防火墙需要一次管理员操作，只放行工作台网关。使用管理员 PowerShell 运行已接受版本中的脚本：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File C:\path\to\accepted-release\admin\scripts\configure-lan-firewall.ps1 -AdminHome C:\path\to\AI-WQS-admin
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File C:\path\to\accepted-release\qiaozora-backend\admin\scripts\configure-lan-firewall.ps1 -AdminHome C:\path\to\AI-WQS-admin
 ```
 
 `AdminHome` 指向已安装的稳定管理目录，必须包含有效的 `config.json`。脚本以实际 `node` 路径和 `websitePort`（默认 3200）创建或更新 `AI-WQS-LAN-Gateway` 规则，仅允许 `LocalSubnet`。脚本需要 Windows 管理员权限；普通运行账户无法代替管理员授权。不会改变网络类别、DHCP、路由器设置或其他防火墙规则。

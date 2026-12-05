@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { usageDate, usageQuery, usageWindow } from "../public/usage-core.js";
-import { ModelClient } from "../src/model-client.js";
-import { modelRequestKey } from "../src/model-usage.js";
-import { HttpError, WorkspaceStore } from "../src/store.js";
+import { usageDate, usageQuery, usageWindow } from "../qiaozora-frontend/public/usage-core.js";
+import { ModelClient } from "../qiaozora-backend/src/model-client.js";
+import { modelRequestKey } from "../qiaozora-backend/src/model-usage.js";
+import { HttpError, WorkspaceStore } from "../qiaozora-backend/src/store.js";
 
 const fixtureModel = { modelKey: "model_fixture", model: "fixture-text", provider: "联调服务" };
 const measured = { promptTokens: 8, completionTokens: 4, totalTokens: 12, cachedTokens: 2, reasoningTokens: 1 };

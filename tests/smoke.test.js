@@ -14,7 +14,7 @@ test(
     const data = await mkdtemp(path.join(tmpdir(), "wqs-smoke-"));
     const child = spawn(
       process.execPath,
-      ["--env-file=.env.example", "src/server.js"],
+      ["--env-file=.env.example", "scripts/start-workbench.mjs"],
       {
         cwd: fileURLToPath(new URL("..", import.meta.url)),
         env: { ...process.env, HOST: "127.0.0.1", PORT: "0", DATA_DIR: data },

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-admin/
+.env
+.env.*
+!.env.example
+artifacts/

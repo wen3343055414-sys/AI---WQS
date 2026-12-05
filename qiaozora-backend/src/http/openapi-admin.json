@@ -1,0 +1,200 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "QIAOZORA Local Administration API",
+    "version": "1.0.0",
+    "description": "Loopback administration. Mutating authenticated requests require the session CSRF token. Existing /api URLs use the same handlers."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "adminSession": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {"operationId": "getHealth", "summary": "Read native admin revision and health", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": []}
+    },
+    "/openapi.json": {
+      "get": {"operationId": "getOpenapi.Json", "summary": "Read this local management OpenAPI document", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": []},
+      "head": {"operationId": "headOpenapi.Json", "summary": "Read this local management OpenAPI document", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "security": []}
+    },
+    "/session": {
+      "get": {"operationId": "getSession", "summary": "Read management session and CSRF token", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"setupRequired": {"type": "boolean"}, "authenticated": {"type": "boolean"}, "csrf": {"type": "string"}, "product": {"type": "string"}, "port": {"type": "integer"}}, "required": ["setupRequired", "authenticated", "product", "port"]}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": []}
+    },
+    "/setup": {
+      "post": {"operationId": "postSetup", "summary": "Start a native management session: setup", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}}, "required": ["password"]}}}}}
+    },
+    "/login": {
+      "post": {"operationId": "postLogin", "summary": "Start a native management session: login", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}}, "required": ["password"]}}}}}
+    },
+    "/overview": {
+      "get": {"operationId": "getOverview", "summary": "Read administration data: overview", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/model-usage": {
+      "get": {"operationId": "getModelUsage", "summary": "Read administration data: model-usage", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/domains": {
+      "get": {"operationId": "getDomains", "summary": "Read administration data: domains", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postDomains", "summary": "Update administration resource: domains", "responses": {"201": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-settings": {
+      "get": {"operationId": "getModelSettings", "summary": "Read administration data: model-settings", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postModelSettings", "summary": "Update administration resource: model-settings", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-providers": {
+      "get": {"operationId": "getModelProviders", "summary": "Read administration data: model-providers", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postModelProviders", "summary": "Update administration resource: model-providers", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/websites": {
+      "get": {"operationId": "getWebsites", "summary": "Read administration data: websites", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postWebsites", "summary": "Update administration resource: websites", "responses": {"201": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/logs": {
+      "get": {"operationId": "getLogs", "summary": "Read redacted service logs", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "lines", "in": "query", "required": false, "schema": {"type": "integer"}}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}}]}
+    },
+    "/backups/{name}": {
+      "parameters": [{"name": "name", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^workspace-[A-Za-z0-9-]{10,120}\\.sqlite$"}}],
+      "get": {"operationId": "getBackupsName", "summary": "Download a verified SQLite backup", "responses": {"200": {"description": "Success", "content": {"application/vnd.sqlite3": {"schema": {"type": "string", "format": "binary"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/logout": {
+      "post": {"operationId": "postLogout", "summary": "Update administration resource: logout", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/actions": {
+      "post": {"operationId": "postActions", "summary": "Update administration resource: actions", "responses": {"202": {"description": "Accepted", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"action": {"type": "string"}, "confirmation": {"type": "string"}}, "required": ["action", "confirmation"]}}}}}
+    },
+    "/domain-access/check": {
+      "post": {"operationId": "postDomainAccessCheck", "summary": "Update administration resource: domain-access/check", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/domain-access": {
+      "post": {"operationId": "postDomainAccess", "summary": "Update administration resource: domain-access", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/domains/{domainId}": {
+      "parameters": [{"name": "domainId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^domain_[a-f0-9]{24}$"}}],
+      "post": {"operationId": "postDomainsDomainid", "summary": "Update administration resource: domains/{domainId}", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/domains/{domainId}/verify": {
+      "parameters": [{"name": "domainId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^domain_[a-f0-9]{24}$"}}],
+      "post": {"operationId": "postDomainsDomainidVerify", "summary": "Update administration resource: domains/{domainId}/verify", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/domains/{domainId}/default": {
+      "parameters": [{"name": "domainId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^domain_[a-f0-9]{24}$"}}],
+      "post": {"operationId": "postDomainsDomainidDefault", "summary": "Update administration resource: domains/{domainId}/default", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/domains/{domainId}/delete": {
+      "parameters": [{"name": "domainId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^domain_[a-f0-9]{24}$"}}],
+      "post": {"operationId": "postDomainsDomainidDelete", "summary": "Update administration resource: domains/{domainId}/delete", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/websites/{siteId}": {
+      "parameters": [{"name": "siteId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^site_[a-f0-9]+$"}}],
+      "post": {"operationId": "postWebsitesSiteid", "summary": "Update administration resource: websites/{siteId}", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}},
+      "get": {"operationId": "getWebsitesSiteid", "summary": "Read an existing website draft", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/websites/{siteId}/publish": {
+      "parameters": [{"name": "siteId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^site_[a-f0-9]+$"}}],
+      "post": {"operationId": "postWebsitesSiteidPublish", "summary": "Update administration resource: websites/{siteId}/publish", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/websites/{siteId}/unpublish": {
+      "parameters": [{"name": "siteId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^site_[a-f0-9]+$"}}],
+      "post": {"operationId": "postWebsitesSiteidUnpublish", "summary": "Update administration resource: websites/{siteId}/unpublish", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/websites/{siteId}/delete": {
+      "parameters": [{"name": "siteId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^site_[a-f0-9]+$"}}],
+      "post": {"operationId": "postWebsitesSiteidDelete", "summary": "Update administration resource: websites/{siteId}/delete", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/websites/{siteId}/preview": {
+      "parameters": [{"name": "siteId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^site_[a-f0-9]+$"}}],
+      "post": {"operationId": "postWebsitesSiteidPreview", "summary": "Update administration resource: websites/{siteId}/preview", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/websites/{siteId}/generate": {
+      "parameters": [{"name": "siteId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^site_[a-f0-9]+$"}}],
+      "post": {"operationId": "postWebsitesSiteidGenerate", "summary": "Update administration resource: websites/{siteId}/generate", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/website-hosting/start": {
+      "post": {"operationId": "postWebsiteHostingStart", "summary": "Update administration resource: website-hosting/start", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/website-hosting/stop": {
+      "post": {"operationId": "postWebsiteHostingStop", "summary": "Update administration resource: website-hosting/stop", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-settings/test": {
+      "post": {"operationId": "postModelSettingsTest", "summary": "Update administration resource: model-settings/test", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-routing": {
+      "post": {"operationId": "postModelRouting", "summary": "Update administration resource: model-routing", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-providers/{providerId}": {
+      "parameters": [{"name": "providerId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^provider_[A-Za-z0-9_-]+$"}}],
+      "post": {"operationId": "postModelProvidersProviderid", "summary": "Update administration resource: model-providers/{providerId}", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-providers/{providerId}/test": {
+      "parameters": [{"name": "providerId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^provider_[A-Za-z0-9_-]+$"}}],
+      "post": {"operationId": "postModelProvidersProvideridTest", "summary": "Update administration resource: model-providers/{providerId}/test", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-providers/{providerId}/models": {
+      "parameters": [{"name": "providerId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^provider_[A-Za-z0-9_-]+$"}}],
+      "post": {"operationId": "postModelProvidersProvideridModels", "summary": "Update administration resource: model-providers/{providerId}/models", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-providers/{providerId}/delete": {
+      "parameters": [{"name": "providerId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^provider_[A-Za-z0-9_-]+$"}}],
+      "post": {"operationId": "postModelProvidersProvideridDelete", "summary": "Update administration resource: model-providers/{providerId}/delete", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-catalog/{modelKey}": {
+      "parameters": [{"name": "modelKey", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^model_[A-Za-z0-9_-]{1,64}$"}}],
+      "post": {"operationId": "postModelCatalogModelkey", "summary": "Update administration resource: model-catalog/{modelKey}", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/model-catalog/{modelKey}/delete": {
+      "parameters": [{"name": "modelKey", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^model_[A-Za-z0-9_-]{1,64}$"}}],
+      "post": {"operationId": "postModelCatalogModelkeyDelete", "summary": "Update administration resource: model-catalog/{modelKey}/delete", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/websites/{siteId}/export": {
+      "parameters": [{"name": "siteId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^site_[a-f0-9]+$"}}],
+      "get": {"operationId": "getWebsitesSiteidExport", "summary": "Export an existing website draft", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "adminSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ai_wqs_admin_session"
+      },
+      "csrf": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Admin-CSRF"
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Application error. HTTP status and machine-readable error code identify the failure.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

@@ -7,9 +7,9 @@
     "node": ">=24.10.0 <25"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/server.js",
-    "start": "node --env-file-if-exists=.env src/server.js",
-    "build": "node scripts/build.mjs",
+    "dev": "node --env-file-if-exists=.env scripts/start-workbench.mjs",
+    "start": "node --env-file-if-exists=.env scripts/start-workbench.mjs",
+    "build": "npm --prefix qiaozora-frontend run build",
     "test": "node --test"
   }
 }

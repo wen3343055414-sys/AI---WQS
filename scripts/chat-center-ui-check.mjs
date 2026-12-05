@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { STORAGE_KEY } from '../public/core.js';
-import { bridgeFixture } from './testing/mcp-fixture.mjs';
+import { STORAGE_KEY } from '../qiaozora-frontend/public/core.js';
+import { createFrontendServer } from '../qiaozora-frontend/scripts/serve.mjs';
+import { startFrontend, startService } from './processes.mjs';
+import { bridgeFixture } from '../qiaozora-backend/scripts/testing/mcp-fixture.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : 'playwright');
 const data = await mkdtemp(path.join(tmpdir(), 'wqs-chat-center-ui-'));
-const output = path.resolve('artifacts/auth');
+const direct = process.env.QIAOZORA_UI_DIRECT === '1';
+const output = path.resolve(direct ? 'artifacts/direct' : 'artifacts/auth');
 await mkdir(output, { recursive: true });
 const bridge = await bridgeFixture({ images: true,
   avatars: { model_fixture_text: 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=' },
@@ -36,19 +38,31 @@ const bridge = await bridgeFixture({ images: true,
 });
 const tokenFile = path.join(data, 'bridge-token');
 await writeFile(tokenFile, bridge.token);
-const child = spawn(process.execPath, ['src/server.js'], { env: { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data,
-  APP_VERSION: 'chat-center-fixture', MODEL_GATEWAY_URL: bridge.origin + '/internal/model', MODEL_BRIDGE_TOKEN_FILE: tokenFile }, stdio: ['ignore', 'pipe', 'pipe'] });
-let browser, page;
+const environment = { HOST: '127.0.0.1', PORT: '0', DATA_DIR: data, FRONTEND_ORIGINS: '',
+  APP_VERSION: 'chat-center-fixture', MODEL_GATEWAY_URL: bridge.origin + '/internal/model', MODEL_BRIDGE_TOKEN_FILE: tokenFile };
+let browser, page, backend, frontend, listener;
 const failedRequests = [];
 try {
-  const base = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Chat center server startup timed out')), 10000);
-    child.stdout.on('data', bytes => { const match = String(bytes).match(/http:\/\/127\.0\.0\.1:\d+/); if (match) { clearTimeout(timer); resolve(match[0]); } });
-    child.once('error', reject);
-    child.once('exit', code => { clearTimeout(timer); reject(new Error('Chat center server exited: ' + code)); });
-  });
+  let base;
+  if (direct) {
+    listener = createServer();
+    await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+    base = 'http://127.0.0.1:' + listener.address().port;
+    environment.FRONTEND_ORIGINS = base;
+  }
+  backend = await startService('../qiaozora-backend/src/server.js', [], environment);
+  if (direct) {
+    const configured = createFrontendServer({ apiBase: backend.origin + '/api/v1' });
+    listener.on('request', configured.listeners('request')[0]);
+  } else {
+    frontend = await startFrontend({ QIAOZORA_FRONTEND_PORT: '0', QIAOZORA_FRONTEND_HOST: '127.0.0.1',
+      QIAOZORA_API_BASE: '/api', QIAOZORA_API_UPSTREAM: backend.origin });
+    base = frontend.origin;
+  }
+  const apiRoute = path => (direct ? '/api/v1' : '/api') + path;
+  const apiOrigin = direct ? backend.origin : base;
   const password = 'fixture-chat-center-password';
-  assert.equal((await fetch(base + '/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).status, 200);
+  assert.equal((await fetch(apiOrigin + apiRoute('/setup'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).status, 200);
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errors = [];
@@ -81,7 +95,7 @@ try {
   const expectAvatar = (area, source) => page.waitForFunction(({ area, source }) =>
     [...document.querySelectorAll(area + ' img.model-brand-image')].some(image =>
       image.getAttribute('src') === source && image.complete && image.naturalWidth > 0), { area, source });
-  const officialAvatar = './model-logos/deepseek.svg', uploadedAvatar = '/api/model-avatars/model_fixture_text?rev=1';
+  const officialAvatar = './model-logos/deepseek.svg', uploadedAvatar = (direct ? apiOrigin : '') + apiRoute('/model-avatars/model_fixture_text?rev=1');
   const send = async text => {
     await composer.locator('textarea').fill(text);
     await page.waitForFunction(() => !document.querySelector('#message-form button[type="submit"]')?.disabled);
@@ -335,7 +349,7 @@ try {
   const secondMenu = threadActions(secondTitle);
   await secondMenu.locator('summary').click();
   const pinSaved = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/workspace' && response.request().method() === 'PUT' &&
+    new URL(response.url()).pathname === apiRoute('/workspace') && response.request().method() === 'PUT' &&
     response.request().postDataJSON().state.sessions.some(item => item.title === secondTitle && item.pinned));
   await secondMenu.getByRole('button', { name: '置顶会话', exact: true }).click();
   assert.ok((await pinSaved).ok(), 'The pinned conversation should be saved');
@@ -367,10 +381,10 @@ try {
   const expandedWidth = Number(await splitter.getAttribute('aria-valuenow'));
   assert.ok(expandedWidth > start + 64);
   await draft.fill('');
-  const status = await (await page.request.get(base + '/api/status')).json();
+  const status = await (await page.request.get(apiOrigin + apiRoute('/status'))).json();
   const key = STORAGE_KEY + '.pending.' + status.serverId + '.' + status.user.id;
   await page.waitForFunction(key => localStorage.getItem(key) === null, key);
-  const saved = await (await page.request.get(base + '/api/workspace')).json();
+  const saved = await (await page.request.get(apiOrigin + apiRoute('/workspace'))).json();
   assert.ok(saved.state.sessions.some(item => item.title === secondTitle && item.pinned));
   // Leave the committed snapshot in the browser cache as if the save reply was lost.
   await page.evaluate(({ key, state, revision }) => {
@@ -410,7 +424,7 @@ try {
   await secondMenu.locator('summary').click();
   await secondMenu.getByRole('button', { name: '删除会话', exact: true }).click();
   const recycle = page.waitForResponse(response =>
-    new URL(response.url()).pathname === '/api/recycle-bin' && response.request().method() === 'POST');
+    new URL(response.url()).pathname === apiRoute('/recycle-bin') && response.request().method() === 'POST');
   await page.locator('#dialog [data-action="confirm"]').click();
   const recycled = await recycle;
   assert.ok(recycled.ok(), 'Moving the conversation to the recycle bin returned HTTP ' + recycled.status());
@@ -451,7 +465,8 @@ try {
   throw error;
 } finally {
   await browser?.close();
-  if (child.exitCode === null && child.signalCode === null) { const done = once(child, 'exit'); child.kill(); await done; }
+  if (listener) await new Promise(resolve => { listener.close(resolve); listener.closeAllConnections(); });
+  await Promise.all([backend?.stop(), frontend?.stop()]);
   await bridge.close();
   await rm(data, { recursive: true, force: true });
 }

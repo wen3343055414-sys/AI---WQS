@@ -4,12 +4,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
-import { WorkspaceStore } from '../src/store.js';
-import { PluginService } from '../src/plugins.js';
-import { PluginAgent } from '../src/plugin-agent.js';
-import { ModelClient } from '../src/model-client.js';
-import { mcpFixture, bridgeFixture } from '../scripts/testing/mcp-fixture.mjs';
-import { createInitialState, beginChat, validateState } from '../public/core.js';
+import { WorkspaceStore } from '../qiaozora-backend/src/store.js';
+import { PluginService } from '../qiaozora-backend/src/plugins.js';
+import { PluginAgent } from '../qiaozora-backend/src/plugin-agent.js';
+import { ModelClient } from '../qiaozora-backend/src/model-client.js';
+import { mcpFixture, bridgeFixture } from '../qiaozora-backend/scripts/testing/mcp-fixture.mjs';
+import { createInitialState, beginChat, validateState } from '../qiaozora-frontend/public/core.js';
 
 async function setup(t, options = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'wqs-mcp-agent-'));

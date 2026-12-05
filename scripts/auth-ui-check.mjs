@@ -6,13 +6,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomBytes } from "node:crypto";
-import { recordExchange } from "../public/core.js";
+import { recordExchange } from "../qiaozora-frontend/public/core.js";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : "playwright");
 const directory = await mkdtemp(path.join(tmpdir(), "wqs-auth-ui-"));
 const output = path.resolve("artifacts/auth");
 await mkdir(output, { recursive: true });
-const child = spawn(process.execPath, ["src/server.js"], { env: { ...process.env, HOST: "127.0.0.1", PORT: "0", DATA_DIR: directory, APP_VERSION: "auth-preview" }, stdio: ["ignore", "pipe", "pipe"] });
+const child = spawn(process.execPath, ["scripts/start-workbench.mjs"], { env: { ...process.env, HOST: "127.0.0.1", PORT: "0", DATA_DIR: directory, APP_VERSION: "auth-preview" }, stdio: ["ignore", "pipe", "pipe"] });
 let browser;
 try {
   const base = await new Promise((resolve, reject) => {
