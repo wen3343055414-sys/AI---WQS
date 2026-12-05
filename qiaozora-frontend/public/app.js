@@ -2556,6 +2556,7 @@ function renderPageSidebar(kind, page) {
 }
 
 function render() {
+  const logoFocused = app.querySelector("[data-menu-button]") === document.activeElement;
   finishSidebarDrag();
   const showCalls = app.querySelector(".plugin-recent")?.open;
   const previousMessages = app.querySelector("#messages");
@@ -2613,6 +2614,7 @@ function render() {
   if (page === "recycle-bin") void recycleView.load();
   if (["home", "settings", "chat"].includes(page)) void accountView.load();
   syncSidebar();
+  if (logoFocused) app.querySelector("[data-menu-button]").focus({ preventScroll: true });
   workflows.mount();
   automationView.mount();
   creativeStudio.mount();
@@ -4684,8 +4686,10 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
-  if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && !event.isComposing &&
-    event.key.toLowerCase() === "s" && !document.querySelector("dialog[open]")) {
+  const logoActivation = event.key === " " && event.target.matches("[data-menu-button]");
+  const sidebarShortcut = (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey &&
+    !event.isComposing && event.key.toLowerCase() === "s";
+  if ((logoActivation || sidebarShortcut) && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     if (!event.repeat) toggleSidebar();
     return;

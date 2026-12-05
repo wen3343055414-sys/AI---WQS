@@ -461,6 +461,7 @@ try {
   await page.locator("[data-menu-button]").focus();
   await page.keyboard.press("Enter");
   await waitDesktopSidebar(true);
+  assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement), "Focus remains on the logo after expanding");
   await page.keyboard.press("Space");
   await waitDesktopSidebar(false);
   await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
