@@ -13,8 +13,8 @@
   overflow: hidden;
   border: 1px solid #2c466c;
   border-radius: 20px;
-  color: #f5f8ff;
-  background: radial-gradient(ellipse at 70% 15%, #1c3355, transparent 64%), #101d35;
+  color: var(--brand-text);
+  background: radial-gradient(ellipse at 70% 15%, #202b55, transparent 64%), #101a31;
   box-shadow: var(--panel-shadow);
 }
 .home-hero-art {
@@ -31,13 +31,13 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, #101d35 12%, #101d35e3 29%, #101d3520 64%, transparent);
+  background: linear-gradient(90deg, #101a31 12%, #101a31e3 29%, #101a3120 64%, transparent);
   content: "";
   pointer-events: none;
 }
 .home-hero-content { min-width: 0; }
 .home-hero time {
-  color: #adcaed;
+  color: var(--brand-cyan);
   font-size: 13px;
   font-weight: 550;
 }
@@ -51,18 +51,18 @@
 .home-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .home-hero-actions .btn { min-height: 42px; border-radius: 9px; }
 .home-hero .home-start {
-  border-color: #b5d5ff;
-  color: #123159;
-  background: #b5d5ff;
+  border-color: transparent;
+  color: var(--brand-ink);
+  background: var(--brand-gradient);
 }
-.home-hero .home-start:hover { background: #e8f3ff; border-color: #e8f3ff; }
+.home-hero .home-start:hover { box-shadow: 0 0 0 3px #a0dcff40; }
 .home-hero .home-search {
   border-color: #6d8bb283;
   color: #e4efff;
   background: #253c6094;
 }
 .home-hero .home-search:hover { background: #33537d; border-color: #82a8d7; }
-.home-hero :focus-visible { outline-color: #c3e3ff; }
+.home-hero :focus-visible { outline-color: var(--brand-cyan); }
 
 .home-shortcuts { margin-block: 26px 23px; }
 .home-shortcuts h2, .home-panel h2 {
@@ -216,6 +216,53 @@
   .home-shortcut { transition: none; }
 }
 
+/* Home sidebar header and conversation history. */
+#home-sidebar { display: flex; flex-direction: column; }
+.home-sidebar-heading {
+  flex: 0 0 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding-inline: 8px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--primary) 9%, var(--surface)),
+    color-mix(in srgb, var(--brand-violet) 9%, var(--surface)));
+}
+.home-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.home-sidebar-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--primary-gradient);
+  color: var(--primary-ink);
+}
+.home-sidebar-symbol .icon { width: 15px; height: 15px; }
+.home-sidebar-heading .home-sidebar-history {
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.home-sidebar-heading .home-sidebar-history:hover { color: var(--primary); border-color: var(--primary); }
+.home-sidebar-heading + .page-sidebar-nav { position: static; flex: 1; border-top: 0; }
+@media (max-width: 760px) {
+  .home-sidebar-heading { flex-basis: 54px; }
+}
+
 /* Home toolbar and sidebar controls. */
 .topbar-home { padding-inline: clamp(14px, 2.2vw, 36px); }
 .home-toolbar, .home-toolbar-actions {
@@ -289,15 +336,14 @@
   flex: none;
   border-radius: 50%;
   overflow: hidden;
-  color: #fff;
-  background: linear-gradient(145deg, #ba4f19, #994015);
+  color: var(--primary-ink);
+  background: var(--primary-gradient);
   font-weight: 700;
 }
 .home-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .home-tool.home-account-trigger { display: inline-grid; padding: 0; width: 40px; height: 40px; }
 .home-tool.home-account-trigger:is(:hover, :focus-visible), .home-dropdown[open] > .home-account-trigger {
-  background: #994015;
-  color: #fff;
+  border-color: var(--primary);
 }
 .home-unread {
   position: absolute;
@@ -373,8 +419,8 @@
   background: var(--line);
 }
 .home-quota-progress::-webkit-progress-bar { background: var(--line); border-radius: 20px; }
-.home-quota-progress::-webkit-progress-value { background: linear-gradient(90deg, #34bbdb, #498efc); border-radius: 20px; }
-.home-quota-progress::-moz-progress-bar { background: linear-gradient(90deg, #34bbdb, #498efc); border-radius: 20px; }
+.home-quota-progress::-webkit-progress-value { background: var(--primary-gradient); border-radius: 20px; }
+.home-quota-progress::-moz-progress-bar { background: var(--primary-gradient); border-radius: 20px; }
 .home-quota-caption { display: block; margin-top: 3px; }
 .home-upgrade {
   display: inline-flex;

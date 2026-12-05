@@ -1,6 +1,19 @@
-.workspace:has(> .main-coming-soon) {
-  display: flex;
-  flex-direction: column;
+.workspace-more { position: relative; }
+.workspace-more > .topbar { display: none; border: 0; background: transparent; }
+.workspace-more > .workspace-body { display: grid; --threads-top: 0px; }
+
+.workspace-more .main-coming-soon {
+  min-height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding-block-start: clamp(54px, 7vw, 102px);
+}
+.workspace-more .main-coming-soon .page-intro { align-items: flex-start; }
+
+@media (max-width: 760px) {
+  .workspace-more > .topbar { display: flex; position: absolute; inset: 0 0 auto; }
+  .workspace-more > .workspace-body { --threads-top: 62px; }
+  .workspace-more .main-coming-soon { padding-block-start: 78px; }
 }
 
 .main-coming-soon {

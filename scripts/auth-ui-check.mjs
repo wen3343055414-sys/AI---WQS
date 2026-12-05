@@ -52,6 +52,9 @@ try {
     await page.locator(".server-access[open]").waitFor();
   };
   await portal.waitFor();
+  const siteAccent = await portal.locator(".atlas-button-primary").first().evaluate(button =>
+    getComputedStyle(button).backgroundImage);
+  assert.match(siteAccent, /linear-gradient/);
   assert.match(await portal.locator("h1").innerText(), /在宙桥相遇/);
   assert.equal(await modal.evaluate(element => element.open), false);
   assert.equal(await page.locator("#app").isVisible(), false);
@@ -573,9 +576,25 @@ try {
   assert.equal(await homeSidebar.isVisible(), false);
   await homeNav.click();
   assert.equal(await homeResize.getAttribute("aria-valuenow"), "222");
+  const homeSidebarHeading = homeSidebar.locator(".home-sidebar-heading");
+  const homeHistoryShortcut = homeSidebarHeading.getByRole("link", { name: "历史对话", exact: true });
+  assert.match(await homeSidebarHeading.innerText(), /对话空间/);
+  assert.ok(await homeSidebarHeading.evaluate(header => {
+    const bounds = header.getBoundingClientRect();
+    const panel = header.parentElement.getBoundingClientRect();
+    const toolbar = document.querySelector(".topbar").getBoundingClientRect();
+    return Math.abs(bounds.top - panel.top) < 1 && Math.abs(bounds.bottom - toolbar.bottom) < 1;
+  }), "The Home sidebar header should fill the band beside the toolbar");
+  assert.equal(await home.locator(".home-start").evaluate(button => getComputedStyle(button).backgroundImage), siteAccent);
   await page.screenshot({ path: path.join(output, "home-sidebar-desktop.png") });
-  await homeNav.click();
+  await homeNewChat.focus();
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await homeHistoryShortcut.evaluate(link => link === document.activeElement));
+  await homeHistoryShortcut.click();
+  await page.waitForURL("**/#tasks");
+  await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
   await homeSidebar.waitFor({ state: "hidden" });
+  await page.goto(base + "/#home");
   await page.waitForFunction(() => document.querySelector(".home-hero-art")?.naturalWidth > 0);
   const recent = home.getByRole("region", { name: "最近对话", exact: true });
   await recent.getByRole("link", { name: "整理产品方案", exact: true }).waitFor();
@@ -678,6 +697,19 @@ try {
     await main.getByRole("heading", { name: title, exact: true }).waitFor();
     assert.equal((await main.innerText()).trim(), title);
     assert.ok(await main.evaluate(element => element.scrollWidth <= element.clientWidth));
+    if (route === "more") {
+      assert.ok(await main.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const workspace = element.closest(".workspace").getBoundingClientRect();
+        const toolbar = document.querySelector(".workspace > .topbar");
+        const style = getComputedStyle(toolbar);
+        const mobile = matchMedia("(max-width: 760px)").matches;
+        return Math.abs(bounds.top + scrollY) < 1 && bounds.height >= innerHeight - 1 &&
+          Math.abs(bounds.left - workspace.left) < 1 && Math.abs(bounds.right - workspace.right) < 1 &&
+          style.borderBottomWidth === "0px" &&
+          (mobile ? style.position === "absolute" && toolbar.querySelector("[data-menu-button]") : style.display === "none");
+      }), "More should fill the workspace without the empty toolbar or its divider");
+    }
   };
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
@@ -1570,6 +1602,7 @@ try {
     await homeSidebar.waitFor();
     assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
     assert.ok(await homeNewChat.evaluate(button => document.activeElement === button && document.querySelector(".main").inert));
+    await homeHistoryShortcut.waitFor();
     await homeResize.press("End");
     assert.ok(await homeSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
     await page.locator(".home-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
@@ -1706,13 +1739,20 @@ try {
 
   }
   await page.setViewportSize({ width: 1440, height: 960 });
+  const themeChoices = page.getByRole("group", { name: "界面主题", exact: true });
   const selectTheme = async name => {
     await page.locator('#sidebar a.sidebar-settings').click();
+    await themeChoices.waitFor();
+    assert.deepEqual(await themeChoices.getByRole("button").allTextContents(), ["浅色", "深色", "系统"]);
     const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
-    await page.getByRole("button", { name, exact: true }).click();
+    const choice = themeChoices.getByRole("button", { name, exact: true });
+    await choice.click();
     assert.ok((await saved).ok());
+    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    assert.equal(await themeChoices.locator('button[aria-pressed="true"]').count(), 1);
   };
   await selectTheme("深色");
+  assert.equal(await themeChoices.locator('[aria-pressed="true"] .icon').evaluate(icon => getComputedStyle(icon).backgroundImage), siteAccent);
   await dataCenterNav.click();
   await dataCenterTitle.hover();
   await dataCenterSidebar.waitFor({ state: "hidden" });
@@ -1825,6 +1865,15 @@ try {
     }));
   }
   await page.screenshot({ path: path.join(output, "settings-sidebars-light.png") });
+  await selectTheme("系统");
+  for (const colorScheme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme });
+    await page.waitForFunction(mode => document.body.dataset.theme === mode, colorScheme);
+    assert.equal(await themeChoices.getByRole("button", { name: "系统", exact: true }).getAttribute("aria-pressed"), "true");
+  }
+  await page.screenshot({ path: path.join(output, "workbench-theme-system.png") });
+  await selectTheme("浅色");
+  await page.emulateMedia({ colorScheme: null });
   await page.goto(base + "/#chat/" + olderSessionId);
   await page.locator("#messages .message").nth(3).waitFor();
   await conversationActions.locator("summary").click();
@@ -1885,6 +1934,7 @@ try {
     assert.equal(await languagePicker.inputValue(), "en");
     await settingsPage.locator('#sidebar nav a[href="#home"]').click();
     await settingsPage.getByRole("heading", { name: "Home", exact: true }).waitFor();
+    await settingsPage.locator("#home-sidebar").getByText("Conversation space", { exact: true }).waitFor();
     await settingsPage.getByRole("region", { name: "Pending tasks", exact: true }).waitFor();
     await settingsPage.locator('#sidebar a[href="#creation"]').click();
     await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
