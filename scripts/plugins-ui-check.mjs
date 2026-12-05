@@ -69,7 +69,9 @@ try {
   assert.equal((await fetch(base + '/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).status, 200);
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  const page = await context.newPage(), errors = [];
+  let page = await context.newPage();
+  const errors = [];
+  context.on('page', tab => tab.on('pageerror', error => errors.push(error.message)));
   const openNewConversation = async () => {
     await page.locator('#sidebar a[href="#creation"]').click();
     await page.locator('#creation-sidebar .sidebar-new-chat').click();
@@ -83,8 +85,13 @@ try {
   await page.goto(base + '/#plugins', { waitUntil: 'networkidle' });
   await page.locator('#public-login').click();
   await page.locator('#auth-account').fill('admin'); await page.locator('#auth-password').fill(password);
-  await page.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click();
-  await page.locator('.server-access[open]').waitFor({ state: 'hidden' });
+  const [workspace] = await Promise.all([
+    context.waitForEvent('page'),
+    page.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click(),
+  ]);
+  await page.close();
+  page = pageForFailure = workspace;
+  await page.locator('#sidebar').waitFor();
   await page.goto(base + '/#settings');
   const versions = page.getByRole('region', { name: '版本与更新', exact: true });
   const update = versions.getByRole('link', { name: '检查更新', exact: true });

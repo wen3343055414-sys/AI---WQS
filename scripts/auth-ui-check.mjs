@@ -38,9 +38,14 @@ try {
   const newerSessionId = recordExchange(initial.state, "", "规划本周工作", "AI 对话", "2026-11-15T03:00:00.000Z");
   const saved = await fetch(base + "/api/workspace", { method: "PUT", headers: { Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ state: initial.state, baseRevision: initial.revision }) });
   assert.equal(saved.status, 200);
-  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  browser = await chromium.launch({
+    channel: "chrome", headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    ignoreDefaultArgs: ["--disable-popup-blocking"],
+  });
   const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
-  await context.addInitScript(state => localStorage.setItem("zhizuotai.workspace.v1", JSON.stringify(state)), initial.state);
+  await context.addInitScript(({ origin, workspace }) => {
+    if (location.origin === origin) localStorage.setItem("zhizuotai.workspace.v1", JSON.stringify(workspace));
+  }, { origin: base, workspace: initial.state });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -50,6 +55,37 @@ try {
   const openLogin = async () => {
     await page.locator("#public-login").click();
     await page.locator(".server-access[open]").waitFor();
+  };
+  const submitToWorkspace = async (label, { blocked = false, check } = {}) => {
+    const before = new URL(page.url());
+    const submit = modal.getByRole("button", { name: label, exact: true });
+    let opener = submit;
+    if (blocked) {
+      await page.evaluate(() => { window.open = () => null; });
+      await submit.click();
+      opener = portal.getByRole("link", { name: "在新标签页打开工作台" });
+      await opener.waitFor();
+      assert.equal(await opener.getAttribute("target"), "_blank");
+      assert.equal(context.pages().length, 1);
+    }
+    const [workspace] = await Promise.all([context.waitForEvent("page"), opener.click()]);
+    workspace.on("pageerror", error => errors.push(error.message));
+    await workspace.locator("#sidebar").waitFor();
+    await modal.waitFor({ state: "hidden" });
+    assert.equal(await portal.isVisible(), true);
+    assert.equal(await page.locator("#app").isVisible(), false);
+    before.searchParams.set("view", "website");
+    assert.equal(page.url(), before.href);
+    const destination = new URL(workspace.url());
+    assert.equal(destination.origin, before.origin);
+    assert.equal(destination.hash, before.hash || "#home");
+    assert.equal(destination.searchParams.has("view"), false);
+    assert.equal(await workspace.evaluate(() => window.opener), null);
+    await check?.(workspace);
+    await workspace.close();
+    // Continue the remaining workbench checks in the test's original Page object.
+    await page.goto(destination.href);
+    await page.locator("#sidebar").waitFor();
   };
   await portal.waitFor();
   const siteAccent = await portal.locator(".atlas-button-primary").first().evaluate(button =>
@@ -211,6 +247,12 @@ try {
   assert.doesNotMatch(await modal.innerText(), /本机|服务器|数据库/);
   assert.equal(await page.locator("#auth-account").inputValue(), "");
   await page.screenshot({ path: path.join(output, "register-desktop.png") });
+  await modal.getByRole("button", { name: "返回首页", exact: true }).click();
+  await query.fill("DeepSeek");
+  await query.scrollIntoViewIfNeeded();
+  const websiteScroll = await page.evaluate(() => scrollY);
+  assert.ok(websiteScroll > 0);
+  await page.locator("#public-register").click();
   await page.locator("#auth-account").fill("bob");
   await page.locator("#auth-email").fill("bob@example.test");
   await page.locator("#auth-password").fill(bobPassword);
@@ -219,8 +261,18 @@ try {
   await page.getByRole("alert").filter({ hasText: "两次输入的密码不一致" }).waitFor();
   assert.ok(await page.locator("#auth-confirm").evaluate(element => element === document.activeElement));
   await page.locator("#auth-confirm").fill(bobPassword);
-  await page.getByRole("button", { name: "注册并登录", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".server-access").open);
+  await submitToWorkspace("注册并登录", { async check(workspace) {
+    assert.equal((await (await workspace.request.get(base + "/api/status")).json()).user.account, "bob");
+    assert.equal(await query.inputValue(), "DeepSeek");
+    assert.equal(await page.evaluate(() => scrollY), websiteScroll);
+    await page.reload();
+    await portal.waitFor();
+    assert.equal(await page.locator("#app").isVisible(), false);
+    const [reopened] = await Promise.all([context.waitForEvent("page"), page.locator("#public-register").click()]);
+    await reopened.locator("#sidebar").waitFor();
+    await reopened.close();
+    assert.equal(await portal.isVisible(), true);
+  } });
   await page.goto(base + "/#prompts");
   assert.equal(await page.getByRole("heading", { name: "原有工作空间记录", exact: true }).count(), 0);
   await page.getByRole("button", { name: "新建提示词", exact: true }).click();
@@ -238,8 +290,7 @@ try {
   await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
   await page.locator("#auth-email").fill("bob@example.test");
   await page.locator("#auth-password").fill(bobPassword);
-  await modal.getByRole("button", { name: "登录", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".server-access").open);
+  await submitToWorkspace("登录");
   await page.goto(base + "/#prompts");
   await page.getByRole("heading", { name: "Bob 的独立提示词", exact: true }).waitFor();
   await logout();
@@ -247,8 +298,7 @@ try {
   await page.locator("#auth-account").fill("admin");
   await page.getByLabel("记住账号", { exact: true }).check();
   await page.locator("#auth-password").fill(password);
-  await modal.getByRole("button", { name: "登录", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".server-access").open);
+  await submitToWorkspace("登录");
   await page.goto(base + "/#prompts");
   await page.getByRole("heading", { name: "原有工作空间记录", exact: true }).waitFor();
   assert.equal(await page.getByRole("heading", { name: "Bob 的独立提示词", exact: true }).count(), 0);
@@ -262,8 +312,7 @@ try {
   assert.equal(await page.getByLabel("记住账号", { exact: true }).isChecked(), true);
   await page.getByLabel("记住账号", { exact: true }).uncheck();
   await page.locator("#auth-password").fill(password);
-  await modal.getByRole("button", { name: "登录", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".server-access").open);
+  await submitToWorkspace("登录", { blocked: true });
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.auth.preferences.v1")), null);
   const assertSidebarHeaderToggle = async () => {
     const toggle = page.locator("#sidebar .sidebar-header > [data-menu-button]");
@@ -1391,6 +1440,8 @@ try {
   await modal.getByRole("button", { name: "登录", exact: true }).click();
   await modal.getByRole("alert").filter({ hasText: "账号或密码不正确" }).waitFor();
   assert.equal((await status()).authenticated, false);
+  assert.equal(context.pages().length, 1);
+  assert.equal(new URL(page.url()).searchParams.has("view"), false);
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "hidden" });
   await portal.waitFor();
@@ -1398,8 +1449,7 @@ try {
   await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
   await page.locator("#auth-email").fill("bob@example.test");
   await page.locator("#auth-password").fill(bobPassword);
-  await modal.getByRole("button", { name: "登录", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".server-access").open);
+  await submitToWorkspace("登录");
   await page.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "bob");
   assert.equal(await page.locator("[data-current-email]").innerText(), "bob@example.test");
   const bobFeatures = await (await context.request.get(base + "/api/workspace")).json();
@@ -1415,8 +1465,7 @@ try {
   await page.locator("#auth-email").fill("charlie@example.test");
   await page.locator("#auth-password").fill(bobPassword);
   await page.locator("#auth-confirm").fill(bobPassword);
-  await page.getByRole("button", { name: "注册并登录", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".server-access").open);
+  await submitToWorkspace("注册并登录");
   await page.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "charlie");
   const charlieState = await (await context.request.get(base + "/api/workspace")).json();
   assert.ok(!JSON.stringify(charlieState.state).includes("Bob 的独立提示词"));
@@ -1512,8 +1561,7 @@ try {
   await page.getByRole("tab", { name: "账号密码", exact: true }).click();
   await page.locator("#auth-account").fill("admin");
   await page.locator("#auth-password").fill(password);
-  await modal.getByRole("button", { name: "登录", exact: true }).click();
-  await page.waitForFunction(() => !document.querySelector(".server-access").open);
+  await submitToWorkspace("登录");
   assert.equal(await page.locator("[data-current-account]").innerText(), "admin");
   await page.goto(base + "/#prompts");
   await page.getByRole("heading", { name: "原有工作空间记录", exact: true }).waitFor();

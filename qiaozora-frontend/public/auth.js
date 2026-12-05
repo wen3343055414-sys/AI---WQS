@@ -233,7 +233,8 @@ export class AuthDialog {
     button.querySelector("span").textContent = registration ? "正在创建账号…" : "正在登录…";
     this.error("");
     try {
-      await this.request(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const session = await this.request(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      await this.onAuthenticated(session);
       if (!registration && method !== "sms") {
         try {
           if (this.remember) {
@@ -242,9 +243,8 @@ export class AuthDialog {
           } else localStorage.removeItem(rememberedKey);
         } catch {}
       }
-      if (registration || this.cancellable) this.registrationDrafts = {};
+      this.registrationDrafts = {};
       form.reset();
-      await this.onAuthenticated();
     } catch (error) {
       this.error(this.friendly(error));
       if (!registration && error.status === 401 && form.isConnected) form.elements.password?.focus();

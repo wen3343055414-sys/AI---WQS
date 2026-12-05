@@ -14,7 +14,10 @@ export class WorkspaceSync {
   constructor(callbacks) {
     Object.assign(this, { callbacks, mode: "connecting", authenticated: false, revision: 0, sequence: 0, version: "", pending: null, conflict: null, busy: false, authCycle: 0, accountActionBusy: false, label: "正在连接" });
     this.accountDrafts = new Map();
-    this.auth = new AuthDialog({ request: (...args) => this.request(...args), onAuthenticated: () => this.connect() });
+    this.auth = new AuthDialog({
+      request: (...args) => this.request(...args),
+      onAuthenticated: session => this.finishWebsiteLogin(session),
+    });
     this.dialog = this.auth.element;
     this.home = new PublicHome(document.querySelector("#public-home"), {
       login: register => this.openLogin(register),
@@ -66,10 +69,54 @@ export class WorkspaceSync {
     this.auth.close();
     this.home.show(mode, setupRequired);
   }
-  openLogin(register) {
-    if (this.mode !== "server" || this.authenticated || this.connecting) return;
+  async openLogin(register) {
+    if (this.mode !== "server" || this.authenticated || this.connecting || this.auth.busy) return;
+    if (this.lastStatus?.authenticated) {
+      this.connecting = true;
+      try {
+        this.lastStatus = await this.request("/api/status");
+        if (this.lastStatus.authenticated && Number.isSafeInteger(this.lastStatus.user?.id)) {
+          this.openWorkspaceTab();
+          return;
+        }
+        this.home.setWorkspaceLink();
+      } catch (error) {
+        this.callbacks.onNotice?.(error.message, true);
+        return;
+      } finally {
+        this.connecting = false;
+      }
+    }
     this.auth.open({ register, legacyAccount: this.lastStatus?.legacyAccount,
       smsEnabled: this.lastStatus?.authMethods?.sms, cancellable: true });
+  }
+  async finishWebsiteLogin(session) {
+    const status = await this.request("/api/status");
+    if (session?.authenticated !== true || status.mode !== "server" || status.authenticated !== true ||
+        !Number.isSafeInteger(status.user?.id) || status.user.id !== session.user?.id) {
+      throw Object.assign(new Error("登录会话未建立，请重新登录。"), { status: 401 });
+    }
+    this.lastStatus = status;
+    this.auth.close();
+    this.openWorkspaceTab();
+  }
+  openWorkspaceTab() {
+    const websiteUrl = new URL(location.href);
+    const workspaceUrl = new URL(websiteUrl);
+    if (workspaceUrl.searchParams.get("view") === "website") workspaceUrl.searchParams.delete("view");
+    if (!workspaceUrl.hash) workspaceUrl.hash = "#home";
+    websiteUrl.searchParams.set("view", "website");
+    history.replaceState(history.state, "", websiteUrl);
+
+    // Detach the opener before navigation while retaining the handle needed to detect popup blocking.
+    const tab = window.open("", "_blank");
+    if (!tab || tab.closed) {
+      this.home.setWorkspaceLink(workspaceUrl.href);
+      return;
+    }
+    tab.opener = null;
+    tab.location.replace(workspaceUrl.href);
+    this.home.setWorkspaceLink();
   }
   unlock() {
     const onPublicHome = !this.home.root.hidden;
@@ -93,7 +140,7 @@ export class WorkspaceSync {
     }
   }
   async connect() {
-    if (this.connecting || this.busy || this.accountActionBusy) return;
+    if (this.connecting || this.busy || this.accountActionBusy || this.auth.busy) return;
     this.connecting = true;
     const cycle = ++this.authCycle;
     const previousIdentity = this.identity;
@@ -102,9 +149,10 @@ export class WorkspaceSync {
       await configureApi();
       const response = await apiFetch("/api/status", { signal: AbortSignal.timeout(5000) });
       if (cycle !== this.authCycle) return;
+      const websiteOnly = new URLSearchParams(location.search).get("view") === "website";
       if (response.status === 404 && usingDefaultApi() && (this.mode === "connecting" || this.mode === "local")) {
         this.mode = "local";
-        if (location.hash) this.unlock();
+        if (location.hash && !websiteOnly) this.unlock();
         else this.showHome("demo");
         this.status("静态版 · 浏览器保存");
         return;
@@ -118,8 +166,12 @@ export class WorkspaceSync {
       this.callbacks.onPlatform?.(status.platform);
       this.serverId = status.serverId;
       this.version = status.version;
-      this.authenticated = status.authenticated;
-      if (!status.authenticated) { this.status("请登录账号"); this.showHome("guest", status.setupRequired); return; }
+      this.authenticated = status.authenticated && !websiteOnly;
+      if (!this.authenticated) {
+        this.status(status.authenticated ? "已登录" : "请登录账号");
+        this.showHome("guest", status.setupRequired);
+        return;
+      }
       if (!status.user || !Number.isSafeInteger(status.user.id)) throw new Error("登录信息无法识别，请刷新重试。");
       this.user = status.user;
       this.identity = status.serverId + "." + status.user.id;
