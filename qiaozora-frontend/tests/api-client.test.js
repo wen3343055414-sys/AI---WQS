@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { createServer } from "node:http";
 import test from "node:test";
 import { apiFetch, normalizeApiBase } from "../public/api-client.js";
 import { createFrontendServer } from "../scripts/serve.mjs";
@@ -40,4 +41,18 @@ test("a frontend with no API process serves the original published HTML and stat
   for (const route of ["/admin/index.html", "/config.json", "/.env", "/src/server.js"]) {
     assert.equal((await fetch(base + route)).status, 404);
   }
+});
+
+test("the frontend proxy records the connected peer as the client address", async t => {
+  const backend = createServer((request, response) => response.end(request.headers["x-qiaozora-client-ip"]));
+  const address = async server => {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+    return "http://127.0.0.1:" + server.address().port;
+  };
+  const frontend = await address(createFrontendServer({ api: await address(backend) }));
+  const result = await fetch(frontend + "/api/v1/status", { headers: { "X-Qiaozora-Client-IP": "192.0.2.8" } });
+  assert.equal(result.status, 200);
+  assert.equal(await result.text(), "127.0.0.1");
 });

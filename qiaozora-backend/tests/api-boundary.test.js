@@ -42,6 +42,12 @@ test("versioned and legacy API paths share authentication, revisions and conflic
   for (const headers of [{ ...preflight.headers, Origin: denied }, { ...preflight.headers, "Access-Control-Request-Headers": "x-unneeded" }]) {
     assert.equal((await request("/api/v1/workspace", { ...preflight, headers })).status, 403);
   }
+  const bearer = { ...preflight, headers: { ...preflight.headers, "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "authorization, content-type" } };
+  const completions = await request("/api/v1/chat/completions", bearer);
+  assert.equal(completions.status, 204);
+  assert.match(completions.headers.get("access-control-allow-headers"), /Authorization/);
+  assert.equal((await request("/api/v1/chat", bearer)).status, 403);
   const unmatched = await request("/api/v2/health");
   assert.equal(unmatched.status, 404);
   assert.equal((await unmatched.json()).error, "api_version_unsupported");
@@ -81,7 +87,10 @@ test("gateway allowance is limited to documented browser routes and methods", ()
   assert.deepEqual(publicWorkbenchMethods("/api/v1/workflows/workflow-example/run"), ["GET", "HEAD", "POST"]);
   assert.deepEqual(publicWorkbenchMethods("/api/automation/rules/rule-" + "a".repeat(36) + "/run"), ["POST"]);
   assert.deepEqual(publicWorkbenchMethods("/api/v1/materials/material_" + "a".repeat(32)), ["GET", "HEAD", "DELETE"]);
-  for (const route of ["/api/v1/setup", "/api/v1/model-providers", "/api/v2/status", "/api/v1/../status"]) {
+  assert.deepEqual(publicWorkbenchMethods("/api/v1/chat/completions"), ["POST"]);
+  assert.deepEqual(publicWorkbenchMethods("/api/v1/platform/orders"), ["GET", "POST"]);
+  for (const route of ["/api/v1/setup", "/api/v1/model-providers", "/api/v2/status", "/api/v1/../status",
+    "/api/internal/platform/users", "/api/v1/internal/platform/users", "/api/v1/console/users"]) {
     assert.equal(publicWorkbenchMethods(route), undefined);
   }
   assert.throws(() => apiBoundary({ sameSite: "None", secure: false }));

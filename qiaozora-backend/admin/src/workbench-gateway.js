@@ -67,6 +67,8 @@ export function createWorkbenchGateway({ upstreamOrigin = 'http://127.0.0.1:3000
       }
       const headers = { host };
       for (const name of REQUEST_HEADERS) if (typeof request.headers[name] === 'string') headers[name] = request.headers[name];
+      if (legacyPath(rawPath) === '/api/chat/completions' && /^Bearer sk-qz-[a-f0-9]{64}$/i.test(request.headers.authorization || ''))
+        headers.authorization = request.headers.authorization;
       const session = request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1];
       if (session) headers.cookie = `wqs_session=${session}`;
       const route = legacyPath(rawPath);

@@ -119,6 +119,8 @@ export class ModelClient {
     // Keep the original owner's persisted request IDs compatible. New accounts
     // use independent cache and gateway IDs even when a caller reuses an ID.
     if (options?.signal?.aborted) throw new HttpError(409, 'model_cancelled', '模型生成已停止。');
+    const account = userId ?? this.store.legacyId();
+    if (account !== null && this.store.platform.isBlocked(account)) throw new HttpError(403, 'account_blocked', '账号已封禁。');
     const requestId = userId === undefined ? input.requestId : modelRequestKey(userId, input.requestId);
     const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const saved = this.store.db.prepare('SELECT fingerprint,response FROM model_replies WHERE request_id=?').get(requestId);
@@ -132,11 +134,14 @@ export class ModelClient {
       return active.promise;
     }
     if (this.active.size >= 2) throw new HttpError(429, 'chat_busy', '模型正在回复，请等待完成。');
-    const account = userId ?? this.store.legacyId();
     const started = Date.now();
     const requested = this.requestedModel(input.modelKey);
-    if (account !== null) this.store.modelUsage.start(account, requestId, source, requested, started);
-    const promise = this.request('/chat', { ...input, requestId }, options).then(result => this.store.transaction(() => {
+    const tier = account !== null ? this.store.platform.allowModelUse(account, options?.apiKeyId) : undefined;
+    if (account !== null) this.store.transaction(() => {
+      this.store.modelUsage.start(account, requestId, source, requested, started);
+      this.store.platform.noteModelUse(options?.apiKeyId, requestId, started);
+    });
+    const promise = this.request('/chat', { ...input, requestId, ...(tier ? { tier } : {}) }, options).then(result => this.store.transaction(() => {
       if (account !== null && !this.store.db.prepare('SELECT 1 FROM users WHERE id=?').get(account))
         throw new HttpError(401, 'authentication_required', '账号已注销。');
       const reply = { ...result, requestId: input.requestId };
@@ -145,7 +150,10 @@ export class ModelClient {
       if (account !== null) this.store.modelUsage.finish(account, requestId, requested, started, reply);
       return reply;
     }), error => {
-      if (account !== null) this.store.modelUsage.finish(account, requestId, requested, started, null, error);
+      if (account !== null) {
+        this.store.modelUsage.finish(account, requestId, requested, started, null, error);
+        if (error?.code !== 'model_cancelled') this.store.platform.apiFailure(account);
+      }
       throw error;
     }).finally(() => this.active.delete(requestId));
     this.active.set(requestId, { fingerprint, promise });

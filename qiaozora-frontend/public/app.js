@@ -2538,7 +2538,7 @@ function render() {
   document.querySelector(".skip-link").textContent = t("跳到主要内容");
   const title = t(internalPageTitles[page] || nav.find((n) => n[0] === page)[1]);
   const project = page === "projects" ? promptProject(current.id) : null;
-  document.title = [project?.name, title, PRODUCT_NAME].filter(Boolean).join(" · ");
+  document.title = [project?.name, title, sync?.lastStatus?.platform?.name || PRODUCT_NAME].filter(Boolean).join(" · ");
   document.body.classList.remove("sidebar-open");
   app.innerHTML = `<div class="app-shell">
     ${workspaceSidebar(page)}
@@ -4815,6 +4815,12 @@ function clearAccountView() {
   app.innerHTML = "";
   render();
 }
+const platformNotice = document.querySelector('#platform-notice');
+let platformNoticeId = '', dismissedPlatformNotice = '';
+platformNotice.querySelector('button').addEventListener('click', () => {
+  dismissedPlatformNotice = platformNoticeId;
+  platformNotice.hidden = true;
+});
 sync = new WorkspaceSync({
   onAccountChange: clearAccountView,
   onSignedOut: clearAccountView,
@@ -4824,6 +4830,15 @@ sync = new WorkspaceSync({
     render();
   },
   onNotice: toast,
+  onPlatform(platform) {
+    sync.home.setSite(platform);
+    const title = platform?.maintenance ? '工作台维护中' : platform?.push?.title || '网站公告';
+    const content = platform?.maintenance ? '工作台正在维护，请稍后重试。' : platform?.push?.body || platform?.announcement || '';
+    platformNoticeId = platform?.maintenance ? 'maintenance' : platform?.push?.id || content;
+    platformNotice.hidden = !content || platformNoticeId === dismissedPlatformNotice;
+    platformNotice.querySelector('strong').textContent = title;
+    platformNotice.querySelector('p').textContent = content;
+  },
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() {
     if (route().page === "recycle-bin") void recycleView.load();

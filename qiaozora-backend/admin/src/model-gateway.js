@@ -128,7 +128,9 @@ export class ModelGateway {
     if (this.active >= 2) throw new HttpError(429, '已有两个模型请求正在处理，请等待回复。');
     const recent = this.store.db.prepare("SELECT COUNT(*) AS n FROM model_usage WHERE started_at>? AND source='workbench'").get(new Date(Date.now() - 60_000).toISOString()).n;
     if (recent >= 20) throw new HttpError(429, '对话请求过于频繁，请稍后再试。');
-    const row = typeof this.settings.resolve === 'function' ? this.settings.resolve(input.modelKey) : this.settings.row();
+    const tier = ['免费版', '专业版', '团队版', '企业版'].includes(raw.tier) ? raw.tier : undefined;
+    const decision = source === 'workbench' && !input.modelKey ? this.policy?.choose({ tier, peak: this.active > 0, images: input.messages.some(message => message.images) }) : undefined;
+    const row = typeof this.settings.resolve === 'function' ? this.settings.resolve(input.modelKey || decision?.selected) : this.settings.row();
     if (!row || typeof this.settings.resolve !== 'function' && !this.config().ready) throw new HttpError(503, '模型接口尚未配置完整，请在服务端设置。');
     const config = JSON.parse(row.config);
     if (input.messages.some(message => message.images) && !acceptsImageInput(config))
@@ -141,6 +143,7 @@ export class ModelGateway {
     }
     const started = Date.now();
     this.store.db.prepare('INSERT INTO model_usage(request_id,fingerprint,started_at,provider,model,config_revision,source,status,provider_id,model_key) VALUES (?,?,?,?,?,?,?,?,?,?)').run(input.requestId, fingerprint, new Date(started).toISOString(), config.name, config.model, row.revision, source, 'pending', row.provider_id || null, row.model_key || null);
+    this.policy?.record(decision);
     this.active++;
     const promise = (async () => {
       let result, failure;
@@ -158,6 +161,7 @@ export class ModelGateway {
         const usage = result?.usage || failure?.usage;
         this.store.db.prepare('UPDATE model_usage SET finished_at=?,status=?,error_message=?,prompt_tokens=?,completion_tokens=?,total_tokens=?,cached_tokens=?,reasoning_tokens=?,latency_ms=? WHERE request_id=?').run(new Date().toISOString(), failure ? 'failed' : 'success', failure?.message || null, usage?.promptTokens ?? null, usage?.completionTokens ?? null, usage?.totalTokens ?? null, usage?.cachedTokens ?? null, usage?.reasoningTokens ?? null, Date.now() - started, input.requestId);
         this.active--;
+        if (failure && !signal?.aborted) this.onFailure?.();
       }
     })();
     this.cache.set(input.requestId, { promise });

@@ -3594,3 +3594,23 @@ body[data-theme="light"] :is(.sidebar, .page-sidebar) .nav-link.active::after { 
 .account-delete-disclosure ul { margin: 0 0 16px; padding-inline-start: 23px; }
 .account-delete-disclosure li + li { margin-top: 5px; }
 .account-delete-disclosure .dialog-actions { justify-content: flex-end; margin-top: 17px; }
+
+.platform-notice {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  display: flex;
+  align-items: flex-start;
+  gap: .85rem;
+  width: min(26rem, calc(100vw - 2rem));
+  padding: .85rem 1rem;
+  color: #132032;
+  background: #f3fdff;
+  border: 1px solid #b5dde7;
+  border-radius: .65rem;
+  box-shadow: 0 5px 22px #0d23332e;
+}
+.platform-notice[hidden] { display: none; }
+.platform-notice p { margin: .3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.platform-notice button { margin-left: auto; border: 0; background: transparent; color: inherit; font-size: 1.2rem; cursor: pointer; }

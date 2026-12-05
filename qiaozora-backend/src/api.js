@@ -14,6 +14,8 @@ import { TaskOrchestrator } from "./chat-orchestrator.js";
 import { searchReferences } from "./chat-search.js";
 import { Accounts, loginDevice, PROFILE_REQUEST_LIMIT } from "./accounts.js";
 import { retainsLegacyModelIds } from "./model-client.js";
+import { accountPlatform, internalPlatform, publicCompletion } from "./platform-api.js";
+import { platformIp } from "./platform-store.js";
 import { PRODUCT_NAME } from "./domain/product.js";
 import { apiBoundary, legacyPath } from "./http/boundary.js";
 import { workbenchOpenApi } from "./http/contract.js";
@@ -68,7 +70,8 @@ function serveMaterial(request, response, file) {
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
   intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient),
   chatRooms = new TaskOrchestrator(store, modelClient), automation = new AutomationCenter(store, workflows),
-  boundary = apiBoundary() } = {}) {
+  boundary = apiBoundary(), platformTokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE,
+  trustFrontendProxy = process.env.QIAOZORA_TRUST_FRONTEND_PROXY === "1" } = {}) {
   const accounts = new Accounts(store);
   const attempts = new Map();
   function checkAttempts(key) {
@@ -100,6 +103,13 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       if (complete) return true;
       if (status) throw new HttpError(status, error, message);
       if (pathname === "/api/openapi.json" && readOnly) { json(200, workbenchOpenApi); return true; }
+      const platform = store.platform;
+      const url = new URL(request.url, "http://localhost");
+      url.pathname = pathname;
+      if (pathname.startsWith("/api/internal/platform/")) {
+        json(200, await internalPlatform(platform, request, url, readJson, platformTokenFile));
+        return true;
+      }
       if (pathname === "/api/health") {
         if (!readOnly) { response.setHeader("Allow", "GET, HEAD"); throw new HttpError(405, "method_not_allowed", "Method not allowed"); }
         json(200, { status: "ok", app: "AI---WQS", product: PRODUCT_NAME }); return true;
@@ -109,7 +119,26 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       const authenticated = Boolean(user);
       const setSession = value => response.setHeader("Set-Cookie", boundary.cookie(value));
       if (pathname === "/api/status" && readOnly) {
-        json(200, { mode: "server", setupRequired: !store.hasOwner(), authenticated, version, serverId: store.instanceId(), user, legacyAccount: store.legacyLoginHint(), authMethods: { account: true, email: true, sms: false } }); return true;
+        json(200, { mode: "server", setupRequired: !store.hasOwner(), authenticated, version, serverId: store.instanceId(), user, legacyAccount: store.legacyLoginHint(), authMethods: { account: true, email: true, sms: false }, platform: platform.publicInfo() }); return true;
+      }
+      const ip = platformIp(request, trustFrontendProxy);
+      platform.checkNetwork(ip);
+      if (pathname === "/api/logout" && method === "POST") { store.logout(token); setSession(""); json(200, { authenticated: false }); return true; }
+      if (platform.site().maintenance) throw new HttpError(503, "maintenance", "工作台正在维护，请稍后重试。");
+      if (pathname === "/api/chat/completions" && method === "POST") {
+        const controller = new AbortController();
+        response.once("close", () => { if (!response.writableEnded) controller.abort(); });
+        json(200, await publicCompletion(platform, modelClient, request, readJson, controller.signal, ip));
+        return true;
+      }
+      if (readOnly && pathname === "/api/platform/content") {
+        if (url.searchParams.has("id")) json(200, platform.postDetail(url.searchParams.get("id"), true));
+        else {
+          url.searchParams.set("status", "已上架");
+          const { rows, total, page, pages } = platform.content(url.searchParams);
+          json(200, { rows, total, page, pages });
+        }
+        return true;
       }
       if (["/api/sms/send", "/api/login/sms"].includes(pathname) && method === "POST") {
         await readJson(request);
@@ -122,6 +151,7 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
         let signedIn, methodLabel = "register";
         if (pathname === "/api/setup") signedIn = store.setup(body.password);
         else if (pathname === "/api/register") {
+          platform.checkRegistration(ip);
           recordAttempt(key);
           signedIn = store.register(body);
         } else {
@@ -141,8 +171,12 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
         json(pathname === "/api/register" ? 201 : 200, { authenticated: true, user: signedIn });
         return true;
       }
-      if (pathname === "/api/logout" && method === "POST") { store.logout(token); setSession(""); json(200, { authenticated: false }); return true; }
       if (!authenticated) throw new HttpError(401, "authentication_required", "请先登录账号。");
+      if (pathname.startsWith("/api/platform/")) {
+        const body = method === "POST" ? await readJson(request, 24000) : undefined;
+        json(200, accountPlatform(platform, user, request, url, body));
+        return true;
+      }
       if (readOnly && pathname === "/api/account") { json(200, accounts.details(user)); return true; }
       if (readOnly && ["/api/account/sessions", "/api/account/login-history"].includes(pathname)) {
         json(200, accounts.loginRecords(user, token, pathname.endsWith("/login-history"))); return true;
@@ -378,7 +412,10 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       }
       throw new HttpError(404, "not_found", "接口不存在。");
     } catch (error) {
-      if (error instanceof HttpError) json(error.status, { error: error.code, message: error.message, ...error.extra });
+      if (error instanceof HttpError) {
+        const detail = pathname === "/api/chat/completions" ? { error: { code: error.code, message: error.message } } : { error: error.code, message: error.message, ...error.extra };
+        if (!response.destroyed) json(error.status, detail);
+      }
       else { console.error("API error:", error.name); json(500, { error: "server_error", message: "服务器暂时无法完成操作，已有修改仍保留在当前页面。" }); }
       return true;
     }

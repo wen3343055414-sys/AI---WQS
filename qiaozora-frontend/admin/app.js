@@ -101,7 +101,9 @@ async function api(url, options = {}) {
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401 && authenticated) { authenticated = false; showAuth(false); }
-    throw new Error(data.message || '请求未完成，请稍后重试。');
+    const error = new Error(data.message || '请求未完成，请稍后重试。');
+    error.code = data.code;
+    throw error;
   }
   return data;
 }
@@ -113,6 +115,7 @@ function showAuth(setup) {
   document.title = productTitle;
   setupRequired = setup; $('auth-view').hidden = false; $('app-view').hidden = true; $('auth-form').hidden = false;
   $('confirm-field').hidden = !setup; $('password-confirm').required = setup;
+  $('otp-field').hidden = true; $('otp-code').value = '';
   $('password').setAttribute('autocomplete', setup ? 'new-password' : 'current-password');
   setMenu(false);
   $('auth-title').textContent = setup ? '设置管理密码' : '登录';
@@ -139,9 +142,12 @@ $('auth-form').addEventListener('submit', async event => {
   submit.disabled = true;
   submit.textContent = '正在登录…';
   try {
-    const result = await api(setupRequired ? '/api/setup' : '/api/login', { method: 'POST', body: JSON.stringify({ password }) });
+    const result = await api(setupRequired ? '/api/setup' : '/api/login', { method: 'POST', body: JSON.stringify({ password, code: $('otp-code').value }) });
     csrf = result.csrf; $('password').value = ''; $('password-confirm').value = ''; await enter();
-  } catch (error) { $('auth-error').textContent = error.message; }
+  } catch (error) {
+    $('auth-error').textContent = error.message;
+    if (error.code === 'admin_otp_required') { $('otp-field').hidden = false; $('otp-code').focus(); }
+  }
   finally { submit.disabled = false; submit.textContent = label; }
 });
 $('logout').addEventListener('click', async () => { if (currentPage === 'websites' && !websiteUI.canLeave()) return; try { await api('/api/logout', { method: 'POST', body: '{}' }); authenticated = false; csrf = ''; showAuth(false); } catch (error) { toast(error.message); } });
