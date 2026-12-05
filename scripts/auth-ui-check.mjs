@@ -462,8 +462,25 @@ try {
   await page.keyboard.press("Enter");
   await waitDesktopSidebar(true);
   assert.ok(await sidebarToggle.evaluate(element => element === document.activeElement), "Focus remains on the logo after expanding");
+  await page.evaluate(() => {
+    window.logoTrace = [];
+    for (const type of ["keydown", "keyup", "click"]) document.addEventListener(type, event => {
+      window.logoTrace.push({ type, key: event.key, target: event.target.className, prevented: event.defaultPrevented,
+        collapsed: document.body.classList.contains("sidebar-collapsed"), modal: document.querySelector("dialog[open]")?.className });
+    });
+  });
   await page.keyboard.press("Space");
-  await waitDesktopSidebar(false);
+  await waitDesktopSidebar(false).catch(async error => {
+    console.log("Logo activation state", await page.evaluate(() => ({
+      trace: window.logoTrace,
+      active: document.activeElement?.className,
+      body: document.body.className,
+      label: document.querySelector("[data-menu-button]")?.getAttribute("aria-label"),
+      sidebar: document.querySelector("#sidebar").getBoundingClientRect().toJSON(),
+      workspace: document.querySelector(".workspace").getBoundingClientRect().toJSON(),
+    })));
+    throw error;
+  });
   await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
   await waitDesktopSidebar(true);
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.sidebar.collapsed.v1")), "false");

@@ -18,10 +18,21 @@ export class AdminStore {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY CHECK(id=1), salt TEXT NOT NULL, hash TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS platform_staff_sessions (hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL, member TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS platform_staff_sessions_member ON platform_staff_sessions(member);
       CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, time TEXT NOT NULL, action TEXT NOT NULL, result TEXT NOT NULL, detail TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, action TEXT NOT NULL, status TEXT NOT NULL, created TEXT NOT NULL, finished TEXT, message TEXT NOT NULL, output TEXT NOT NULL);
       UPDATE jobs SET status='interrupted', finished=datetime('now'), message='管理服务重启，操作结果请以当前服务状态为准。' WHERE status='running';
     `);
+    if (this.db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'member')) {
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        this.db.exec(`INSERT OR IGNORE INTO platform_staff_sessions SELECT hash,csrf,expires,member FROM sessions WHERE member IS NOT NULL;
+          DELETE FROM sessions WHERE member IS NOT NULL;
+          ALTER TABLE sessions DROP COLUMN member;`);
+        this.db.exec('COMMIT');
+      } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    }
   }
   hasOwner() { return Boolean(this.db.prepare('SELECT 1 FROM owner WHERE id=1').get()); }
   async setup(password) {
@@ -41,18 +52,30 @@ export class AdminStore {
     const candidate = await derive(password, owner.salt, 64, { N: 32768, maxmem: 64 * 1024 * 1024 });
     return timingSafeEqual(candidate, Buffer.from(owner.hash, 'hex'));
   }
-  createSession() {
-    this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
+  createSession(member = null) {
+    const now = Date.now();
+    this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(now);
+    this.db.prepare('DELETE FROM platform_staff_sessions WHERE expires < ?').run(now);
     const token = randomBytes(32).toString('hex');
     const csrf = randomBytes(24).toString('hex');
-    this.db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(token), csrf, Date.now() + 8 * 3600_000);
+    const session = [digest(token), csrf, now + 8 * 3600_000];
+    // Previous releases recognize every row in sessions as an owner session.
+    if (member === null) this.db.prepare('INSERT INTO sessions(hash,csrf,expires) VALUES (?,?,?)').run(...session);
+    else this.db.prepare('INSERT INTO platform_staff_sessions(hash,csrf,expires,member) VALUES (?,?,?,?)').run(...session, member);
     return { token, csrf };
   }
   session(token) {
     if (!/^[a-f0-9]{64}$/.test(token || '')) return null;
-    return this.db.prepare('SELECT csrf FROM sessions WHERE hash=? AND expires>?').get(digest(token), Date.now()) || null;
+    const args = [digest(token), Date.now()];
+    return this.db.prepare('SELECT csrf,NULL AS member FROM sessions WHERE hash=? AND expires>?').get(...args) ||
+      this.db.prepare('SELECT csrf,member FROM platform_staff_sessions WHERE hash=? AND expires>?').get(...args) || null;
   }
-  logout(token) { if (token) this.db.prepare('DELETE FROM sessions WHERE hash=?').run(digest(token)); }
+  logout(token) {
+    if (!token) return;
+    const hash = digest(token);
+    this.db.prepare('DELETE FROM sessions WHERE hash=?').run(hash);
+    this.db.prepare('DELETE FROM platform_staff_sessions WHERE hash=?').run(hash);
+  }
   audit(action, result, detail = '') {
     this.db.prepare('INSERT INTO audit(time, action, result, detail) VALUES (?, ?, ?, ?)').run(timestamp(), action, result, String(detail).slice(0, 1500));
     this.db.exec('DELETE FROM audit WHERE id NOT IN (SELECT id FROM audit ORDER BY id DESC LIMIT 1000)');

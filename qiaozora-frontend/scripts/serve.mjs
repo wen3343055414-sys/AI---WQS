@@ -21,6 +21,7 @@ function forwarded(headers) {
 
 function proxy(upstream, request, response, send) {
   const headers = forwarded(request.headers);
+  headers["x-qiaozora-client-ip"] = request.socket.remoteAddress || "";
   if (upstream.protocol === "https:") headers.host = upstream.host;
   const createRequest = upstream.protocol === "https:" ? httpsRequest : httpRequest;
   const outbound = createRequest(upstream, { method: request.method, path: request.url, headers }, incoming => {
@@ -75,7 +76,7 @@ export function createFrontendServer({ admin = false, built = false, api = "", a
     }
     if (pathname === "/_health") return send(200, types[".json"], JSON.stringify({ status: "ok", version }));
     if (pathname === "/runtime-config.json") return send(200, types[".json"], config);
-    const name = pathname === "/" ? "/index.html" : pathname;
+    const name = pathname === "/" ? "/index.html" : admin && ["/operations", "/operations/"].includes(pathname) ? "/operations.html" : pathname;
     if (!files.test(name)) return send(404, types[".json"], '{"error":"Not found"}');
     const file = admin && !built && name === "/api-client.js"
       ? new URL("../public/api-client.js", import.meta.url) : new URL(name.slice(1), directory);

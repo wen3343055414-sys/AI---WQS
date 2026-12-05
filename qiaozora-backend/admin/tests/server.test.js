@@ -121,7 +121,7 @@ test('deferred checks persist as deferred and release the operation slot', async
 
 test('the admin API answers without frontend artifacts and never serves configuration or state', async t => {
   const f = await fixture(t);
-  for (const target of ['/', '/styles.css', '/qiaozora.png', '/config.json', '/data/admin.sqlite', '/src/server.js', '/.env', '/%2e%2e/config.json']) {
+  for (const target of ['/', '/operations', '/console.js', '/styles.css', '/qiaozora.png', '/config.json', '/data/admin.sqlite', '/src/server.js', '/.env', '/%2e%2e/config.json']) {
     assert.equal((await f.request(target)).status, 404);
   }
   const health = await f.request('/api/v1/health');
@@ -129,6 +129,25 @@ test('the admin API answers without frontend artifacts and never serves configur
   assert.equal(health.response.headers.get('x-qiaozora-api-version'), '1');
   assert.match(health.response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.equal((await f.request('/api/v1/openapi.json')).data.openapi, '3.1.0');
+});
+
+test('migration preserves owner sessions and keeps preview staff sessions out of the rollback schema', async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'qiaozora-admin-migration-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const preview = new AdminStore(directory);
+  const owner = preview.createSession(), staff = preview.createSession('staff-fixture');
+  preview.db.exec(`ALTER TABLE sessions ADD COLUMN member TEXT;
+    INSERT INTO sessions SELECT hash,csrf,expires,member FROM platform_staff_sessions;
+    DELETE FROM platform_staff_sessions;`);
+  preview.close();
+
+  const current = new AdminStore(directory);
+  try {
+    assert.equal(current.session(owner.token).member, null);
+    assert.equal(current.session(staff.token).member, 'staff-fixture');
+    assert.deepEqual(current.db.prepare('PRAGMA table_info(sessions)').all().map(row => row.name), ['hash', 'csrf', 'expires']);
+    assert.equal(current.db.prepare('SELECT COUNT(*) AS count FROM sessions').get().count, 1);
+  } finally { current.close(); }
 });
 
 test('model settings routes require CSRF and return only nonsecret persisted settings', async t => {

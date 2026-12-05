@@ -32,6 +32,14 @@
     "/login": {
       "post": {"operationId": "postLogin", "summary": "Start a native management session: login", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}}, "required": ["password"]}}}}}
     },
+    "/activate": {
+      "post": {"operationId": "postActivateAdministrator", "summary": "Accept a single-use administrator invitation", "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["invitation", "password"], "properties": {"invitation": {"type": "string", "writeOnly": true}, "password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}}}}}}, "responses": {"200": {"description": "Authenticated administrator session"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/console/{section}": {
+      "parameters": [{"name": "section", "in": "path", "required": true, "schema": {"enum": ["overview", "users", "models", "logs", "orders", "content", "marketing", "tickets", "keys", "channels", "routing", "risk", "finance", "settings"]}}],
+      "get": {"operationId": "getConsoleSection", "summary": "Read a platform administration section permitted by the active role", "responses": {"200": {"description": "Section data"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postConsoleSection", "summary": "Apply an action permitted by the active role", "security": [{"adminSession": [], "csrf": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["action"], "properties": {"action": {"type": "string"}}}}}}, "responses": {"200": {"description": "Action result"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
     "/overview": {
       "get": {"operationId": "getOverview", "summary": "Read administration data: overview", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
     },

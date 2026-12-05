@@ -336,3 +336,11 @@
 @media (prefers-reduced-motion: reduce) {
   .atlas *, .atlas *::before, .atlas *::after { transition-duration: 0s !important; }
 }
+
+.atlas-footer .atlas-support {
+  margin-inline-end: 1rem;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.atlas-footer .atlas-support[hidden] { display: none; }

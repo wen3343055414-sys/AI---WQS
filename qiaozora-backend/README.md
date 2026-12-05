@@ -38,6 +38,6 @@ docker build -t qiaozora-backend:0.3.0 .
 docker run --rm -p 127.0.0.1:3102:3000 -v qiaozora-workspace:/data qiaozora-backend:0.3.0
 ```
 
-数据库使用独立的 [迁移清单](db/migrations.json)。本次沿用 SQLite 基线版本和既有初始化流程。升级环境应挂载现有的持久卷，并在切换镜像前用 `node src/backup.mjs` 创建一致快照。回退时使用上一镜像并继续挂载当前数据卷。
+数据库使用独立的 [迁移清单](db/migrations.json)。平台后台沿用既有初始化流程，在现有 SQLite 中新增业务表和受限管理员的会话表。升级环境应挂载现有的持久卷，并在切换镜像前用 `node src/backup.mjs` 创建一致快照。回退时使用上一镜像并继续挂载当前数据卷。
 
 SQLite、定时任务与聊天恢复以单一后端实例管理一个数据目录，每个部署可独立提高资源配额。若直接使用本目录建立独立仓库，`v*` 标签或手动工作流可发布 GHCR 镜像。

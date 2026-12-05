@@ -13,6 +13,7 @@ services:
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-Strict}
       API_ACCESS_LOG: ${API_ACCESS_LOG:-false}
       MCP_ALLOWED_LOCAL_ORIGINS: ${MCP_ALLOWED_LOCAL_ORIGINS:-}
+      QIAOZORA_TRUST_FRONTEND_PROXY: "1"
     expose:
       - "3000"
     volumes:

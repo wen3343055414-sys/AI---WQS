@@ -47,11 +47,13 @@ export function apiBoundary({ origins = process.env.FRONTEND_ORIGINS, sameSite =
     if (request.method === "OPTIONS" && request.headers["access-control-request-method"]) {
       response.setHeader("Vary", "Origin, Access-Control-Request-Method, Access-Control-Request-Headers");
       const headers = (request.headers["access-control-request-headers"] || "").toLowerCase().split(",").map(name => name.trim()).filter(Boolean);
-      if (!fromAllowlist || !methods.has(request.headers["access-control-request-method"]) || headers.some(name => !requestHeaders.has(name))) {
+      const bearer = path === "/api/chat/completions";
+      if (!fromAllowlist || !methods.has(request.headers["access-control-request-method"]) ||
+          headers.some(name => !requestHeaders.has(name) && !(bearer && name === "authorization"))) {
         return { status: 403, error: "origin_rejected", message: "请求来源不匹配。" };
       }
       response.writeHead(204, { "Access-Control-Allow-Methods": [...methods].join(", "),
-        "Access-Control-Allow-Headers": "Content-Type, Range", "Access-Control-Max-Age": "600" });
+        "Access-Control-Allow-Headers": bearer ? "Content-Type, Range, Authorization" : "Content-Type, Range", "Access-Control-Max-Age": "600" });
       response.end();
       return { complete: true };
     }

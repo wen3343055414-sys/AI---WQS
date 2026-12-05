@@ -1,7 +1,10 @@
 {
-  "version": 1,
+  "version": 2,
   "baseline": "097727bb1e80c8db00d6579fdd4ec4a021647c0e",
   "workbench": "workspace.sqlite",
   "administration": "admin.sqlite",
-  "migrations": []
+  "migrations": [
+    {"version": 2, "workbench": "Initialize platform business tables and the model usage index in PlatformStore.",
+      "administration": "Initialize scoped administrator sessions, pricing, routing, channel and alert tables while preserving the existing owner session layout."}
+  ]
 }
