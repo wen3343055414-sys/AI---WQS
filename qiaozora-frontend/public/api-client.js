@@ -27,7 +27,7 @@ export function apiUrl(path) {
 export const usingDefaultApi = () => apiBase === defaultBase;
 
 export function apiFetch(path, options = {}) {
-  return fetch(apiUrl(path), { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(10000), ...options });
+  return fetch(apiUrl(path), { credentials: "include", cache: "no-store", ...options });
 }
 
 export function apiEvents(path) {

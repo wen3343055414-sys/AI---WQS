@@ -2710,7 +2710,7 @@ async function showMaterial(id) {
   if (item.kind === "image") preview = `<img class="material-preview" src="${fileUrl}" alt="${e(item.name)}">`;
   else if (item.kind === "video") preview = `<video class="material-preview" src="${fileUrl}" controls playsinline preload="metadata" aria-label="${e(item.name)}"></video>`;
   else if (item.size <= MAX_FILE_SIZE && ["text/plain", "text/markdown", "text/csv", "application/json"].includes(item.mime)) {
-    const response = await apiFetch(materialPath(id));
+    const response = await apiFetch(materialPath(id), { signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error("资料无法打开。");
     const content = await response.text();
     preview = `<pre class="preview-text">${e(content)}</pre>`;

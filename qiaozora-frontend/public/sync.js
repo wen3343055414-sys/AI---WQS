@@ -55,7 +55,7 @@ export class WorkspaceSync {
     this.callbacks.onStatus?.(this);
   }
   async request(path, options = {}) {
-    const response = await apiFetch(path, options);
+    const response = await apiFetch(path, { signal: AbortSignal.timeout(10000), ...options });
     let body;
     try { body = await response.json(); } catch { throw new Error("连接暂时不可用，修改仍保留在此页面。"); }
     if (!response.ok) { const error = new Error(body.message || "暂时无法完成操作，请稍后重试。"); error.status = response.status; error.body = body; throw error; }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import test from "node:test";
-import { normalizeApiBase } from "../public/api-client.js";
+import { apiFetch, normalizeApiBase } from "../public/api-client.js";
 import { createFrontendServer } from "../scripts/serve.mjs";
 
 test("public runtime configuration accepts versioned same-origin and explicit HTTPS origins", () => {
@@ -11,6 +11,16 @@ test("public runtime configuration accepts versioned same-origin and explicit HT
   assert.equal(normalizeApiBase("http://127.0.0.1:4000/api/v1"), "http://127.0.0.1:4000/api/v1");
   for (const value of ["//api.example", "https://api.example/other", "https://api.example/api?secret=1",
     "https://user:pass@api.example", "http://api.example", "javascript:alert(1)"]) assert.throws(() => normalizeApiBase(value));
+});
+
+test("the API client preserves the caller's timeout policy", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response("{}"));
+  await apiFetch("/api/model-settings/test", { method: "POST" });
+  const signal = AbortSignal.timeout(10_000);
+  await apiFetch("/api/workspace", { signal });
+  assert.equal(fetch.mock.calls[0].arguments[1].signal, undefined);
+  assert.equal(fetch.mock.calls[1].arguments[1].signal, signal);
+  assert.equal(fetch.mock.calls[0].arguments[1].credentials, "include");
 });
 
 test("a frontend with no API process serves the original published HTML and static assets", async t => {
