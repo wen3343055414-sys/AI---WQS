@@ -8,7 +8,7 @@
 - 本地聊天和云端聊天都在本仓库的实际 Git 工作副本中开发；本机发布跟随 `main`。功能开发使用任务分支或 worktree，通过 PR 审阅后合入 `main`。
 - 开始先检查 `git status`、当前分支和远端。在工作区干净时 `git fetch origin`，更新 `main` 使用 `git pull --ff-only origin main`；任务分支先检查差异再整合最新 `origin/main`。存在未提交修改时先保留并检查，不能 reset、覆盖或丢弃。
 - 并行任务使用各自分支或 worktree，完成后审阅并通过 PR 整合，不强制推送。`codex/gpt-docker-github` 是原部署分支，不再作为未来发布来源。
-- 修改应用用 `public/`、`src/`，管理服务用 `admin/`，Windows 发布与更新用 `ops/windows/`。不要修改已部署的 `releases/`、`integrated/` 或运行目录来代替源代码修改。
+- 界面源码在 `qiaozora-frontend/`，API 和管理服务在 `qiaozora-backend/`，Windows 发布与更新用 `ops/windows/`。不要修改已部署的 `releases/`、`integrated/` 或运行目录来代替源代码修改。
 - 收尾前再次检查远端是否前进，解决并验证并行变更后再推送。只有 GitHub 上可读取的提交才算同步完成。
 
 ## 工作阶段结束时
@@ -32,9 +32,9 @@
 
 ## 本机服务器
 
-- 前端为 public/，后端为 src/，部署为 compose.yaml 的 frontend/backend 服务。数据库和备份在 Docker 持久卷，不进入代码仓库。
+- 前端和后端各有项目根，各自构建镜像，可用 compose.yaml 的 frontend/backend 服务联调与部署。数据库和备份在 Docker 持久卷，不进入代码仓库。
 - 已实现独立 Windows 管理服务、真实模型调用和 Token 统计。密钥在本机 DPAPI 加密保存，工作台通过内部认证通道调用，旧演示历史保留标记。
-- 后续修改运行 `npm test`、`node scripts/check-source.mjs` 和 `npm run build`。Windows 运行 `python -m unittest discover -s tests -p 'test_windows_*.py'`，Linux 运行全部 `test_*.py`；另运行 `python -m unittest discover -s admin/tests -p 'test_*.py'`。容器改动验证 Compose 与 HTTP 行为。
+- 后续修改运行 `npm test`、`node scripts/check-source.mjs` 和 `npm run build`。Windows 运行 `python -m unittest discover -s tests -p 'test_windows_*.py'`，Linux 运行全部 `test_*.py`；另运行 `python -m unittest discover -s qiaozora-backend/admin/tests -p 'test_*.py'`。容器改动验证 Compose 与 HTTP 行为。
 - 本机只跟随安装配置的 `main` 分支。代码需经审阅合入 `main`，同一 SHA 的 push CI 成功后自动部署。PR 或开发分支通过 CI 不代表已在本机上线。
 - 数据结构变更需考虑持久化、迁移与代码回退，不自动删除数据卷或恢复旧业务数据。
 - Windows 本机更新由任务计划每分钟检查，通过同一 SHA 的 push CI 后更新 Docker 前后端和独立管理服务；管理服务保留稳定的数据目录，切换失败回退代码。Linux 原有 systemd 路径继续保留，不包含 Windows DPAPI 管理服务。

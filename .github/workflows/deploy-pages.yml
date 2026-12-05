@@ -3,11 +3,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "public/**"
-      - "src/**"
-      - "scripts/**"
-      - "tests/**"
-      - "package*.json"
+      - "qiaozora-frontend/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 permissions:
@@ -24,12 +20,16 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+          cache-dependency-path: qiaozora-frontend/package-lock.json
+      - run: npm --prefix qiaozora-frontend ci
+      - run: npm --prefix qiaozora-frontend test
+      - run: npm --prefix qiaozora-frontend run build
+        env:
+          FRONTEND_VERSION: ${{ github.sha }}
+          QIAOZORA_API_BASE: ${{ vars.QIAOZORA_API_BASE || '/api' }}
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: qiaozora-frontend/dist
   deploy:
     needs: build
     runs-on: ubuntu-latest

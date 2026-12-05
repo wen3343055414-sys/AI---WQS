@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { recordExchange } from "../public/core.js";
-import { RECYCLE_RETENTION_MS } from "../public/recycle-bin-core.js";
-import { WorkspaceStore } from "../src/store.js";
+import { recordExchange } from "../qiaozora-frontend/public/core.js";
+import { RECYCLE_RETENTION_MS } from "../qiaozora-frontend/public/recycle-bin-core.js";
+import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
 
 async function fixture(t) {
   const directory = await mkdtemp(path.join(tmpdir(), "wqs-recycle-"));

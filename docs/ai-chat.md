@@ -18,4 +18,4 @@
 
 服务端从已保存的账号会话任务启动 `POST /api/chat-runs/:taskId`。客户端用 `GET /api/chat-runs/:taskId/events` 读取运行快照和增量文本，用 `POST /api/chat-runs/:taskId/stop` 停止生成。模型调用和工具确认继续由服务端验证。
 
-运行 `npm test`、`node scripts/check-source.mjs` 和 `npm run build`。浏览器验收使用 CI 中的 `scripts/chat-center-ui-check.mjs`，通过受控模型桥接测试单聊、群聊、多成员权限、编排、停止、铺满工作区及新对话侧栏的记录隔离、折叠、调整宽度和窄屏交互。Windows 管理端若需单独检查流协议，执行 `node --test admin/tests/provider-stream.test.js`。
+运行 `npm test`、`node scripts/check-source.mjs` 和 `npm run build`。浏览器验收使用 CI 中的 `scripts/chat-center-ui-check.mjs`，通过受控模型桥接测试单聊、群聊、多成员权限、编排、停止、铺满工作区及新对话侧栏的记录隔离、折叠、调整宽度和窄屏交互。Windows 管理端若需单独检查流协议，执行 `node --test qiaozora-backend/admin/tests/provider-stream.test.js`。

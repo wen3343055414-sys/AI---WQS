@@ -1,6 +1,6 @@
 services:
   backend:
-    image: ai-wqs-backend:${APP_VERSION:-local}-models-v1
+    image: ai-wqs-backend:${BACKEND_VERSION:-${APP_VERSION:-local}}-models-v1
     environment:
       MODEL_GATEWAY_URL: http://host.docker.internal:3100/internal/model
       MODEL_BRIDGE_TOKEN_FILE: /run/zhizuotai/model-bridge-token
@@ -12,4 +12,4 @@ services:
         bind:
           create_host_path: false
   frontend:
-    image: ai-wqs-frontend:${APP_VERSION:-local}-models-v1
+    image: ai-wqs-frontend:${FRONTEND_VERSION:-${APP_VERSION:-local}}-models-v1

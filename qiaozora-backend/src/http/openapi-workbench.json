@@ -1,0 +1,656 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "QIAOZORA Workbench API",
+    "version": "1.0.0",
+    "description": "Account-bound workbench API. Existing /api URLs use the same handlers as /api/v1. Requests and responses preserve workspace revision semantics and the session cookie."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "workspaceSession": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {"operationId": "getHealth", "summary": "Report API health", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"status": {"const": "ok"}, "app": {"type": "string"}, "product": {"type": "string"}}, "required": ["status", "app", "product"]}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": []},
+      "head": {"operationId": "headHealth", "summary": "Report API health", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "security": []}
+    },
+    "/status": {
+      "get": {"operationId": "getStatus", "summary": "Read authentication, database identity and backend release", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Status"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": []},
+      "head": {"operationId": "headStatus", "summary": "Read authentication, database identity and backend release", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "security": []}
+    },
+    "/openapi.json": {
+      "get": {"operationId": "getOpenapi.Json", "summary": "Read this workbench OpenAPI document", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": []},
+      "head": {"operationId": "headOpenapi.Json", "summary": "Read this workbench OpenAPI document", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "security": []}
+    },
+    "/register": {
+      "post": {"operationId": "postRegister", "summary": "Register and start a session", "responses": {"201": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SignedIn"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"account": {"type": "string"}, "email": {"type": "string"}, "password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}}, "required": ["account", "email", "password"]}}}}}
+    },
+    "/setup": {
+      "post": {"operationId": "postSetup", "summary": "Initialize the legacy local owner", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SignedIn"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}}, "required": ["password"]}}}}}
+    },
+    "/login": {
+      "post": {"operationId": "postLogin", "summary": "Start a password session", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SignedIn"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}, "method": {"enum": ["account", "email"]}, "account": {"type": "string"}, "email": {"type": "string"}}, "required": ["password"]}}}}}
+    },
+    "/logout": {
+      "post": {"operationId": "postLogout", "summary": "Revoke the active session", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object", "properties": {"authenticated": {"const": false}}, "required": ["authenticated"]}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": []}
+    },
+    "/sms/send": {
+      "post": {"operationId": "postSmsSend", "summary": "Report unavailable SMS authentication", "responses": {"503": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/login/sms": {
+      "post": {"operationId": "postLoginSms", "summary": "Report unavailable SMS authentication", "responses": {"503": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "security": [], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}}}
+    },
+    "/workspace": {
+      "get": {"operationId": "getWorkspace", "summary": "Read the current account workspace snapshot", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/WorkspaceSnapshot"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headWorkspace", "summary": "Read the current account workspace snapshot", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "put": {"operationId": "putWorkspace", "summary": "Save a workspace at its current revision", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SavedWorkspace"}}}}, "409": {"$ref": "#/components/responses/Error"}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SaveWorkspace"}}}}}
+    },
+    "/account": {
+      "get": {"operationId": "getAccount", "summary": "Read the current account and profile", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headAccount", "summary": "Read the current account and profile", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "delete": {"operationId": "deleteAccount", "summary": "Close the current account on password confirmation", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "currentPassword": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}, "confirmation": {"const": "注销"}}, "required": ["userId", "currentPassword", "confirmation"]}}}}}
+    },
+    "/account/profile": {
+      "put": {"operationId": "putAccountProfile", "summary": "Save profile", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "displayName": {"type": "string"}, "bio": {"type": "string"}, "avatar": {"type": "string"}}, "required": ["userId"]}}}}}
+    },
+    "/account/password": {
+      "put": {"operationId": "putAccountPassword", "summary": "Change password and invalidate other sessions", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "currentPassword": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}, "password": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}}, "required": ["userId"]}}}}}
+    },
+    "/account/email": {
+      "put": {"operationId": "putAccountEmail", "summary": "Change email", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "currentPassword": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}, "email": {"type": "string"}}, "required": ["userId"]}}}}}
+    },
+    "/account/phone": {
+      "put": {"operationId": "putAccountPhone", "summary": "Change phone", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "currentPassword": {"type": "string", "minLength": 10, "maxLength": 128, "writeOnly": true}, "phone": {"type": "string"}}, "required": ["userId"]}}}}}
+    },
+    "/account/sessions": {
+      "get": {"operationId": "getAccountSessions", "summary": "Read account sessions", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headAccountSessions", "summary": "Read account sessions", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/account/login-history": {
+      "get": {"operationId": "getAccountLoginHistory", "summary": "Read account login-history", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headAccountLoginHistory", "summary": "Read account login-history", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/platform/content": {
+      "get": {"operationId": "getPlatformContent", "summary": "List curated content or read a published entry by id", "parameters": [{"name": "id", "in": "query", "schema": {"type": "string"}}], "security": [], "responses": {"200": {"description": "Published content"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headPlatformContent", "summary": "Check an available listing or published entry", "security": [], "responses": {"200": {"description": "Published content exists"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/platform/plans": {
+      "get": {"operationId": "getPlatformPlans", "summary": "List enabled plans", "responses": {"200": {"description": "Active plans"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/platform/orders": {
+      "get": {"operationId": "getPlatformOrders", "summary": "Read the current account’s orders", "responses": {"200": {"description": "Orders"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postPlatformOrders", "summary": "Create a pending order for the current account", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["planId"], "properties": {"planId": {"type": "string"}, "coupon": {"type": "string"}}}}}}, "responses": {"200": {"description": "Pending order"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/platform/order-status": {
+      "post": {"operationId": "postPlatformOrderStatus", "summary": "Request a refund or cancel an eligible order", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["id", "action"], "properties": {"id": {"type": "string"}, "action": {"enum": ["refund", "cancel"]}}}}}}, "responses": {"200": {"description": "Updated order"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/platform/tickets": {
+      "get": {"operationId": "getPlatformTickets", "summary": "Read the current account’s tickets or a thread by id", "parameters": [{"name": "id", "in": "query", "schema": {"type": "string"}}], "responses": {"200": {"description": "Ticket list or thread"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postPlatformTickets", "summary": "Create or reply to a support ticket", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["action", "body"], "properties": {"action": {"enum": ["create", "reply"]}, "id": {"type": "string"}, "subject": {"type": "string"}, "kind": {"type": "string"}, "body": {"type": "string"}}}}}}, "responses": {"200": {"description": "Saved ticket"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/platform/submit": {
+      "post": {"operationId": "postPlatformSubmission", "summary": "Submit content for review", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["title", "kind", "body"], "properties": {"title": {"type": "string"}, "kind": {"type": "string"}, "body": {"type": "string"}}}}}}, "responses": {"200": {"description": "Submission identifier"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/platform/verification": {
+      "get": {"operationId": "getPlatformVerification", "summary": "Read the current account’s business verification", "responses": {"200": {"description": "Verification state"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postPlatformVerification", "summary": "Submit a business verification application", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["organization", "reference"], "properties": {"organization": {"type": "string"}, "reference": {"type": "string"}}}}}}, "responses": {"200": {"description": "Verification application"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/chat/completions": {
+      "post": {"operationId": "postClientChatCompletion", "summary": "Request a non-streaming text completion using a platform API key", "security": [{"platformApiKey": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["messages"], "properties": {"model": {"type": "string"}, "stream": {"const": false}, "messages": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["role", "content"], "properties": {"role": {"enum": ["user", "assistant", "system"]}, "content": {"type": "string"}}}}}}}}}, "responses": {"200": {"description": "Completion with provider-reported usage when available"}, "default": {"description": "Completion error", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "object", "properties": {"code": {"type": "string"}, "message": {"type": "string"}}}}}}}}}}
+    },
+    "/chat": {
+      "post": {"operationId": "postChat", "summary": "Run model chat or return a plugin approval state", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"anyOf": [{"$ref": "#/components/schemas/ChatReply"}, {"type": "object"}]}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRequest"}}}}}
+    },
+    "/chat-runs/{chatRunId}": {
+      "parameters": [{"name": "chatRunId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^task[-_][A-Za-z0-9_-]{6,90}$"}}],
+      "get": {"operationId": "getChatRunsChatrunid", "summary": "Read a group or collaboration run", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRun"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headChatRunsChatrunid", "summary": "Read a group or collaboration run", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postChatRunsChatrunid", "summary": "Start a persisted conversation run", "responses": {"202": {"description": "Accepted", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRun"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/chat-runs/{chatRunId}/stop": {
+      "parameters": [{"name": "chatRunId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^task[-_][A-Za-z0-9_-]{6,90}$"}}],
+      "post": {"operationId": "postChatRunsChatrunidStop", "summary": "Stop a conversation run", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChatRun"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/chat-runs/{chatRunId}/events": {
+      "parameters": [{"name": "chatRunId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^task[-_][A-Za-z0-9_-]{6,90}$"}}],
+      "get": {"operationId": "getChatRunsChatrunidEvents", "summary": "Stream snapshot and delta SSE events", "responses": {"200": {"description": "Success", "content": {"text/event-stream": {"schema": {"type": "string"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/model-config": {
+      "get": {"operationId": "getModelConfig", "summary": "Read the available model catalog", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/model-avatars/{modelKey}": {
+      "parameters": [{"name": "modelKey", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^model_[A-Za-z0-9_-]{1,64}$"}}],
+      "get": {"operationId": "getModelAvatarsModelkey", "summary": "Download the account-visible model avatar", "responses": {"200": {"description": "Success", "content": {"image/webp": {"schema": {"type": "string", "format": "binary"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "rev", "in": "query", "required": false, "schema": {"type": "string"}}]},
+      "head": {"operationId": "headModelAvatarsModelkey", "summary": "Download the account-visible model avatar", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "rev", "in": "query", "required": false, "schema": {"type": "string"}}]}
+    },
+    "/model-usage": {
+      "get": {"operationId": "getModelUsage", "summary": "Report account-scoped model usage", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "period", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "date", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "model", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}]},
+      "head": {"operationId": "headModelUsage", "summary": "Report account-scoped model usage", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "period", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "date", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "model", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}]}
+    },
+    "/materials": {
+      "get": {"operationId": "getMaterials", "summary": "List archived conversation materials", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headMaterials", "summary": "List archived conversation materials", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/materials/{materialId}": {
+      "parameters": [{"name": "materialId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^material_[a-f0-9]{32}$"}}],
+      "get": {"operationId": "getMaterialsMaterialid", "summary": "Read or download material, optionally with a byte range", "responses": {"200": {"description": "Success", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "206": {"description": "Partial content", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "416": {"description": "Range not satisfiable"}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "download", "in": "query", "required": false, "schema": {"const": "1"}}, {"name": "Range", "in": "header", "required": false, "schema": {"type": "string"}}]},
+      "head": {"operationId": "headMaterialsMaterialid", "summary": "Read or download material, optionally with a byte range", "responses": {"200": {"description": "Success"}, "206": {"description": "Partial content", "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}, "416": {"description": "Range not satisfiable"}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "download", "in": "query", "required": false, "schema": {"const": "1"}}, {"name": "Range", "in": "header", "required": false, "schema": {"type": "string"}}]},
+      "delete": {"operationId": "deleteMaterialsMaterialid", "summary": "Move material to the recycle bin", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/recycle-bin": {
+      "get": {"operationId": "getRecycleBin", "summary": "List recycled items", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}]},
+      "head": {"operationId": "headRecycleBin", "summary": "List recycled items", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}]},
+      "post": {"operationId": "postRecycleBin", "summary": "Recycle an item at the current workspace revision", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "baseRevision": {"type": "integer"}, "target": {"type": "object"}}, "required": ["userId"]}}}}}
+    },
+    "/recycle-bin/{recycleId}/restore": {
+      "parameters": [{"name": "recycleId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^(?:trash-(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})|material_[a-f0-9]{32})$"}}],
+      "post": {"operationId": "postRecycleBinRecycleidRestore", "summary": "Restore a recycled item", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "baseRevision": {"type": "integer"}}, "required": ["userId"]}}}}}
+    },
+    "/intelligence": {
+      "get": {"operationId": "getIntelligence", "summary": "Read collected sources, articles and alerts", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "since", "in": "query", "required": false, "schema": {"type": "string"}}]}
+    },
+    "/intelligence/refresh": {
+      "post": {"operationId": "postIntelligenceRefresh", "summary": "Update intelligence: refresh", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/intelligence/sources": {
+      "post": {"operationId": "postIntelligenceSources", "summary": "Update intelligence: sources", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/intelligence/source": {
+      "post": {"operationId": "postIntelligenceSource", "summary": "Update intelligence: source", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/intelligence/subscriptions": {
+      "post": {"operationId": "postIntelligenceSubscriptions", "summary": "Update intelligence: subscriptions", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/intelligence/unsubscribe": {
+      "post": {"operationId": "postIntelligenceUnsubscribe", "summary": "Update intelligence: unsubscribe", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/intelligence/saved": {
+      "post": {"operationId": "postIntelligenceSaved", "summary": "Update intelligence: saved", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/intelligence/read": {
+      "post": {"operationId": "postIntelligenceRead", "summary": "Update intelligence: read", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/intelligence/brief": {
+      "post": {"operationId": "postIntelligenceBrief", "summary": "Update intelligence: brief", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/plugins": {
+      "get": {"operationId": "getPlugins", "summary": "List account connections and invocation history", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headPlugins", "summary": "List account connections and invocation history", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/plugins/connect": {
+      "post": {"operationId": "postPluginsConnect", "summary": "Create a plugin connection", "responses": {"201": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "kind": {"type": "string"}, "url": {"type": "string"}, "token": {"type": "string", "writeOnly": true}}, "required": ["userId"]}}}}}
+    },
+    "/plugins/{pluginId}": {
+      "parameters": [{"name": "pluginId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^plugin_[a-f0-9]{32}$"}}],
+      "get": {"operationId": "getPluginsPluginid", "summary": "Read a plugin connection and its advertised tools", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headPluginsPluginid", "summary": "Read a plugin connection and its advertised tools", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/plugins/{pluginId}/configure": {
+      "parameters": [{"name": "pluginId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^plugin_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postPluginsPluginidConfigure", "summary": "Manage plugin connection: configure", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/plugins/{pluginId}/refresh": {
+      "parameters": [{"name": "pluginId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^plugin_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postPluginsPluginidRefresh", "summary": "Manage plugin connection: refresh", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/plugins/{pluginId}/disconnect": {
+      "parameters": [{"name": "pluginId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^plugin_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postPluginsPluginidDisconnect", "summary": "Manage plugin connection: disconnect", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/plugins/{pluginId}/call": {
+      "parameters": [{"name": "pluginId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^plugin_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postPluginsPluginidCall", "summary": "Manage plugin connection: call", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/plugin-runs/{agentId}": {
+      "parameters": [{"name": "agentId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^agent_[a-f0-9]{32}$"}}],
+      "get": {"operationId": "getPluginRunsAgentid", "summary": "Read a persisted plugin run", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headPluginRunsAgentid", "summary": "Read a persisted plugin run", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/plugin-runs/{agentId}/decide": {
+      "parameters": [{"name": "agentId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^agent_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postPluginRunsAgentidDecide", "summary": "Approve or decline a proposed tool call", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "approvalId": {"type": "string"}, "approve": {"type": "boolean"}}, "required": ["userId"]}}}}}
+    },
+    "/workflows/{workflowId}/run": {
+      "parameters": [{"name": "workflowId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^workflow-[A-Za-z0-9_-]{1,72}$"}}],
+      "get": {"operationId": "getWorkflowsWorkflowidRun", "summary": "Read the latest workflow execution", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headWorkflowsWorkflowidRun", "summary": "Read the latest workflow execution", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postWorkflowsWorkflowidRun", "summary": "Start a workflow at the current revision", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "requestId": {"type": "string"}, "revision": {"type": "integer"}}, "required": ["userId"]}}}}}
+    },
+    "/workflows/{workflowId}/run/stop": {
+      "parameters": [{"name": "workflowId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^workflow-[A-Za-z0-9_-]{1,72}$"}}],
+      "post": {"operationId": "postWorkflowsWorkflowidRunStop", "summary": "Stop a workflow execution", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "runId": {"type": "string"}}, "required": ["userId"]}}}}}
+    },
+    "/automation": {
+      "get": {"operationId": "getAutomation", "summary": "List workflow schedules and execution records", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "search", "in": "query", "required": false, "schema": {"type": "string"}}]},
+      "head": {"operationId": "headAutomation", "summary": "List workflow schedules and execution records", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "search", "in": "query", "required": false, "schema": {"type": "string"}}]}
+    },
+    "/automation/runs/{runId}": {
+      "parameters": [{"name": "runId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^run-[a-f0-9-]{32,48}$"}}],
+      "get": {"operationId": "getAutomationRunsRunid", "summary": "Read an automation execution", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headAutomationRunsRunid", "summary": "Read an automation execution", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/automation/rules": {
+      "post": {"operationId": "postAutomationRules", "summary": "Create a workflow schedule", "responses": {"201": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/automation/rules/{ruleId}": {
+      "parameters": [{"name": "ruleId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^rule-[a-f0-9-]{36}$"}}],
+      "post": {"operationId": "postAutomationRulesRuleid", "summary": "Change or remove a workflow schedule", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    },
+    "/automation/rules/{ruleId}/run": {
+      "parameters": [{"name": "ruleId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^rule-[a-f0-9-]{36}$"}}],
+      "post": {"operationId": "postAutomationRulesRuleidRun", "summary": "Queue a scheduled workflow now", "responses": {"202": {"description": "Accepted", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "platformApiKey": {"type": "http", "scheme": "bearer"},
+      "workspaceSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "wqs_session"
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Application error. HTTP status and machine-readable error code identify the failure.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkspaceState"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "User": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "account": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legacy": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "account",
+          "legacy"
+        ]
+      },
+      "WorkspaceState": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "prompts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "promptProjects": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "todos": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "workflows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "settings": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "version",
+          "prompts",
+          "sessions",
+          "documents",
+          "tasks",
+          "settings"
+        ]
+      },
+      "WorkspaceSnapshot": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/WorkspaceState"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "revision",
+          "updatedAt",
+          "userId"
+        ]
+      },
+      "SaveWorkspace": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/WorkspaceState"
+          },
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "state",
+          "baseRevision"
+        ]
+      },
+      "SavedWorkspace": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "updatedAt"
+        ]
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "const": "server"
+          },
+          "setupRequired": {
+            "type": "boolean"
+          },
+          "authenticated": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "serverId": {
+            "type": "string"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "legacyAccount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authMethods": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "type": "boolean"
+              },
+              "email": {
+                "type": "boolean"
+              },
+              "sms": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "account",
+              "email",
+              "sms"
+            ]
+          }
+        },
+        "required": [
+          "mode",
+          "setupRequired",
+          "authenticated",
+          "version",
+          "serverId",
+          "user",
+          "legacyAccount",
+          "authMethods"
+        ]
+      },
+      "SignedIn": {
+        "type": "object",
+        "properties": {
+          "authenticated": {
+            "const": true
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        },
+        "required": [
+          "authenticated",
+          "user"
+        ]
+      },
+      "Actor": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "ChatRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "integer"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "assistant": {
+            "type": "string"
+          },
+          "modelKey": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "enum": [
+                    "user",
+                    "assistant"
+                  ]
+                },
+                "content": {
+                  "type": "string"
+                },
+                "images": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "mime": {
+                        "enum": [
+                          "image/png",
+                          "image/jpeg",
+                          "image/webp"
+                        ]
+                      },
+                      "data": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "mime",
+                      "data"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "role",
+                "content"
+              ]
+            }
+          },
+          "pluginIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deep": {
+            "type": "boolean"
+          },
+          "web": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestId",
+          "assistant",
+          "messages"
+        ]
+      },
+      "ChatReply": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "object"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "content",
+          "model"
+        ]
+      },
+      "ChatRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "userId",
+          "id",
+          "status",
+          "steps"
+        ]
+      }
+    }
+  }
+}

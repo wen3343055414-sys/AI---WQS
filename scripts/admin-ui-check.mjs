@@ -5,9 +5,10 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createAdminServer } from '../admin/src/server.js';
-import { AdminStore } from '../admin/src/store.js';
-import { ModelRegistry } from '../admin/src/model-registry.js';
+import { createAdminServer } from '../qiaozora-backend/admin/src/server.js';
+import { createFrontendServer } from '../qiaozora-frontend/scripts/serve.mjs';
+import { AdminStore } from '../qiaozora-backend/admin/src/store.js';
+import { ModelRegistry } from '../qiaozora-backend/admin/src/model-registry.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : 'playwright');
 const directory = await mkdtemp(path.join(tmpdir(), 'wqs-admin-layout-'));
@@ -66,9 +67,10 @@ const access = {
   addresses: [{ name: 'Wi-Fi', address: '192.0.2.9', url: 'http://192.0.2.9:3200', prefixLength: 24, dhcp: true }],
   firewall: { state: 'allowed' },
 };
-const codeRoot = path.resolve(import.meta.dirname, '../admin');
+const frontend = createFrontendServer({ admin: true });
+const staticOrigin = await listen(frontend);
 const { server } = createAdminServer({
-  root: codeRoot, settings: { port: 0, revision: sha, codeRoot }, store, manager, modelSettings: registry,
+  root: directory, settings: { port: 0, revision: sha, staticOrigin }, store, manager, modelSettings: registry,
   websiteRuntime: { available: true, access: async () => access },
 });
 const base = await listen(server);
@@ -275,6 +277,6 @@ try {
   console.log('Admin browser verification passed: setup, responsive navigation, status, logs, versions, actions, provider tabs and domain editing.');
 } finally {
   if (browser) await browser.close();
-  await close(server); await close(provider); store.close();
+  await close(server); await close(frontend); await close(provider); store.close();
   await rm(directory, { recursive: true, force: true });
 }

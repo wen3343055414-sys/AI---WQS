@@ -2,7 +2,7 @@
 
 在 Windows 服务所在电脑访问 **http://127.0.0.1:3100** 进入宙桥后台。在右上角管理员菜单选择「服务器运维」，或访问 **http://127.0.0.1:3100/operations**。工作台入口为 http://127.0.0.1:3000。
 
-这是独立的 Node.js 管理服务，直接读取本机 Docker 状态并执行固定的管理操作。工作台前后端停止时，管理后台仍可以访问。运行时只使用 Node.js 和 Python 标准库，没有新增第三方生产依赖。
+管理界面由独立前端工程提供。Node.js 管理 API 直接读取本机 Docker 状态并执行固定的管理操作。工作台前后端停止时，管理后台仍可以访问。运行时只使用 Node.js 和 Python 标准库，没有新增第三方生产依赖。
 
 ## 平台管理
 
@@ -42,24 +42,19 @@
 
 只监听 `127.0.0.1:3100`，没有对局域网或公网开放。运行任务使用当前用户权限，不需要保存 Windows 登录密码。电脑休眠、关机或退出用户登录时不保证持续服务；这里没有配置无需登录的系统级 Windows 服务。
 
-目录结构：
+已安装的管理服务目录
 
 ```text
 AI-WQS-admin/
   config.json                 本机端口、路径和可执行文件位置
-  src/server.js               HTTP 接口、访问与请求校验
-  src/store.js                独立登录、任务与操作记录
-  src/system.js               Docker 状态、日志和备份读取
-  public/                     中文管理界面
-  scripts/control.py          复用现有更新器的受限管理操作
-  scripts/task_control.py     只管理指定的更新任务
   scripts/launcher.py          无控制台启动入口
   scripts/install.py           注册并启动本机任务
   data/admin.sqlite           管理密码哈希、会话、任务和操作记录
   data/maintenance.json       主动停止与自动更新恢复设置
   server.log                  管理服务日志
-  tests/                      接口、安全与服务控制测试
 ```
+
+新发布中的管理界面源码位于 [qiaozora-frontend/admin](../qiaozora-frontend/admin)，管理 API 和脚本位于 [qiaozora-backend/admin](../qiaozora-backend/admin)。已有启动器通过发布目录中的兼容入口保持原端口。
 
 现有工作台数据仍保存在 Docker 持久卷 `ai-wqs-server_workspace-data` 中。管理后台不会把工作台业务数据复制进自己的数据库。备份下载使用临时文件，传输完成后清理临时副本。数据库占用包含主 SQLite 文件与 WAL 文件；快照大小可能与当前占用不同。
 
@@ -73,7 +68,7 @@ AI-WQS-admin/
 
 管理端仍只监听 `127.0.0.1:3100`。网关只接受允许的 Host 和本机/物理局域网网段客户端，仅代理明确列出的工作台路径；不转发管理端、内部模型接口或任意服务器文件。网关不允许远程初始化工作台，必须先在本机设置访问密码，再启用局域网访问。
 
-局域网开关和修订持久保存在稳定管理数据库。启用应用开关后，还需 Windows 防火墙允许同一局域网访问端口；管理员可以运行已审核的 [防火墙配置脚本](scripts/configure-lan-firewall.ps1)，只管理专用规则 `AI-WQS-LAN-Gateway`、指定 Node 程序及网关端口，远端范围限制为 `LocalSubnet`。不会停用防火墙或开放管理端口。具体安装与验收见 [本地部署说明](docs/domain-access.md)。
+局域网开关和修订持久保存在稳定管理数据库。启用应用开关后，还需 Windows 防火墙允许同一局域网访问端口；管理员可以运行已审核的 [防火墙配置脚本](../qiaozora-backend/admin/scripts/configure-lan-firewall.ps1)，只管理专用规则 `AI-WQS-LAN-Gateway`、指定 Node 程序及网关端口，远端范围限制为 `LocalSubnet`。不会停用防火墙或开放管理端口。具体安装与验收见 [本地部署说明](docs/domain-access.md)。
 
 默认局域网入口使用 HTTP，访问地址列表显示 HTTP。DNS 和证书状态只根据实际解析、TLS 及工作台实例比对结果显示。添加域名仅保存待验证配置，必须拥有 DNS 管理权限并实际设置路由；保存一个名称不代表域名已经生效。DHCP 地址随网络分配可能改变，长期固定需要在路由器中预留地址。
 

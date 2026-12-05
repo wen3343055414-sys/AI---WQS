@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { WorkspaceStore } from '../src/store.js';
-import { createApi } from '../src/api.js';
-import { Intelligence } from '../src/intelligence.js';
-import { parseFeed } from '../src/intel-feeds.js';
+import { WorkspaceStore } from '../qiaozora-backend/src/store.js';
+import { createApi } from '../qiaozora-backend/src/api.js';
+import { Intelligence } from '../qiaozora-backend/src/intelligence.js';
+import { createFrontendServer } from '../qiaozora-frontend/scripts/serve.mjs';
+import { parseFeed } from '../qiaozora-backend/src/intel-feeds.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : 'playwright');
 const directory = await mkdtemp(join(tmpdir(), 'wqs-intel-ui-'));
@@ -47,21 +48,17 @@ const model = { config: async () => ({ ready: true, model: 'fixture-model', prov
 } };
 const intelligence = new Intelligence(store, model, { feeds, readFeed, now: () => clock });
 const api = createApi(store, 'intelligence-ui', model, { intelligence });
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
-const server = createServer(async (request, response) => {
+const backend = createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://localhost').pathname;
   const send = (status, body) => { response.writeHead(status, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(body)); };
-  if (await api(request, response, pathname, send)) return;
-  const name = pathname === '/' ? 'index.html' : pathname.slice(1);
-  if (!/^[a-z-]+\.(html|js|css|svg)$/.test(name)) { send(404, {}); return; }
-  try {
-    const body = await readFile(new URL('../public/' + name, import.meta.url));
-    response.writeHead(200, { 'Content-Type': types[name.split('.').at(-1)] + '; charset=utf-8' });
-    response.end(body);
-  } catch { send(404, {}); }
+  if (!await api(request, response, pathname, send)) send(404, {});
 });
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const base = `http://127.0.0.1:${server.address().port}`;
+const listen = async server => {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return `http://127.0.0.1:${server.address().port}`;
+};
+const frontend = createFrontendServer({ api: await listen(backend) });
+const base = await listen(frontend);
 let browser;
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -167,7 +164,7 @@ try {
 } finally {
   if (browser) await browser.close();
   intelligence.stop();
-  await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
+  await Promise.all([frontend, backend].map(server => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); })));
   store.close();
   await rm(directory, { recursive: true, force: true });
 }

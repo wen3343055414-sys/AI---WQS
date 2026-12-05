@@ -3,9 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { McpClient } from '../src/plugin-network.js';
-import { WorkspaceStore } from '../src/store.js';
-import { PluginService } from '../src/plugins.js';
+import { McpClient } from '../qiaozora-backend/src/plugin-network.js';
+import { WorkspaceStore } from '../qiaozora-backend/src/store.js';
+import { PluginService } from '../qiaozora-backend/src/plugins.js';
 
 // Public documentation only: no account token, model inference, or writes.
 const directory = await mkdtemp(path.join(os.tmpdir(), 'wqs-mcp-live-'));

@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { platformFixture, sessionAt } from './testing/platform-fixture.mjs';
+import { platformFixture, sessionAt } from '../qiaozora-backend/scripts/testing/platform-fixture.mjs';
+import { createFrontendServer } from '../qiaozora-frontend/scripts/serve.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : 'playwright');
-const fixture = await platformFixture(), output = path.resolve('artifacts/auth');
+const frontend = createFrontendServer({ admin: true, apiBase: '/api/v1' });
+await new Promise(resolve => frontend.listen(0, '127.0.0.1', resolve));
+const output = path.resolve('artifacts/auth');
 const password = 'browser-acceptance-password';
-let browser;
+let browser, fixture;
 try {
+  fixture = await platformFixture({ staticOrigin: 'http://127.0.0.1:' + frontend.address().port });
   await mkdir(output, { recursive: true });
   browser = await chromium.launch({
     ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : { channel: 'chrome' }),
@@ -21,6 +25,8 @@ try {
   page.on('console', message => {
     if (message.type() === 'error' && message.text().includes('Content Security Policy')) errors.push(message.text());
   });
+  const adminRequests = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/v1/')) adminRequests.push(request.url()); });
   await page.goto(fixture.adminOrigin);
   await page.getByRole('heading', { name: '设置管理密码' }).waitFor();
   await page.getByLabel('管理密码', { exact: true }).fill(password);
@@ -142,9 +148,11 @@ try {
   assert.equal(await page.locator('#sidebar').evaluate(node => node.inert), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.screenshot({ path: path.join(output, 'console-mobile.png') });
+  assert.ok(adminRequests.some(url => url.includes('/api/v1/console/users')));
   assert.deepEqual(errors, []);
   console.log('宙桥后台 14 个页面、导出、真实写入和移动导航验证通过。');
 } finally {
   await browser?.close();
-  await fixture.close();
+  await fixture?.close();
+  await new Promise(resolve => { frontend.close(resolve); frontend.closeAllConnections(); });
 }

@@ -4,12 +4,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
-import { WorkspaceStore } from '../src/store.js';
-import { ModelClient } from '../src/model-client.js';
+import { WorkspaceStore } from '../qiaozora-backend/src/store.js';
+import { ModelClient } from '../qiaozora-backend/src/model-client.js';
 import {
   createInitialState, recordExchange, beginChat, finishChat, chatMessages, validateState,
   beginChatPlan, chatPlanMessages, pendingChatSteps, finishChatPlanStep, failChatPlanStep, retryChatPlanStep,
-} from '../public/core.js';
+} from '../qiaozora-frontend/public/core.js';
 
 test('real replies persist alongside old demo history, without treating demos as model context', () => {
   const state = createInitialState();

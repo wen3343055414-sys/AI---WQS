@@ -3,12 +3,15 @@ name: ai-wqs
 services:
   backend:
     build:
-      context: .
-      target: runtime
+      context: ./qiaozora-backend
       args:
-        APP_VERSION: ${APP_VERSION:-local}
-    image: ai-wqs-backend:${APP_VERSION:-local}
+        APP_VERSION: ${BACKEND_VERSION:-${APP_VERSION:-local}}
+    image: ai-wqs-backend:${BACKEND_VERSION:-${APP_VERSION:-local}}
     environment:
+      FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-Strict}
+      API_ACCESS_LOG: ${API_ACCESS_LOG:-false}
       MCP_ALLOWED_LOCAL_ORIGINS: ${MCP_ALLOWED_LOCAL_ORIGINS:-}
       QIAOZORA_TRUST_FRONTEND_PROXY: "1"
     expose:
@@ -27,14 +30,15 @@ services:
 
   frontend:
     build:
-      context: .
-      target: frontend
-    image: ai-wqs-frontend:${APP_VERSION:-local}
+      context: ./qiaozora-frontend
+      args:
+        FRONTEND_VERSION: ${FRONTEND_VERSION:-${APP_VERSION:-local}}
+    image: ai-wqs-frontend:${FRONTEND_VERSION:-${APP_VERSION:-local}}
     ports:
       - "${WORKBENCH_BIND:-127.0.0.1}:${WORKBENCH_PORT:-3000}:8080"
-    depends_on:
-      backend:
-        condition: service_healthy
+    environment:
+      QIAOZORA_API_UPSTREAM: ${QIAOZORA_API_UPSTREAM-http://backend:3000}
+      QIAOZORA_API_BASE: ${QIAOZORA_API_BASE:-/api}
     read_only: true
     tmpfs:
       - /tmp:size=32m
@@ -43,12 +47,6 @@ services:
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "wget", "-Y", "off", "-q", "--spider", "http://127.0.0.1:8080/api/health"]
-      interval: 15s
-      timeout: 3s
-      start_period: 5s
-      retries: 3
 
 volumes:
   workspace-data:
