@@ -40,6 +40,9 @@ export class HomeControls {
     this.usage = null;
     this.checkedAt = 0;
     this.request = null;
+    this.planReport = null;
+    this.planCheckedAt = 0;
+    this.planRequest = null;
   }
   preferences() {
     const sync = this.getSync();
@@ -102,19 +105,13 @@ export class HomeControls {
   }
   quota(showUsage = false) {
     const budget = this.preferences().budget;
-    const used = this.usage?.count;
+    const used = this.usage?.month === usageDate().slice(0, 7) ? this.usage.count : null;
     const text = used == null ? "—" : number(used);
     const quota = budget ? `${text} / ${number(budget)}` : text;
     const label = showUsage ? (budget ? "本月用量 / 预算" : "本月已用") : "本月额度";
     return `<div class="home-quota-label"><span>${t(label)}</span><strong>${quota} <small>Token</small></strong></div>
       ${budget && used != null ? `<progress class="home-quota-progress" max="${budget}" value="${Math.min(used, budget)}" aria-label="${t("月度预算使用进度")}"></progress>` :
         `<div class="home-quota-track"></div><small class="home-quota-caption">${t(budget ? "暂无用量数据" : "未设置预算")}</small>`}`;
-  }
-  sidebarQuota() {
-    return `<section class="home-sidebar-quota" aria-label="${t("本月额度")}">
-      <div data-home-quota>${this.quota()}</div>
-      <button type="button" class="home-upgrade" data-home-budget>${this.icon("crown")}${t("升级套餐")}</button>
-    </section>`;
   }
   sidebarProfile() {
     return `<a href="#settings" class="home-sidebar-account" aria-label="${t("个人资料")}">
@@ -177,8 +174,13 @@ export class HomeControls {
     const toolbar = this.app.querySelector("[data-home-toolbar]");
     if (toolbar && toolbar.dataset.homeToolbar !== this.space) { this.render(); return; }
     this.paintNotices();
+    this.refreshQuota();
+  }
+  refreshQuota() {
     const sync = this.getSync();
-    if (!this.app.querySelector("[data-home-quota]") || !sync?.authenticated || this.request) return;
+    if (!sync?.authenticated || !document.querySelector("[data-home-quota], [data-home-budget-summary]")) return;
+    this.preferences();
+    if (this.request) return;
     const date = usageDate(), scope = this.scope;
     if (this.usage?.month === date.slice(0, 7) && Date.now() - this.checkedAt < 30000) return;
     if (Date.now() - this.checkedAt < 10000) return;
@@ -198,9 +200,26 @@ export class HomeControls {
     });
   }
   paintQuota() {
-    for (const quota of this.app.querySelectorAll("[data-home-quota]")) quota.innerHTML = this.quota(quota.dataset.homeQuota === "usage");
+    for (const quota of document.querySelectorAll("[data-home-quota]")) quota.innerHTML = this.quota(quota.dataset.homeQuota === "usage");
     const summary = this.dialog.querySelector("[data-home-budget-summary]");
     if (summary) summary.innerHTML = this.quota();
+  }
+  async readPlanUsage(force = false) {
+    const sync = this.getSync();
+    this.preferences();
+    if (!sync?.authenticated) return null;
+    if (this.planRequest) return this.planRequest;
+    if (!force && this.planReport?.day?.date === usageDate() && Date.now() - this.planCheckedAt < 15000) return this.planReport;
+    const cycle = sync.authCycle;
+    const request = sync.request("/api/platform/plan-usage").then(report => {
+      if (this.planRequest !== request || !sync.authenticated || sync.authCycle !== cycle) return null;
+      this.planCheckedAt = Date.now();
+      return this.planReport = report;
+    }).finally(() => {
+      if (this.planRequest === request) this.planRequest = null;
+    });
+    this.planRequest = request;
+    return request;
   }
   openPlanDialog() {
     this.openDialog(t("升级套餐"), `<div class="dialog-body home-plan-dialog">
@@ -214,6 +233,7 @@ export class HomeControls {
       <p class="dialog-error" role="alert"></p><div class="dialog-actions">
         <a class="btn" href="#usage">${this.icon("chart")}${t("模型用量")}</a>
         <button class="btn btn-primary" type="submit">${t("保存预算")}</button></div></form></div>`, "home-plan-modal");
+    this.refreshQuota();
     void this.loadPlans(this.dialog.querySelector("[data-home-plans]"));
     const form = this.dialog.querySelector("[data-home-budget-form]");
     form.addEventListener("submit", event => {

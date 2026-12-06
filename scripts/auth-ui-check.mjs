@@ -470,11 +470,18 @@ try {
   assert.equal(await page.locator("#message-input").inputValue(), "侧边栏切换保留的草稿");
   assert.equal(await page.locator("#sidebar").getAttribute("aria-hidden"), "false");
   const railControls = page.locator("#sidebar :is(.nav-link, .sidebar-new-chat)");
-  assert.equal(await railControls.count(), navigationHrefs.length + 1);
+  assert.equal(await railControls.count(), navigationHrefs.length + 2);
   assert.ok(await railControls.evaluateAll(controls => controls.every(control =>
-    control.title && control.title === control.getAttribute("aria-label") &&
+    (control.hasAttribute("data-plan-quota-trigger") ? control.getAttribute("aria-haspopup") === "dialog" :
+      control.title && control.title === control.getAttribute("aria-label")) &&
     !control.querySelector(".sidebar-nav-label").getClientRects().length &&
     [...control.querySelectorAll(".icon")].filter(icon => icon.getClientRects().length).length === 1)));
+  const quotaTrigger = page.getByRole("button", { name: "套餐与额度", exact: true });
+  const quotaPopup = page.getByRole("dialog", { name: "套餐与额度", exact: true });
+  await quotaTrigger.hover();
+  await quotaPopup.waitFor();
+  await page.mouse.move(700, 100);
+  await quotaPopup.waitFor({ state: "hidden" });
   await page.locator("#sidebar .brand").focus();
   assert.equal(await page.locator("#sidebar .brand").getAttribute("aria-label"), "展开侧边栏");
   assert.equal(await page.locator("#sidebar .brand-name").isVisible(), false);
@@ -705,7 +712,18 @@ try {
   await homeToolbar.locator(".home-account-trigger").click();
   await homeToolbar.locator(".home-account-menu header").getByText("admin", { exact: true }).waitFor();
   await homeToolbar.locator(".home-account-trigger").press("Escape");
-  await page.getByRole("button", { name: "升级套餐", exact: true }).click();
+  assert.equal(await page.locator("#sidebar [data-home-quota]").count(), 0);
+  await quotaTrigger.hover();
+  await quotaPopup.waitFor();
+  const livePlan = await (await context.request.get(base + "/api/platform/plan-usage")).json();
+  await quotaPopup.getByText(livePlan.plan.name, { exact: true }).waitFor();
+  const expectedDaily = `${livePlan.day.calls.toLocaleString("zh-CN")} / ${livePlan.day.limit ?? "不限"}`;
+  assert.equal(await quotaPopup.locator("[data-plan-quota-calls]").innerText(), expectedDaily);
+  assert.ok(await quotaPopup.evaluate(panel => {
+    const box = panel.getBoundingClientRect(), sidebar = document.querySelector("#sidebar").getBoundingClientRect();
+    return box.left >= sidebar.right && box.left - sidebar.right <= 12 && innerHeight - box.bottom <= 18 && box.width <= 320;
+  }));
+  await quotaPopup.getByRole("button", { name: "升级套餐", exact: true }).click();
   const plans = page.locator("[data-home-plans]");
   const selectedPlan = plans.locator(".home-plan-option").filter({ hasText: "浏览器验收套餐" });
   await selectedPlan.getByRole("radio").check();
@@ -717,9 +735,42 @@ try {
   const budgetForm = page.locator("[data-home-budget-form]");
   await budgetForm.getByLabel("月度 Token 预算").fill("5000");
   await budgetForm.getByRole("button", { name: "保存预算", exact: true }).click();
-  const quotaProgress = page.locator("#sidebar .home-quota-progress");
+  await quotaTrigger.hover();
+  const quotaProgress = quotaPopup.locator(".home-quota-progress");
   await quotaProgress.waitFor();
   assert.equal(await quotaProgress.getAttribute("max"), "5000");
+  await page.screenshot({ path: path.join(output, "plan-quota-home.png"), style: "#toast { visibility: hidden }" });
+  await page.mouse.move(700, 100);
+  await quotaPopup.waitFor({ state: "hidden" });
+  for (const pageId of ["models", "chat", "workflows", "settings"]) {
+    await page.goto(base + `/#${pageId}`);
+    await page.waitForFunction(() => {
+      const sidebar = document.querySelector("[data-page-sidebar]:not([hidden])") || document.querySelector("#sidebar");
+      return Math.abs(document.querySelector(".workspace").getBoundingClientRect().left - sidebar.getBoundingClientRect().right) < 0.5;
+    });
+    const before = await page.locator(".workspace").boundingBox();
+    await quotaTrigger.hover();
+    await quotaPopup.getByText(livePlan.plan.name, { exact: true }).waitFor();
+    assert.ok(page.url().endsWith(`/#${pageId}`));
+    assert.equal((await page.locator(".workspace").boundingBox()).x, before.x);
+    const details = quotaPopup.getByRole("link", { name: "查看套餐详情", exact: true });
+    await details.hover();
+    await page.waitForTimeout(250);
+    assert.ok(await details.isVisible(), "The popup should stay available as the pointer moves inside");
+    await page.mouse.move(700, 100);
+    await quotaPopup.waitFor({ state: "hidden" });
+  }
+  await quotaTrigger.press("Enter");
+  const quotaDetails = quotaPopup.getByRole("link", { name: "查看套餐详情", exact: true });
+  assert.ok(await quotaDetails.evaluate(element => element === document.activeElement));
+  await page.keyboard.press("Escape");
+  await quotaPopup.waitFor({ state: "hidden" });
+  assert.ok(await quotaTrigger.evaluate(element => element === document.activeElement));
+  await quotaTrigger.press("Enter");
+  await quotaDetails.press("Enter");
+  await page.waitForURL("**/#settings/plan");
+  await quotaPopup.waitFor({ state: "hidden" });
+  await page.goto(base + "/#home");
   await page.screenshot({ path: path.join(output, "navigation-home-desktop.png"), style: "#toast { visibility: hidden }" });
   const moreNav = page.locator('#sidebar nav a[href="#more"]');
   const automationNav = page.locator('#sidebar nav a[href="#workflows"]');
@@ -1773,13 +1824,22 @@ try {
     await page.mouse.move(width - 8, 120);
     await page.screenshot({ path: path.join(output, "sidebar-open-mobile-" + width + ".png"), style: "#toast { visibility: hidden }" });
     assert.ok(await page.locator("#sidebar").evaluate(element => {
-      const quota = element.querySelector(".home-sidebar-quota").getBoundingClientRect();
+      const quota = element.querySelector("[data-plan-quota-trigger]").getBoundingClientRect();
       const settings = element.querySelector(".sidebar-settings").getBoundingClientRect();
       const profile = element.querySelector(".home-sidebar-account").getBoundingClientRect();
       return quota.bottom <= settings.top + 1 && settings.bottom <= profile.top + 1 &&
         profile.bottom <= innerHeight + 1 && profile.bottom >= innerHeight - 35;
     }), "The Home sidebar footer should keep quota, Settings and the profile in order at the bottom");
     await page.screenshot({ path: path.join(output, "navigation-menu-mobile-" + width + ".png") });
+    await quotaTrigger.click();
+    await quotaPopup.waitFor();
+    assert.ok(await quotaPopup.evaluate(element => {
+      const panel = element.getBoundingClientRect(), trigger = document.querySelector("[data-plan-quota-trigger]").getBoundingClientRect();
+      return panel.left >= 0 && panel.right <= innerWidth && panel.bottom <= trigger.top;
+    }), "The mobile popup should stay inside the screen and above its button");
+    if (width === 390) await page.screenshot({ path: path.join(output, "plan-quota-mobile.png") });
+    await quotaPopup.getByRole("button", { name: "关闭套餐与额度", exact: true }).click();
+    await quotaPopup.waitFor({ state: "hidden" });
     await page.locator('#sidebar a.sidebar-settings').click();
     const mobileSettings = page.locator("#settings-sidebar");
     const sectionsMenu = page.getByRole("button", { name: "设置分类", exact: true });
@@ -2218,6 +2278,7 @@ try {
   console.log("Data management passed: history moved to Settings, conversation recovery, retention dates and narrow layout.");
   console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
   console.log("Settings sections passed: grouped navigation, resize persistence, mobile drawer, dedicated pages, shared notification preferences and live account usage.");
+  console.log("Plan and quota passed: global sidebar trigger, compact anchored popup, real plan, budget, upgrade, cross-page hover, Escape and narrow layouts.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();

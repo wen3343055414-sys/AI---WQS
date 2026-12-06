@@ -166,8 +166,9 @@ export class SettingsView {
     panel.dataset.state = "loading";
     panel.innerHTML = `<p class="settings-status">${t("正在读取套餐…")}</p>`;
     try {
-      const { plan, day } = await sync.request("/api/platform/plan-usage");
-      if (!active()) return;
+      const report = await this.home.readPlanUsage(retry);
+      if (!active() || !report) return;
+      const { plan, day } = report;
       const limit = day.limit;
       const count = number(day.calls);
       const tier = t(plan.tier);

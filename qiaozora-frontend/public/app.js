@@ -54,6 +54,7 @@ import { ModelUsageView } from "./usage.js";
 import { usageDate } from "./usage-core.js";
 import { AccountSettingsView } from "./account-settings.js";
 import { HomeControls } from "./home-controls.js";
+import { PlanQuotaPopover } from "./plan-quota.js";
 import { SettingsView } from "./settings-view.js";
 import { ChatRuns, chatRunning } from "./chat-runs.js";
 import { modelAvatarSource } from "./model-brand.js";
@@ -316,6 +317,12 @@ const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, 
 const homeControls = new HomeControls({ app, dialog, icon, button, getSync: () => sync,
   getProfile: () => ({ name: accountView.displayName || t("浏览器模式"), image: accountView.profile?.avatar || "" }),
   getNotices: homeNotices, render, openDialog, closeDialog, toast });
+const planQuota = new PlanQuotaPopover({ app, dialog, icon, home: homeControls, getSync: () => sync,
+  viewPlan() {
+    if (mobile.matches) setMenu(false);
+    go("settings", "plan");
+  },
+});
 const settingsView = new SettingsView({ app, getSync: () => sync, account: accountView, home: homeControls,
   icon, button, heading, localAdminUrl });
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
@@ -2509,7 +2516,7 @@ function workspaceSidebar(page) {
     <nav aria-label="${t("工作空间导航")}">
       ${mainSidebarPages.map(item => workspaceNavItem(item, page, true)).join("")}
     </nav>
-    <div class="sidebar-bottom">${home ? homeControls.sidebarQuota() : ""}<div class="sidebar-settings-wrap">
+    <div class="sidebar-bottom">${planQuota.sidebarButton()}<div class="sidebar-settings-wrap">
       ${workspaceNavItem(nav.find(([id]) => id === "settings"), page, true)}
       ${home ? homeControls.sidebarProfile() : ""}
     </div></div>
@@ -3217,6 +3224,7 @@ function syncSidebar() {
   if ((moved && focused === toggle) || (hidden && sidebar.contains(focused)) || (handle.hidden && focused === handle))
     toggle.focus({ preventScroll: true });
   sidebar.setAttribute("aria-hidden", String(hidden));
+  planQuota.syncSidebar(!hidden);
   syncPageSidebar();
   const label = t(expanded ? "收起侧边栏" : "展开侧边栏");
   toggle.setAttribute("aria-expanded", String(expanded));
@@ -4648,6 +4656,7 @@ document.addEventListener("keydown", (event) => {
     else if (kind === pageSidebarPinned && kind !== "home") closePageSidebar(true);
     return;
   }
+  if (planQuota.handleKey(event, mobile.matches)) return;
   if (event.key === "ArrowRight" && !event.ctrlKey && !event.metaKey && !event.altKey &&
       event.target.matches(threadsTriggerSelector)) {
     event.preventDefault();
@@ -4840,6 +4849,7 @@ dialog.addEventListener("click", (event) => {
 });
 window.addEventListener("hashchange", () => {
   if (dialog.open) closeDialog();
+  planQuota.close();
   document.body.classList.remove("sidebar-open");
   clearTimeout(pageSidebarTimer);
   clearTimeout(threadsSidebarTimer);
@@ -4876,6 +4886,7 @@ mobile.addEventListener("change", () => {
 });
 window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitConversationActions(); });
 window.addEventListener("blur", () => {
+  planQuota.close();
   finishSidebarDrag();
   clearTimeout(threadsSidebarTimer);
   if (threadsSidebar?.mode === "hover") closeNewChatList();
@@ -4884,6 +4895,7 @@ window.addEventListener("blur", () => {
 render();
 if (initial.warning) toast(initial.warning, true);
 function clearAccountView() {
+  planQuota.close();
   intel.clear();
   usage.clear();
   dataCenterDays = 7;
@@ -4956,6 +4968,7 @@ sync = new WorkspaceSync({
   },
   canChangeAccount: action => !dialog.open && !hasDraftContent() && (action === "logout" || !chatPending),
   onStatus() {
+    if (sync?.mode === "server" && !sync.authenticated) planQuota.close();
     if (route().page === "recycle-bin") void recycleView.load();
     refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); automationView.mount();
     const { page } = route();
