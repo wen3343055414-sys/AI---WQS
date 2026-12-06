@@ -1604,6 +1604,8 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await moreNav.click();
     await assertComingSoon(page, "more");
+    assert.equal(await page.locator("#more-sidebar").isVisible(), false);
+    assert.equal(await page.locator(".main").evaluate(element => element.inert), false);
     if (width === 320) await page.screenshot({ path: path.join(output, "more-mobile-320.png") });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await creationNav.click();
@@ -1815,6 +1817,40 @@ try {
   await moreNav.click();
   await assertComingSoon(page, "more");
   await page.screenshot({ path: path.join(output, "more-dark.png") });
+  const emptySidebarPages = [["settings", "设置"], ["models", "模型广场"], ["plugins", "插件"], ["more", "敬请期待"]];
+  let currentHash = "#more";
+  for (const [index, [id, title]] of emptySidebarPages.entries()) {
+    const trigger = page.locator(`#sidebar a[href="#${id}"]`);
+    const panel = page.locator(`#${id}-sidebar`);
+    const handle = panel.getByRole("separator");
+    await hoverSidebarFrom(trigger, panel, currentHash);
+    assert.equal((await panel.innerText()).trim(), "");
+    assert.equal(await panel.locator("nav, a, button").count(), 0);
+    assert.ok(await panel.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.top === 0 && Math.abs(bounds.bottom - innerHeight) < 1;
+    }));
+    assert.equal(await page.locator("[data-page-sidebar]:not([hidden])").count(), 1);
+    await assertSidebarAdjoins(panel);
+    const width = await dragPageSidebar(handle, 24 + index * 10);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), `zhizuotai.${id}.sidebar.width.v1`), String(width));
+
+    await trigger.click();
+    currentHash = "#" + id;
+    const heading = page.getByRole("heading", { name: title, exact: true });
+    await heading.waitFor();
+    await hoverSidebarFrom(trigger, panel, currentHash);
+    assert.equal(await handle.getAttribute("aria-valuenow"), String(width));
+    await assertSidebarAdjoins(panel);
+    await page.screenshot({ path: path.join(output, `empty-${id}-sidebar.png`) });
+    await heading.hover();
+    await panel.waitFor({ state: "hidden" });
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  }
+  await page.locator('#sidebar a[href="#settings"]').press("Enter");
+  await page.waitForURL("**/#settings");
+  await page.locator("#settings-sidebar").waitFor({ state: "hidden" });
+  await page.goto(base + "/#more");
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
   await openCreationLink(projectsLink);
   await page.locator(".prompt-project-card").first().waitFor();

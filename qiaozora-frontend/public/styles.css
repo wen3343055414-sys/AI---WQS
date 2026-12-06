@@ -1680,10 +1680,8 @@ dialog::backdrop {
 /* Settings entry and account/workspace management. */
 .sidebar-settings-wrap { margin: 16px calc(0px - var(--sidebar-padding)) -18px; padding: 11px 14px 13px; border-top: 1px solid var(--line); }
 .sidebar-settings { min-height: 60px; margin: 0; padding: 11px 13px; gap: 11px; }
-.sidebar-settings > span { min-width: 0; font-size: 13px; font-weight: 650; }
+.sidebar-settings .sidebar-nav-label { font-size: 13px; font-weight: 650; }
 .sidebar-settings small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 400; line-height: 1.5; }
-.sidebar-settings > .icon:last-child { width: 16px; height: 16px; margin-left: auto; flex-shrink: 0; }
-.sidebar-settings.active::after { content: none; }
 .settings-grid > .settings-card { margin-bottom: 0; }
 @media (max-width: 1250px) {
   .side-panel { grid-template-columns: minmax(0, 1fr); }
@@ -1856,7 +1854,7 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   transform: translateY(-50%);
 }
 .sidebar-collapsed .sidebar :is(.brand, .nav-link, .sidebar-new-chat) { justify-content: center; padding-inline: 0; }
-.sidebar-collapsed .sidebar :is(.brand-name, .sidebar-nav-label, .sidebar-settings > .icon:last-child) { display: none; }
+.sidebar-collapsed .sidebar :is(.brand-name, .sidebar-nav-label) { display: none; }
 .sidebar-collapsed .sidebar .nav-link::after { content: none; }
 .sidebar-collapsed .sidebar-settings-wrap { padding-inline: var(--sidebar-padding); }
 @media (max-width: 760px) {
