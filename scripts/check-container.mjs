@@ -45,6 +45,8 @@ try {
     ["/home.css", "text/css"],
     ["/settings.css", "text/css"],
     ["/settings-view.js", "javascript"],
+    ["/plan-quota.css", "text/css"],
+    ["/plan-quota.js", "javascript"],
     ["/home-orbit.webp", "image/webp"],
     ["/creation.css", "text/css"],
     ["/data-center.css", "text/css"],

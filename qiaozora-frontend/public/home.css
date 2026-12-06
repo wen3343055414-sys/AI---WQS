@@ -421,8 +421,6 @@
 .home-notice-list :is(strong, small) { display: block; overflow-wrap: anywhere; }
 .home-notice-dot { background: var(--primary); }
 .home-menu-empty { margin: 0; padding: 16px 10px; font-size: 13px; }
-.home-sidebar-quota { padding: 9px 7px 0; color: var(--sidebar-label); }
-.home-sidebar-quota + .sidebar-settings-wrap { margin-top: 9px; }
 .home-quota-label { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; font-size: 12px; }
 .home-quota-label strong { color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .home-quota-label small, .home-quota-caption { color: var(--muted); font-weight: 500; font-size: 10px; }
@@ -441,18 +439,6 @@
 .home-quota-progress::-webkit-progress-value { background: var(--primary-gradient); border-radius: 20px; }
 .home-quota-progress::-moz-progress-bar { background: var(--primary-gradient); border-radius: 20px; }
 .home-quota-caption { display: block; margin-top: 3px; }
-.home-upgrade {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-block: 7px 0;
-  padding: 4px 4px 4px 0;
-  color: var(--orange);
-  font-size: 13px;
-  text-align: start;
-}
-.home-upgrade .icon { width: 16px; height: 16px; }
-.home-upgrade:hover { color: var(--hover); }
 .home-sidebar-account {
   display: flex;
   align-items: center;
@@ -467,7 +453,7 @@
 .home-sidebar-account strong { color: var(--text); font-size: 13px; }
 .home-sidebar-account small { font-size: 11px; }
 .home-sidebar-account:hover strong { color: var(--primary); }
-.sidebar-collapsed :is(.home-sidebar-quota, .home-sidebar-account-copy) { display: none; }
+.sidebar-collapsed .home-sidebar-account-copy { display: none; }
 .sidebar-collapsed .home-sidebar-account { justify-content: center; padding-inline: 0; }
 .home-budget-summary { padding: 10px 12px; border-radius: 8px; background: var(--soft); }
 
