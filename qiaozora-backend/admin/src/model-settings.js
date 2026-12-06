@@ -30,21 +30,24 @@ export function allowedAddress(address, protocol) {
   } else if (address === '::' || /^(fe[89ab]|ff)/i.test(address) || address.toLowerCase() === 'fd00:ec2::254') return false;
   return protocol !== 'http:' || Boolean(loopback(address));
 }
-export function normalizeBaseUrl(value) {
+export function normalizeBaseUrl(value, { endpoint = false, allowApiVersion = false } = {}) {
   if (typeof value !== 'string' || value.length > 1000 || /[\x00-\x20\x7f]/.test(value)) throw new HttpError(400, '请填写有效的接口 Base URL。');
   let url;
   try { url = new URL(value); } catch { throw new HttpError(400, '接口地址格式不正确。'); }
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+  const versionQuery = allowApiVersion && url.searchParams.size === 1 && /^\d{4}-\d{2}-\d{2}(?:-preview)?$/.test(url.searchParams.get('api-version') || '');
+  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search && !versionQuery || url.hash)
     throw new HttpError(400, '接口地址只支持 HTTP/HTTPS，不能包含账号、密码、查询参数或锚点。');
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (isIP(host) && !allowedAddress(host, url.protocol)) throw new HttpError(400, '不支持该接口地址，请使用 HTTPS 服务或本机模型地址。');
   if (url.protocol === 'http:' && host !== 'localhost' && !loopback(host)) throw new HttpError(400, '远程接口请使用 HTTPS；本机模型可以使用 HTTP。');
+  if (endpoint) return url.href;
   url.pathname = url.pathname.replace(/\/+$/, '');
   if (/\/(models(?:\/.*)?|chat\/completions|responses|messages|[^/]*:generateContent)$/i.test(url.pathname)) throw new HttpError(400, '请填写 Base URL，不要包含 /models、/chat/completions 等具体接口路径。');
   return url.toString().replace(/\/$/, '');
 }
-export function validateSettings(input) {
-  if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 50) throw new HttpError(400, '接口名称需要 1–50 个字符。');
+export function validateSettings(input, addressOptions) {
+  if (typeof input.name !== 'string' || !input.name.trim() || input.name.length > 50 || /[\x00-\x1f\x7f]/.test(input.name))
+    throw new HttpError(400, '接口名称需要 1–50 个字符。');
   if (!['bearer', 'none'].includes(input.authMode)) throw new HttpError(400, '认证方式无效。');
   if (typeof input.model !== 'string' || input.model.length > 200 || /[\x00-\x1f\x7f]/.test(input.model)) throw new HttpError(400, '模型名称格式不正确。');
   if (!Number.isInteger(input.timeoutSeconds) || input.timeoutSeconds < 5 || input.timeoutSeconds > 120) throw new HttpError(400, '超时需要设置为 5–120 秒。');
@@ -53,7 +56,7 @@ export function validateSettings(input) {
   if (input.clearKey !== undefined && typeof input.clearKey !== 'boolean') throw new HttpError(400, '密钥清除选项无效。');
   if (input.clearKey && input.apiKey) throw new HttpError(400, '不能同时输入新密钥并清除密钥。');
   if (!Number.isSafeInteger(input.revision) || input.revision < 0) throw new HttpError(400, '配置版本无效，请刷新后重试。');
-  return { name: input.name.trim(), baseUrl: normalizeBaseUrl(input.baseUrl), model: input.model.trim(), authMode: input.authMode, timeoutSeconds: input.timeoutSeconds };
+  return { name: input.name.trim(), baseUrl: normalizeBaseUrl(input.baseUrl, addressOptions), model: input.model.trim(), authMode: input.authMode, timeoutSeconds: input.timeoutSeconds };
 }
 
 export class WindowsKeyVault {

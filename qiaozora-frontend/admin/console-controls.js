@@ -3,11 +3,13 @@ import { auditNames, btn, contentTypes, dateTime, esc, flag, hideSecrets, latenc
 import { describeAudit, presets } from './console-pages.js';
 import { apiUrl } from './api-client.js';
 
-const field = (name, label, { value = '', choices, type = 'text', required = true, min, max, step, hint, lines } = {}) => {
+const field = (name, label, { value = '', choices, type = 'text', required = true, min, max, step, hint, lines, list, length } = {}) => {
   const constraints = [required ? ' required' : '', min != null ? ` min="${min}"` : '', max != null ? ` max="${max}"` : '', step != null ? ` step="${step}"` : ''].join('');
-  const input = choices ? `<select name="${name}"${constraints}>${options(choices, value)}</select>` : lines
-    ? `<textarea rows="${lines}" name="${name}"${constraints}>${esc(value)}</textarea>`
-    : `<input name="${name}" type="${type}" value="${esc(value)}"${constraints}${hint ? ` placeholder="${esc(hint)}"` : ''}${type === 'password' ? name === 'apiKey' ? ' autocomplete="off" maxlength="4096"' : ' autocomplete="new-password" minlength="10" maxlength="128"' : ''}>`;
+  const inputOptions = constraints + (length ? ` maxlength="${length}"` : '') + (hint ? ` placeholder="${esc(hint)}"` : '');
+  const controlLabel = ` aria-label="${esc(label)}"`;
+  const input = choices ? `<select name="${name}"${controlLabel}${constraints}>${options(choices, value)}</select>` : lines
+    ? `<textarea rows="${lines}" name="${name}"${controlLabel}${inputOptions}>${esc(value)}</textarea>`
+    : `<input name="${name}" type="${type}" value="${esc(value)}"${inputOptions}${list ? ` list="${list}"` : ''}${type === 'password' ? name === 'apiKey' ? ' autocomplete="new-password" maxlength="4096"' : ' autocomplete="new-password" minlength="10" maxlength="128"' : ''}>`;
   return `<label>${esc(label)}${input}</label>`;
 };
 const check = (name, label, checked = false) => `<label class="check"><input type="checkbox" name="${name}" value="yes"${checked ? ' checked' : ''}>${esc(label)}</label>`;
@@ -23,8 +25,56 @@ const planOptions = plans => plans?.map(plan => [plan.id, plan.name]) || [];
 const providers = d => d.providers?.map(item => [item.id, item.name]) || [];
 const orders = ['对公转账', '微信支付', '支付宝', '其他'];
 const requireChoice = values => [['', '请选择'], ...values];
+const CUSTOM_PROTOCOL = 'custom-json';
+const suggestions = (id, entries) => `<datalist id="${id}">${options([...new Set(entries)])}</datalist>`;
+const typeInput = (value, types) => field('type', '类型', { value, length: 40, list: 'model-types' }) + suggestions('model-types', types);
 const confirm = (ctx, title, message, run, danger = false) => ctx.modal(title, note(message), run, { label: '确认', tone: danger ? 'danger' : 'primary' });
 const detailAction = (ctx, name, section, action, id, render) => write(ctx, section, action, { id }, false).then(row => ctx.modal(name, render(row)));
+
+function adapterFields(custom = {}) {
+  return `<fieldset class="fields adapter-fields" hidden disabled><legend>自定义接口映射</legend>
+    ${field('requestTemplate', '请求体模板', { lines: 4, length: 6000,
+      value: JSON.stringify(custom.request ?? { model: '{{model}}', messages: '{{messages}}' }, null, 2) })}
+    <small class="sub">可在 JSON 值中使用 {{model}}、{{messages}}、{{prompt}}、{{maxTokens}}。</small>
+    ${field('responsePath', '响应字段', { value: custom.responsePath ?? '/choices/0/message/content', length: 260, required: false, hint: '/result/text' })}
+    ${field('responseOutput', '响应格式', { value: custom.output || 'text', choices: [['text', '文本'], ['url', '媒体下载链接'], ['base64', 'Base64 媒体']] })}
+    ${field('responseMime', '媒体 MIME 类型', { value: custom.mime, length: 90, required: false, hint: 'image/png' })}
+    ${field('keyHeader', '密钥请求头', { value: custom.keyHeader || 'Authorization', length: 63 })}
+    ${field('keyPrefix', '密钥前缀', { value: custom.keyPrefix ?? 'Bearer', length: 24, required: false })}
+  </fieldset>`;
+}
+function connectionInput({ requestTemplate, responsePath, responseOutput, responseMime, keyHeader, keyPrefix, ...form }) {
+  if (form.protocol !== CUSTOM_PROTOCOL) return form;
+  let request;
+  try { request = JSON.parse(requestTemplate); }
+  catch { throw new Error('请求体模板需要为有效的 JSON。'); }
+  return { ...form, custom: { request, responsePath: responsePath.trim(), output: responseOutput, mime: responseMime?.trim(),
+    keyHeader: keyHeader.trim(), keyPrefix: keyPrefix.trim() } };
+}
+function bindAdapter(dialog) {
+  const protocol = dialog.querySelector('[name="protocol"]');
+  const adapter = dialog.querySelector('.adapter-fields');
+  const output = adapter.querySelector('[name="responseOutput"]');
+  const mime = adapter.querySelector('[name="responseMime"]');
+  const address = dialog.querySelector('[name="baseUrl"]');
+  const automatic = dialog.querySelector('[name="automatic"]');
+  function update() {
+    const custom = protocol.value === CUSTOM_PROTOCOL, media = output.value !== 'text';
+    adapter.hidden = adapter.disabled = !custom;
+    mime.closest('label').hidden = !media;
+    mime.required = media;
+    mime.disabled = !media;
+    address.placeholder = custom ? 'https://api.example.com/inference' : 'https://api.example.com/v1';
+    if (automatic) {
+      automatic.disabled = custom;
+      automatic.closest('label').hidden = custom;
+    }
+  }
+  protocol.addEventListener('change', update);
+  output.addEventListener('change', update);
+  update();
+  return update;
+}
 
 function userForm(ctx, id) {
   const item = ctx.row(id);
@@ -43,7 +93,7 @@ function providerForm(ctx, id) {
   const presetList = (data.presets || []).map(preset => [preset.id, preset.name || preset.id]);
   const protocolList = Object.entries(data.protocols || {});
   ctx.modal(item ? '配置渠道' : '接入新渠道', fields(field('preset', '服务商模板', { choices: requireChoice(presetList), value: item?.preset || 'custom' }),
-    field('name', '渠道名称', { value: item?.name }), field('baseUrl', 'Base URL', { value: item?.baseUrl, type: 'url', hint: 'https://api.example.com/v1' }),
+    field('name', '渠道名称', { value: item?.name }), field('baseUrl', '接口地址', { value: item?.baseUrl, type: 'url', length: 1000 }),
     field('protocol', '接口协议', { choices: protocolList, value: item?.protocol || 'openai' }),
     field('authMode', '认证方式', { choices: [['bearer', 'API Key'], ['none', '无需认证']], value: item?.authMode || 'bearer' }),
     field('apiKey', 'API Key', { required: false, type: 'password', hint: item?.hasApiKey ? '留空保留已保存的密钥' : '' }),
@@ -51,32 +101,51 @@ function providerForm(ctx, id) {
     numeric('timeoutSeconds', '超时（秒）', item?.timeoutSeconds ?? 30, { min: 5, max: 120 }),
     numeric('monthlyTokenLimit', '月 Token 限额', item?.monthlyTokenLimit ?? 0, { max: 1_000_000_000_000, hint: '0 为不限额' }),
     field('priority', '优先级', { choices: [[1, 'P1'], [2, 'P2'], [3, 'P3']], value: item?.priority || 1 }),
-    check('enabled', '启用此渠道', item?.enabled ?? true), check('automatic', '每 30 秒自动探活', item?.automatic)),
-  form => write(ctx, 'channels', 'save', { ...form, id, revision: item?.revision ?? 0, timeoutSeconds: Number(form.timeoutSeconds),
+    adapterFields(item?.custom), check('enabled', '启用此渠道', item?.enabled ?? true), check('automatic', '每 30 秒自动探活', item?.automatic)),
+  form => write(ctx, 'channels', 'save', {
+    ...connectionInput(form),
+    id, revision: item?.revision ?? 0, timeoutSeconds: Number(form.timeoutSeconds),
     monthlyTokenLimit: Number(form.monthlyTokenLimit), priority: Number(form.priority), enabled: value(form, 'enabled'), automatic: value(form, 'automatic'), clearKey: value(form, 'clearKey') }));
   const dialog = document.getElementById('dialog'), select = dialog.querySelector('[name="preset"]');
+  const updateAdapter = bindAdapter(dialog);
   select?.addEventListener('change', () => {
     const preset = data.presets.find(entry => entry.id === select.value);
     if (!preset) return;
     for (const [key, val] of [['baseUrl', preset.baseUrl], ['protocol', preset.protocol], ['name', preset.name], ['authMode', preset.authMode]]) {
       if (val) dialog.querySelector(`[name="${key}"]`).value = val;
     }
+    updateAdapter();
   });
 }
 
 function modelForm(ctx, id) {
-  const d = ctx.state.data, model = d.models?.find(item => item.id === id);
+  const d = ctx.state.data, types = d.types || ['文本对话'], model = d.models?.find(item => item.id === id);
   if (!model) {
-    if (!d.providers?.length) {
-      ctx.modal('接入新模型', note('请先接入上游渠道。'), async () => () => ctx.navigate('channels', {}, () => providerForm(ctx)), { label: '接入新渠道' });
-      return;
+    if (!ctx.state.actor.scopes.includes('channels')) {
+      if (!d.providers?.length) return ctx.modal('接入新模型', note('添加模型需要已接入的上游渠道。'));
+      return ctx.modal('接入新模型', fields(field('providerId', '厂商', { choices: requireChoice(providers(d)) }), field('modelId', '模型 ID', { length: 200 }),
+        field('name', '显示名称', { required: false, length: 100 }), field('type', '类型', { choices: types.slice(0, 5), value: types[0] })),
+      form => write(ctx, 'models', 'add', { ...form, providerRevision: d.providers.find(item => item.id === form.providerId).revision }));
     }
-    return ctx.modal('接入新模型', fields(field('providerId', '厂商', { choices: requireChoice(providers(d)) }),
-      field('modelId', '模型 ID'), field('name', '显示名称', { required: false }), field('type', '类型', { choices: d.types, value: d.types[0] })),
-    form => write(ctx, 'models', 'add', { ...form, providerRevision: d.providers.find(item => item.id === form.providerId).revision }));
+    const protocolList = Object.entries(d.protocols || {});
+    ctx.modal('服务商API接入设置', fields(
+      field('provider', '厂商', { length: 50, list: 'provider-names' }),
+      suggestions('provider-names', [...(d.providers || []).map(item => item.name), ...(d.presets || []).filter(item => item.baseUrl).map(item => item.name)]),
+      field('modelId', '模型 ID', { length: 200 }), field('name', '显示名称', { required: false, length: 100 }),
+      field('protocol', '接口协议', { choices: protocolList, value: 'openai' }),
+      field('baseUrl', '接口地址', { type: 'url', length: 1000 }),
+      field('apiKey', 'API 密钥', { type: 'password', required: false, hint: '已有渠道继续使用原密钥，无需认证可留空' }),
+      typeInput(types[0], types), adapterFields()), async form => {
+      const { provider, modelId, name, protocol, baseUrl, apiKey, type, custom } = connectionInput(form);
+      await write(ctx, 'models', 'connect', { provider: provider.trim(), modelId: modelId.trim(), name: name.trim(),
+        protocol, baseUrl: baseUrl.trim(), apiKey: apiKey.trim(), type: type.trim(), custom });
+      return () => ctx.toast('模型已验证并上架，可在工作台选择');
+    }, { busyLabel: '正在验证接口…' });
+    bindAdapter(document.getElementById('dialog'));
+    return;
   }
   return ctx.modal('编辑价格 / 限流', fields(field('name', '显示名称', { value: model.name }),
-    field('type', '类型', { choices: d.types, value: model.type }),
+    model.source === 'connected' ? typeInput(model.type, types) : field('type', '类型', { choices: types.slice(0, 5), value: model.type }),
     numeric('input', '输入价 / 1K（元）', model.input ?? '', { step: 0.000001, required: false }),
     numeric('output', '输出价 / 1K（元）', model.output ?? '', { step: 0.000001, required: false }),
     numeric('inputCost', '上游输入成本 / 1K（元）', model.input_cost ?? '', { step: 0.000001, required: false }),

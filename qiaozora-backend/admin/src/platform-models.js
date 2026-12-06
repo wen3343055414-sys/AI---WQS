@@ -1,7 +1,15 @@
 import { HttpError } from './store.js';
+import { CUSTOM_PROTOCOL } from './model-protocols.js';
 
 const modes = ['均衡模式', '成本优先', '极速优先', '质量优先'];
 const types = ['文本对话', '图像', '视频', '语音 / 音乐', '代码'];
+const textTypes = new Set([types[0], '代码']);
+const mediaTypes = new Set(['图像', '视频', '语音 / 音乐']);
+function modelType(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 40 || /[\x00-\x1f\x7f]/.test(value))
+    throw new HttpError(400, '模型类型需要 1–40 个字符。');
+  return value.trim();
+}
 const dayMs = 86400000;
 export const defaultPolicy = { mode: modes[0], weights: [30, 35, 35], chain: ['', '', '', ''], fallback: true, latency: true,
   tier: false, peak: false, enabled: false };
@@ -55,28 +63,35 @@ export class PlatformModels {
       provider: providers.get(item.providerId)?.name, availability: publicModels.get(item.id)?.availability, usage: use.get(item.id),
       imageInput: publicModels.get(item.id)?.imageInput,
     }));
-    return { ...data, models, types, probing: Boolean(this.probeBatch) };
+    return { ...data, models, types: [...new Set([...types, ...models.map(item => item.type)])], probing: Boolean(this.probeBatch) };
   }
   edit(id, input) {
     const model = this.registry.model(id);
     if (!model) throw new HttpError(404, '模型不存在。');
-    if (!types.includes(input.type)) throw new HttpError(400, '请选择有效的模型类型。');
+    const kind = modelType(input.type), connected = model.source === 'connected';
+    if (!connected && !types.includes(kind)) throw new HttpError(400, '请选择有效的模型类型。');
     const quality = input.quality === null || input.quality === undefined ? null : input.quality;
     if (quality !== null && (!Number.isInteger(quality) || !numeric(quality, 0, 100))) throw new HttpError(400, '质量评分需要为 0–100 的整数。');
     const prices = [input.input, input.output, input.inputCost, input.outputCost].map((value, i) => numberOrNull(value, ['输入单价', '输出单价', '输入成本', '输出成本'][i]));
-    const live = input.type === types[0] || input.type === '代码';
-    this.registry.updateModel(id, { revision: input.revision, name: input.name, video: input.type === '视频', enabled: live && Boolean(input.enabled) && !input.maintenance });
+    const live = connected || textTypes.has(kind);
+    this.registry.updateModel(id, { revision: input.revision, name: input.name, video: !connected && kind === '视频', enabled: live && Boolean(input.enabled) && !input.maintenance });
     this.db.prepare(`INSERT INTO platform_model_prices VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
       kind=excluded.kind,input=excluded.input,output=excluded.output,input_cost=excluded.input_cost,output_cost=excluded.output_cost,
-      quality=excluded.quality,premium=excluded.premium,maintenance=excluded.maintenance`).run(id, input.type, ...prices, quality, Number(Boolean(input.premium)), Number(Boolean(input.maintenance)));
+      quality=excluded.quality,premium=excluded.premium,maintenance=excluded.maintenance`).run(id, kind, ...prices, quality, Number(Boolean(input.premium)), Number(Boolean(input.maintenance)));
     return { id };
   }
   add(input) {
     if (!types.includes(input.type)) throw new HttpError(400, '请选择有效的模型类型。');
-    const video = input.type === '视频', live = input.type === types[0] || input.type === '代码';
+    const video = input.type === '视频', live = textTypes.has(input.type);
     const model = this.registry.addModel(input.providerId, { ...input, video, ...(live || video ? {} : { enabled: false }) });
     this.db.prepare('INSERT INTO platform_model_prices VALUES(?,?,NULL,NULL,NULL,NULL,NULL,0,0)').run(model.id, input.type);
     return model;
+  }
+  connect(input) {
+    const kind = modelType(input.type);
+    const useAsDefault = !mediaTypes.has(kind) && (input.protocol !== CUSTOM_PROTOCOL || input.custom?.output === 'text');
+    return this.registry.connectModel({ ...input, useAsDefault }, id => this.db.prepare(`INSERT INTO platform_model_prices VALUES(?,?,NULL,NULL,NULL,NULL,NULL,0,0)
+      ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,maintenance=0`).run(id, kind));
   }
   channels() {
     const data = this.registry.list?.() || { providers: [], models: [], presets: [], protocols: {} };
@@ -102,18 +117,26 @@ export class PlatformModels {
   async probe(id, modelId, background = false) {
     const provider = this.registry.provider(id);
     if (!provider) throw new HttpError(404, '渠道不存在。');
-    const result = await this.registry.testProvider(id, provider.revision, { background });
+    const config = JSON.parse(provider.config);
+    const target = config.protocol === CUSTOM_PROTOCOL && this.db.prepare('SELECT id FROM ai_models WHERE provider_id=? AND enabled=1 ORDER BY created_at,id LIMIT 1').get(id);
+    const result = target ? await this.registry.testModel(target.id) : await this.registry.testProvider(id, provider.revision, { background });
     if (!result.ok && result.state === 'failed' && (!provider.last_test || JSON.parse(provider.last_test).state !== 'failed'))
-      this.onChannelFailure?.(JSON.parse(provider.config).name);
+      this.onChannelFailure?.(config.name);
     return modelId && result.ok ? { ...result, ok: result.models.includes(modelId), message: result.models.includes(modelId)
       ? `接口目录已验证 ${modelId} · ${result.latencyMs}ms` : `目录没有返回 ${modelId}，可核对该账号上的模型权限。` } : result;
+  }
+  testModel(id) {
+    const model = this.modelCatalog().models.find(item => item.id === id);
+    if (!model) throw new HttpError(404, '模型不存在。');
+    return model.source === 'connected' || textTypes.has(model.type) ? this.registry.testModel(id) : this.probe(model.providerId, model.modelId);
   }
   startProbe(automatic = false) {
     if (this.probeBatch) {
       if (automatic) return;
       throw new HttpError(409, '批量探活正在进行。');
     }
-    const targets = this.channels().providers.filter(item => item.enabled && (item.authMode === 'none' || item.hasApiKey) && (!automatic || item.automatic));
+    const targets = this.channels().providers.filter(item => item.enabled && (item.authMode === 'none' || item.hasApiKey) &&
+      (!automatic || item.automatic && item.protocol !== CUSTOM_PROTOCOL));
     if (!targets.length) {
       if (automatic) return;
       throw new HttpError(409, '请先接入可检测的渠道。');

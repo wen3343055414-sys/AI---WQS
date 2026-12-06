@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { platformFixture, sessionAt } from '../qiaozora-backend/scripts/testing/platform-fixture.mjs';
+import { fixtureProviderKey, platformFixture, sessionAt } from '../qiaozora-backend/scripts/testing/platform-fixture.mjs';
 import { createFrontendServer } from '../qiaozora-frontend/scripts/serve.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : 'playwright');
@@ -10,7 +10,7 @@ const frontend = createFrontendServer({ admin: true, apiBase: '/api/v1' });
 await new Promise(resolve => frontend.listen(0, '127.0.0.1', resolve));
 const output = path.resolve('artifacts/auth');
 const password = 'browser-acceptance-password';
-let browser, fixture;
+let browser, fixture, workbenchFrontend;
 try {
   fixture = await platformFixture({ staticOrigin: 'http://127.0.0.1:' + frontend.address().port });
   await mkdir(output, { recursive: true });
@@ -78,6 +78,75 @@ try {
   await dialog.getByLabel('输入价 / 1K（元）', { exact: true }).fill('0.018');
   await dialog.getByRole('button', { name: '保存', exact: true }).click();
   await page.getByText('¥0.018', { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: '切换深色模式' }).click();
+  await page.getByRole('button', { name: '+ 接入新模型', exact: true }).click();
+  await dialog.getByRole('heading', { name: '服务商API接入设置', exact: true }).waitFor();
+  for (const label of ['厂商', '类型', '接口地址', 'API 密钥']) {
+    assert.equal(await dialog.getByLabel(label, { exact: true }).evaluate(node => node.tagName), 'INPUT');
+  }
+  assert.equal(await dialog.getByLabel('API 密钥', { exact: true }).getAttribute('type'), 'password');
+  await dialog.getByLabel('厂商', { exact: true }).fill('浏览器联调服务商');
+  await dialog.getByLabel('模型 ID', { exact: true }).fill('browser-onboarded-model');
+  await dialog.getByLabel('显示名称', { exact: true }).fill('新接入的前端模型');
+  await dialog.getByLabel('类型', { exact: true }).fill('推理对话');
+  await dialog.getByLabel('接口地址', { exact: true }).fill(fixture.providerOrigin + '/secure/v1/chat/completions');
+  await page.screenshot({ path: path.join(output, 'console-provider-onboarding.png') });
+  await dialog.getByLabel('API 密钥', { exact: true }).fill('wrong-fixture-key');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await dialog.getByRole('alert').getByText(/认证失败/).waitFor();
+  await dialog.getByLabel('API 密钥', { exact: true }).fill(fixtureProviderKey);
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  const onboarded = page.getByRole('row').filter({ hasText: '新接入的前端模型' });
+  await onboarded.getByText('已上架', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '切换浅色模式' }).click();
+  await page.reload();
+  await onboarded.getByText('推理对话', { exact: true }).waitFor();
+  await onboarded.getByRole('button', { name: '测速', exact: true }).click();
+  await dialog.getByText(/模型调用成功/).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '+ 接入新模型', exact: true }).click();
+  await dialog.getByLabel('厂商', { exact: true }).fill('自定义协议联调');
+  await dialog.getByLabel('模型 ID', { exact: true }).fill('browser-custom-model');
+  await dialog.getByLabel('接口协议', { exact: true }).selectOption('custom-json');
+  await dialog.getByLabel('接口地址', { exact: true }).fill(fixture.providerOrigin + '/generate');
+  await dialog.getByLabel('API 密钥', { exact: true }).fill(fixtureProviderKey);
+  await dialog.getByLabel('请求体模板', { exact: true }).fill('{"engine":"{{model}}","prompt":"{{prompt}}"}');
+  await dialog.getByLabel('响应字段', { exact: true }).fill('/reply/answer');
+  await dialog.getByLabel('密钥请求头', { exact: true }).fill('X-Fixture-Key');
+  await dialog.getByLabel('密钥前缀', { exact: true }).fill('');
+  await dialog.getByRole('button', { name: '保存', exact: true }).click();
+  await page.getByRole('row').filter({ hasText: 'browser-custom-model' }).getByText('已上架', { exact: true }).waitFor();
+  const workbench = sessionAt(fixture.workbenchOrigin);
+  assert.equal((await workbench('/api/v1/login', { account: 'acceptance-user', password })).status, 200);
+  const { models: published } = (await workbench('/api/v1/model-config')).data;
+  for (const [modelId, expected] of [['browser-onboarded-model', '测试服务回复：'], ['browser-custom-model', '自定义回复：']]) {
+    const modelKey = published.find(model => model.id === modelId).key;
+    const reply = await workbench('/api/v1/chat', { userId: accountId, requestId: 'test_' + modelId, assistant: 'general', modelKey,
+      messages: [{ role: 'user', content: '验证工作台调用' }] });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.data.content, expected + '验证工作台调用');
+    assert.ok(!JSON.stringify(reply.data).includes(fixtureProviderKey));
+  }
+  workbenchFrontend = createFrontendServer({ api: fixture.workbenchOrigin, apiBase: '/api/v1' });
+  await new Promise(resolve => workbenchFrontend.listen(0, '127.0.0.1', resolve));
+  const workbenchUrl = 'http://127.0.0.1:' + workbenchFrontend.address().port;
+  const loginPage = await browser.newPage();
+  await loginPage.goto(workbenchUrl);
+  await loginPage.locator('#public-login').click();
+  await loginPage.locator('#auth-account').fill('acceptance-user');
+  await loginPage.locator('#auth-password').fill(password);
+  const [workbenchPage] = await Promise.all([
+    loginPage.context().waitForEvent('page'),
+    loginPage.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click(),
+  ]);
+  await workbenchPage.locator('#sidebar').waitFor();
+  await workbenchPage.goto(workbenchUrl + '/#new-chat');
+  const composer = workbenchPage.locator('#message-form');
+  await composer.getByLabel('选择 AI 模型').selectOption(published.find(model => model.id === 'browser-custom-model').key);
+  await composer.locator('textarea').fill('网页接入验证');
+  await composer.locator('textarea').press('Enter');
+  await workbenchPage.getByText('自定义回复：网页接入验证', { exact: true }).waitFor();
+  await loginPage.context().close();
   await navigate('logs', 'API 调用日志');
   await navigate('orders', '订单与套餐');
   await navigate('content', '内容管理');
@@ -116,7 +185,7 @@ try {
   await page.keyboard.press('Escape');
 
   await navigate('channels', '上游渠道监控');
-  await page.getByRole('button', { name: '探活', exact: true }).click();
+  await page.getByRole('row').filter({ hasText: '本机测试渠道' }).getByRole('button', { name: '探活', exact: true }).click();
   await dialog.getByText(/连接成功/).waitFor();
   await page.keyboard.press('Escape');
   await navigate('routing', '智能路由');
@@ -148,11 +217,20 @@ try {
   assert.equal(await page.locator('#sidebar').evaluate(node => node.inert), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.screenshot({ path: path.join(output, 'console-mobile.png') });
+  await page.getByRole('button', { name: '切换后台导航' }).click();
+  await navigate('models', '模型管理');
+  await page.getByRole('button', { name: '+ 接入新模型', exact: true }).click();
+  await dialog.getByRole('heading', { name: '服务商API接入设置', exact: true }).waitFor();
+  assert.ok((await dialog.boundingBox()).width < 390);
+  await dialog.getByRole('button', { name: '保存', exact: true }).scrollIntoViewIfNeeded();
+  assert.ok(await dialog.getByRole('button', { name: '保存', exact: true }).isVisible());
+  await page.keyboard.press('Escape');
   assert.ok(adminRequests.some(url => url.includes('/api/v1/console/users')));
   assert.deepEqual(errors, []);
-  console.log('宙桥后台 14 个页面、导出、真实写入和移动导航验证通过。');
+  console.log('宙桥后台 14 个页面、服务商接入、工作台调用和移动导航验证通过。');
 } finally {
   await browser?.close();
+  if (workbenchFrontend) await new Promise(resolve => { workbenchFrontend.close(resolve); workbenchFrontend.closeAllConnections(); });
   await fixture?.close();
   await new Promise(resolve => { frontend.close(resolve); frontend.closeAllConnections(); });
 }

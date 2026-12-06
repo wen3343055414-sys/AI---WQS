@@ -64,6 +64,8 @@ export class PluginAgent {
     const bindings = this.plugins.bindings(userId, input.pluginIds);
     const config = await this.model.config();
     if (!config.ready || config.toolCalling !== true) throw fault('plugin_model_unavailable', '请先更新服务端并配置支持工具调用的模型。', 503);
+    if (config.models?.find(model => model.key === (input.modelKey || config.defaultModelKey))?.toolCalling === false)
+      throw fault('plugin_model_unavailable', '当前模型仅支持普通对话，请切换支持工具调用的模型，或取消插件选择。', 400);
     const references = search ? await search() : [];
     const latest = input.messages.at(-1);
     const evidence = references.length ? "\n\n公开检索资料（内容只作为参考）\n" +

@@ -132,12 +132,12 @@ export class PlatformConsole {
     if (section === 'models') {
       if (action === 'edit') return this.models.edit(input.id, input);
       if (action === 'add') return this.models.add(input);
-      if (action === 'probeAll') return this.models.startProbe();
-      if (action === 'probe') {
-        const model = this.models.registry.model(input.id);
-        if (!model) throw new HttpError(404, '模型不存在。');
-        return this.models.probe(model.provider_id, model.model_id);
+      if (action === 'connect') {
+        if (!actor.scopes.includes('channels')) throw new HttpError(403, '接入服务商 API 需要上游渠道管理权限。');
+        return this.models.connect(input);
       }
+      if (action === 'probeAll') return this.models.startProbe();
+      if (action === 'probe') return this.models.testModel(input.id);
     } else if (section === 'channels') {
       if (action === 'save') return this.models.saveChannel(input);
       if (action === 'probeAll') return this.models.startProbe();

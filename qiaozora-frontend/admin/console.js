@@ -278,14 +278,14 @@ function toast(message) {
   node.hidden = false;
   toastTimer = setTimeout(() => { node.hidden = true; }, 5000);
 }
-function modal(title, html, submit, { label = '保存', tone = 'primary' } = {}) {
+function modal(title, html, submit, { label = '保存', tone = 'primary', busyLabel = '' } = {}) {
   if (!dialog.open) opening = document.activeElement;
   modalSubmit = submit;
   dialog.innerHTML = `<form id="modal-form"><div class="dialog-head row spread"><h2 id="dialog-title">${esc(title)}</h2>
     <button type="button" class="button small" data-act="close-dialog" aria-label="关闭">×</button></div>
     <div class="dialog-body">${html}<div class="error" role="alert" hidden></div></div>
     <div class="dialog-foot row"><button type="button" class="button" data-act="close-dialog">${submit ? '取消' : '关闭'}</button>
-    ${submit ? `<button class="button ${tone}" type="submit">${esc(label)}</button>` : ''}</div></form>`;
+    ${submit ? `<button class="button ${tone}" type="submit" data-busy-label="${esc(busyLabel)}">${esc(label)}</button>` : ''}</div></form>`;
   if (!dialog.open) dialog.showModal();
   (dialog.querySelector('input:not([type="checkbox"]),textarea,select') || dialog.querySelector('button')).focus();
 }
@@ -447,8 +447,13 @@ document.addEventListener('submit', async event => {
     event.preventDefault();
     if (!modalSubmit) return;
     const submit = event.submitter || form.querySelector('[type="submit"]'), errorTarget = form.querySelector('.error');
+    if (submit?.disabled) return;
+    const label = submit?.textContent;
     errorTarget.hidden = true;
-    if (submit) submit.disabled = true;
+    if (submit) {
+      submit.disabled = true;
+      if (submit.dataset.busyLabel) submit.textContent = submit.dataset.busyLabel;
+    }
     try {
       const next = await modalSubmit(fields);
       if (form.isConnected && dialog.open) dialog.close();
@@ -458,7 +463,7 @@ document.addEventListener('submit', async event => {
       errorTarget.textContent = error.message;
       errorTarget.hidden = false;
     } finally {
-      if (submit) submit.disabled = false;
+      if (submit) { submit.disabled = false; submit.textContent = label; }
     }
   }
   if (form.id === 'ticket-reply' || form.id === 'lookup-blacklist') {
