@@ -721,7 +721,8 @@ try {
   assert.equal(await quotaPopup.locator("[data-plan-quota-calls]").innerText(), expectedDaily);
   assert.ok(await quotaPopup.evaluate(panel => {
     const box = panel.getBoundingClientRect(), sidebar = document.querySelector("#sidebar").getBoundingClientRect();
-    return box.left >= sidebar.right && box.left - sidebar.right <= 12 && innerHeight - box.bottom <= 18 && box.width <= 320;
+    return getComputedStyle(panel).position === "fixed" && box.left >= sidebar.right && box.left - sidebar.right <= 12 &&
+      innerHeight - box.bottom <= 18 && box.width <= 320;
   }));
   await quotaPopup.getByRole("button", { name: "升级套餐", exact: true }).click();
   const plans = page.locator("[data-home-plans]");
@@ -752,7 +753,8 @@ try {
     await quotaTrigger.hover();
     await quotaPopup.getByText(livePlan.plan.name, { exact: true }).waitFor();
     assert.ok(page.url().endsWith(`/#${pageId}`));
-    assert.equal((await page.locator(".workspace").boundingBox()).x, before.x);
+    assert.ok(Math.abs((await page.locator(".workspace").boundingBox()).x - before.x) < 0.5,
+      "Opening the popup should not shift the workspace");
     const details = quotaPopup.getByRole("link", { name: "查看套餐详情", exact: true });
     await details.hover();
     await page.waitForTimeout(250);
