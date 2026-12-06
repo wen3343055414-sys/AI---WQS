@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
-export const PROTOCOLS = Object.freeze({ openai: 'OpenAI 兼容', anthropic: 'Anthropic Messages', gemini: 'Gemini 原生' });
+import { customRequest, customReply } from './custom-model-protocol.js';
+export const CUSTOM_PROTOCOL = 'custom-json';
+export const PROTOCOLS = Object.freeze({ openai: 'OpenAI 兼容', anthropic: 'Anthropic Messages', gemini: 'Gemini 原生', [CUSTOM_PROTOCOL]: '自定义 HTTP JSON' });
 export const MAX_MODEL_CHAT_BYTES = 2_000_000;
 const imagePrefixes = { 'image/png': 'iVBORw0KGgo', 'image/jpeg': '/9j/', 'image/webp': 'UklGR' };
 export function validImageParts(images) {
@@ -9,6 +11,7 @@ export function validImageParts(images) {
       /^[A-Za-z0-9+/]+={0,2}$/.test(image.data));
 }
 export function acceptsImageInput(config) {
+  if (config.protocol === CUSTOM_PROTOCOL) return false;
   if (config.protocol === 'anthropic' || config.protocol === 'gemini') return true;
   const host = URL.canParse(config.baseUrl) ? new URL(config.baseUrl).hostname : "";
   return host !== 'api.deepseek.com' && config.preset !== 'deepseek' &&
@@ -26,9 +29,10 @@ export function parseUsage(value) {
 }
 
 export function credentialHeaders(config, key) {
+  if (config.protocol === 'anthropic') return { 'anthropic-version': '2023-06-01', ...(config.authMode === 'none' ? {} : { 'x-api-key': key }) };
   if (config.authMode === 'none') return {};
-  if (config.protocol === 'anthropic') return { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
   if (config.protocol === 'gemini') return { 'x-goog-api-key': key };
+  if (config.protocol === CUSTOM_PROTOCOL) return { [config.custom.keyHeader]: config.custom.keyPrefix ? `${config.custom.keyPrefix} ${key}` : key };
   return { Authorization: `Bearer ${key}` };
 }
 
@@ -51,6 +55,7 @@ export function parseModels(config, data, key) {
 }
 
 export function chatRequest(config, messages, maxTokens, tools = []) {
+  if (config.protocol === CUSTOM_PROTOCOL) return customRequest(config, messages, maxTokens);
   const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
   const conversation = messages.filter(m => m.role !== 'system');
   if (config.protocol === 'anthropic') {
@@ -184,6 +189,7 @@ function replyFiles(config, data) {
 }
 
 export function parseReply(config, data) {
+  if (config.protocol === CUSTOM_PROTOCOL) return customReply(config.custom, data);
   const reply = parseTextReply(config, data);
   const files = replyFiles(config, data);
   if (files.length) reply.files = files;

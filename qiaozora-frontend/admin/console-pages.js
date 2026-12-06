@@ -114,7 +114,7 @@ function models({ data: d, q }) {
     table(['模型', '厂商', '类型', '输入价 / 1K', '输出价 / 1K', '今日调用', '成功率', '状态', '操作'], shown.map(model => [
       title(model.name), text(model.provider), flag(model.type === '文本对话' ? '文本' : model.type), modelPrice(model.input), modelPrice(model.output),
       num(model.usage?.calls ?? 0), percent(model.usage?.calls ? model.usage.succeeded / model.usage.calls : null),
-      actions(toggle(`${model.name}上架`, 'model-toggle', model.enabled, model.id, !['文本对话', '代码'].includes(model.type)), flag(...modelState(model))),
+      actions(toggle(`${model.name}上架`, 'model-toggle', model.enabled, model.id, model.source !== 'connected' && !['文本对话', '代码'].includes(model.type)), flag(...modelState(model))),
       actions(small('编辑', 'model-edit', model.id), small('测速', 'model-probe', model.id)),
     ]), { cls: 'table-tight', label: '模型列表', filters: toolbar([inputFilter('q', '搜索模型名称 / 厂商', q),
       selectFilter('status', '模型状态', [['', '全部状态'], '已上架', '维护中', '已下架', '待配置', '目录'], q)]),

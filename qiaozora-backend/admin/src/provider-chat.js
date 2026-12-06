@@ -4,7 +4,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { allowedAddress } from './model-settings.js';
 import { HttpError } from './store.js';
-import { chatRequest, credentialHeaders, parseReply } from './model-protocols.js';
+import { chatRequest, credentialHeaders, CUSTOM_PROTOCOL, parseReply } from './model-protocols.js';
 import { deepenRequest, enableProviderStream, readProviderStream } from './provider-stream.js';
 export { parseUsage } from './model-protocols.js';
 
@@ -31,8 +31,10 @@ function modelReply(config, apiKey, tools, data) {
   });
   const text = typeof content === 'string' && content.trim() ? content : files?.length && !hasCalls ? '已生成附件。' : content;
   if (!validCalls || typeof text !== 'string' || (!text.trim() && !hasCalls) || text.length > 50_000 ||
-    apiKey && JSON.stringify({ text, toolCalls, files }).includes(apiKey)) {
-    throw new ProviderError('模型接口未返回可显示的回复或有效工具请求，请检查模型配置后重试。', 'invalid_response', usage);
+    apiKey && JSON.stringify({ text, toolCalls, files }).includes(JSON.stringify(apiKey).slice(1, -1))) {
+    const message = config.protocol === CUSTOM_PROTOCOL ? '自定义接口返回的内容无效，请检查响应字段与响应格式。'
+      : '模型接口未返回可显示的回复或有效工具请求，请检查模型配置后重试。';
+    throw new ProviderError(message, 'invalid_response', usage);
   }
   if (!['stop', 'length', ...(hasCalls ? ['tool_calls'] : [])].includes(finishReason)) { throw new ProviderError('模型未正常完成回复，请稍后重试。', 'incomplete_response', usage); }
   return { content: text, model: config.model, finishReason, usage, ...(hasCalls ? { toolCalls } : {}), ...(files?.length ? { files } : {}) };
@@ -68,10 +70,12 @@ function protectedOutput(apiKey, emit) {
 
 // DNS is pinned after validating the destination, and redirects are rejected.
 export async function completeChat(config, apiKey, messages, { resolver = lookup, maxTokens = 4096, tools = [], onDelta, signal, deep = false } = {}) {
-  const streaming = typeof onDelta === 'function' && !tools.length;
+  const custom = config.protocol === CUSTOM_PROTOCOL;
+  if (custom && tools.length) throw new ProviderError('此自定义接口仅支持模型请求，请取消插件选择后重试。', 'provider_tools_unsupported');
+  const streaming = !custom && typeof onDelta === 'function' && !tools.length;
   const { url, input } = chatRequest(config, messages, deep ? Math.max(maxTokens, 8192) : maxTokens, tools);
   if (streaming) enableProviderStream(config, url, input);
-  if (deep) deepenRequest(config, url, input);
+  if (deep && !custom) deepenRequest(config, url, input);
   const includesImages = messages.some(message => message.images?.length);
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   const payload = JSON.stringify(input);
@@ -100,9 +104,9 @@ export async function completeChat(config, apiKey, messages, { resolver = lookup
       request.on('error', reject);
       request.end(payload);
     });
-    if (response.statusCode !== 200) {
+    const status = response.statusCode;
+    if (status !== 200 && !(custom && status >= 200 && status < 300)) {
       response.destroy();
-      const status = response.statusCode;
       if (includesImages && [400, 415, 422].includes(status))
         throw new ProviderError('模型接口拒绝了图片，请确认当前模型支持识图，或换用其他模型。', `provider_http_${status}`);
       throw new ProviderError(errors[status] || (status >= 300 && status < 400 ? '模型接口返回重定向，密钥未转发，请在服务端填写最终接口地址。' :

@@ -30,7 +30,8 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
     if (!p.enabled) return badge('已停用');
     if (p.authMode !== 'none' && !p.hasApiKey) return badge('待配置密钥', 'warning');
     const test = p.lastTest;
-    return !test ? badge('未检测') : test.state === 'success' ? badge('目录已连接', 'success') : test.state === 'warning' ? badge('可手动配置', 'warning') : badge('检测失败', 'failed');
+    return !test ? badge('未检测') : test.state === 'success' ? badge(test.check === 'model' ? '模型已验证' : '目录已连接', 'success')
+      : test.state === 'warning' ? badge('可手动配置', 'warning') : badge('检测失败', 'failed');
   }
   const tabNames = { providers: '服务商', models: '模型', usage: '用量与限额' };
   const tabPanels = { providers: 'provider-workspace', models: 'models-workspace', usage: 'usage-workspace' };
@@ -129,7 +130,7 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
       <form id="provider-config-form" class="provider-config-form">
         <div class="provider-fields">
           <label>连接名称<input name="name" value="${e(d.name)}" required maxlength="50" autocomplete="off"></label>
-          <label>接口协议<select name="protocol">${Object.entries(data.protocols).map(([id, label]) =>
+          <label>接口协议<select name="protocol">${Object.entries(data.protocols).filter(([id]) => id !== 'custom-json' || d.protocol === id).map(([id, label]) =>
             `<option value="${e(id)}" ${d.protocol === id ? 'selected' : ''}>${e(label)}</option>`,
           ).join('')}</select></label>
         </div>
@@ -148,13 +149,13 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
         </details>
         <details class="provider-advanced">
           <summary>接入说明</summary>
-          <p>接口地址只填写基础地址和版本路径。密钥加密保存在本机。</p>
+          <p>${d.protocol === 'custom-json' ? '在上游渠道监控中编辑自定义接口的请求和响应映射。' : '接口地址只填写基础地址和版本路径。'}密钥加密保存在本机。</p>
           ${template.note ? `<p>${e(template.note)}</p>` : ''}
           ${template.docs ? `<a class="text-btn" href="${e(template.docs)}" target="_blank" rel="noopener noreferrer">接口文档 ↗</a>` : ''}
         </details>
         <div class="provider-form-actions">
           <button id="provider-save" class="btn primary" type="submit">保存连接</button>
-          ${p ? `<button id="provider-test" class="btn" type="button" data-ms-action="test-provider">${icon('refresh')}获取模型</button>` : ''}
+          ${p && d.protocol !== 'custom-json' ? `<button id="provider-test" class="btn" type="button" data-ms-action="test-provider">${icon('refresh')}获取模型</button>` : ''}
           <span id="provider-save-state" role="status"></span>
         </div>
       </form>
@@ -343,7 +344,8 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
       const p = selected();
       if (p?.enabled && !draft.enabled && data.models.some(m => m.providerId === p.id && m.id === data.defaultModelKey) && !await confirm('停用默认模型所在连接？', '默认对话将暂停。其他服务商的已启用模型仍然可以选择。', '保存并停用')) return;
       const body = { name: draft.name, preset: draft.preset, protocol: draft.protocol, baseUrl: draft.baseUrl.trim(), authMode: draft.authMode,
-        enabled: draft.enabled, timeoutSeconds: draft.timeoutSeconds, monthlyTokenLimit: draft.monthlyTokenLimit, revision: p?.revision || 0, clearKey: Boolean(draft.clearKey), ...(draft.apiKey ? { apiKey: draft.apiKey } : {}) };
+        enabled: draft.enabled, timeoutSeconds: draft.timeoutSeconds, monthlyTokenLimit: draft.monthlyTokenLimit, revision: p?.revision || 0,
+        clearKey: Boolean(draft.clearKey), ...(draft.apiKey ? { apiKey: draft.apiKey } : {}), ...(draft.protocol === 'custom-json' ? { custom: draft.custom } : {}) };
       await perform(async () => { const saved = await post(p ? `/api/model-providers/${p.id}` : '/api/model-providers', body); selectedId = saved.id; dirty = false; delete draft.apiKey; }, '连接已保存。');
       delete body.apiKey;
     } else if (event.target.id === 'model-editor-form') {

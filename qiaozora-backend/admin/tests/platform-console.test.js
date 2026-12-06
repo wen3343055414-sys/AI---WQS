@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { platformFixture, sessionAt } from '../../scripts/testing/platform-fixture.mjs';
+import { fixtureProviderKey, platformFixture, sessionAt } from '../../scripts/testing/platform-fixture.mjs';
 
 const password = 'local-test-password-only';
 const read = (channel, page, query = '') => channel('/api/console/' + page + query);
@@ -9,6 +9,80 @@ const accepted = result => {
   assert.equal(result.status, 200, JSON.stringify(result.data));
   return result.data;
 };
+
+test('first-time API onboarding verifies and saves connected models for the workbench', async t => {
+  const fixture = await platformFixture({ seedModel: false });
+  t.after(() => fixture.close());
+  const admin = sessionAt(fixture.adminOrigin), user = sessionAt(fixture.workbenchOrigin);
+  const observer = sessionAt(fixture.adminOrigin);
+  accepted(await admin('/api/setup', { password }));
+  const account = accepted(await send(admin, 'users', 'create', { account: 'model-user', email: 'model@example.test', password }));
+  accepted(await user('/api/login', { account: 'model-user', password }));
+  const endpoint = '/api/v1/console/models';
+  const model = { action: 'connect', provider: '任意厂商名称', name: '新接入模型', modelId: 'model-from-provider', type: '推理对话',
+    protocol: 'openai', baseUrl: fixture.providerOrigin + '/secure/v1/chat/completions' };
+  const invitation = accepted(await send(admin, 'settings', 'invite', { account: 'models-staff', name: '模型维护', scopes: ['models'] }));
+  accepted(await observer('/api/activate', { invitation: invitation.token, password }));
+  assert.equal((await observer(endpoint, { ...model, apiKey: fixtureProviderKey })).status, 403);
+  assert.equal((await admin(endpoint, { ...model, apiKey: fixtureProviderKey }, { 'X-Admin-CSRF': '' })).status, 403);
+  assert.equal(fixture.providerCalls(), 0);
+  const rejected = await admin(endpoint, { ...model, apiKey: 'invalid-fixture-key' });
+  assert.equal(rejected.status, 502);
+  assert.match(rejected.data.message, /认证失败/);
+  assert.equal(accepted(await admin(endpoint)).providers.length, 0);
+  assert.deepEqual(accepted(await user('/api/v1/model-config')).models, []);
+
+  const saved = accepted(await admin(endpoint, { ...model, apiKey: fixtureProviderKey }));
+  const panel = accepted(await admin(endpoint));
+  assert.equal(panel.models[0].type, model.type);
+  assert.equal(panel.models[0].availability, 'available');
+  assert.equal(panel.providers[0].baseUrl, fixture.providerOrigin + '/secure/v1');
+  assert.equal(panel.providers[0].lastTest.check, 'model');
+  assert.equal(panel.providers[0].hasApiKey, true);
+  assert.ok(!JSON.stringify(panel).includes(fixtureProviderKey));
+  const credential = fixture.adminStore.db.prepare('SELECT key_cipher FROM ai_providers WHERE id=?').get(saved.providerId);
+  assert.ok(credential.key_cipher && !credential.key_cipher.includes(fixtureProviderKey));
+  assert.equal((await admin(endpoint, { ...model, apiKey: fixtureProviderKey })).status, 409);
+  const second = accepted(await admin(endpoint, { ...model, modelId: 'second-provider-model', name: '', apiKey: '' }));
+  assert.equal(second.providerId, saved.providerId);
+  const config = accepted(await user('/api/v1/model-config'));
+  assert.equal(config.defaultModelKey, saved.id);
+  assert.ok([fixtureProviderKey, 'baseUrl', 'key_cipher'].every(value => !JSON.stringify(config).includes(value)));
+  const messages = [{ role: 'user', content: '调用选中的模型' }];
+  const reply = accepted(await user('/api/v1/chat', { userId: account.id, requestId: 'new_provider_request_01', modelKey: saved.id,
+    assistant: 'general', messages }));
+  assert.equal(reply.content, '测试服务回复：调用选中的模型');
+  assert.equal(reply.model, model.modelId);
+  assert.equal(fixture.providerCalls(), 3);
+  const verified = accepted(await admin(endpoint, { action: 'probe', id: saved.id }));
+  assert.equal(verified.ok, true);
+  assert.equal(fixture.providerCalls(), 4);
+  accepted(await admin(endpoint, { action: 'edit', id: saved.id, name: saved.name, revision: saved.revision, type: '业务问答', enabled: false }));
+  const disabled = accepted(await user('/api/v1/model-config'));
+  assert.equal(disabled.models.some(entry => entry.key === saved.id), false);
+
+  const custom = { request: { engine: '{{model}}', prompt: '{{prompt}}', max_new_tokens: '{{maxTokens}}' },
+    responsePath: '/reply/answer', output: 'text', keyHeader: 'X-Fixture-Key', keyPrefix: '' };
+  const customInput = { action: 'connect', provider: '同步 JSON 厂商', name: '自定义模型', modelId: 'fixture-native-json',
+    type: '文本对话', protocol: 'custom-json', baseUrl: fixture.providerOrigin + '/generate?api-version=2024-10-21', apiKey: fixtureProviderKey, custom };
+  assert.equal((await admin(endpoint, { ...customInput, baseUrl: fixture.providerOrigin + '/generate?key=fixture' })).status, 400);
+  assert.equal((await admin(endpoint, { ...customInput, custom: { ...custom, responsePath: '/missing' } })).status, 502);
+  assert.equal(accepted(await admin(endpoint)).providers.length, 1);
+  const native = accepted(await admin(endpoint, customInput));
+  assert.equal(accepted(await user('/api/v1/model-config')).models.find(item => item.key === native.id).toolCalling, false);
+  const nativeConfig = JSON.parse(fixture.adminStore.db.prepare('SELECT config FROM ai_providers WHERE id=?').get(native.providerId).config);
+  assert.equal(nativeConfig.enabled, false);
+  assert.equal(nativeConfig.customEnabled, true);
+  const nativeReply = accepted(await user('/api/v1/chat', { userId: account.id, requestId: 'new_provider_request_02', modelKey: native.id,
+    assistant: 'general', messages }));
+  assert.equal(nativeReply.content, '自定义回复：调用选中的模型');
+  const image = accepted(await admin(endpoint, { ...customInput, modelId: 'fixture-image-json', type: '图像',
+    baseUrl: fixture.providerOrigin + '/draw', custom: { ...custom, responsePath: '/image/base64', output: 'base64', mime: 'image/png' } }));
+  const imageReply = accepted(await user('/api/v1/chat', { userId: account.id, requestId: 'new_provider_request_03', modelKey: image.id,
+    assistant: 'general', messages }));
+  assert.equal(imageReply.files[0].mime, 'image/png');
+  assert.match(imageReply.files[0].data, /^iVBOR/);
+});
 
 test('platform console connects real workspace records, policy, live calls and scoped admin sessions', async t => {
   const fixture = await platformFixture();

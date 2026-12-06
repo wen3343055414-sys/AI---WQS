@@ -188,7 +188,7 @@ Windows 运行 `python -m unittest discover -s tests -p 'test_windows_*.py'`，�
 完整发布源码包含独立 Windows 管理服务，入口为 [http://127.0.0.1:3100](http://127.0.0.1:3100)，工作台入口为 [http://127.0.0.1:3000](http://127.0.0.1:3000)：
 
 - 独立 Windows 管理服务提供服务启停、日志、备份、版本更新和局域网入口管理。可从服务列表打开对应日志，按关键词筛选日志、备份和操作记录，并查看前端、后端和管理服务实际运行的版本是否一致。
-- 多服务商与多模型设置，支持 OpenAI 兼容、Anthropic Messages 和 Gemini 原生文本协议；配置可用模型后，工作台使用真实模型对话。
+- 「模型管理 → 接入新模型」支持 OpenAI 兼容、Anthropic Messages、Gemini 原生和自定义 HTTP JSON。通过真实推理验证的模型可在工作台选择。 [接入说明](docs/multi-model-settings.md)
 - Windows DPAPI 本机密钥保管、实际 Token 用量统计与月限额。
 
 安装与运行要求见 [服务端说明](admin/README.md) 和 [代码同步说明](docs/source-sync.md)。Linux 安装入口部署工作台前后端，Windows 管理服务依赖 DPAPI 与任务计划。原安装从 `codex/gpt-docker-github` 切换到 `main` 前，目标必须包含当前发布历史及完整服务源码；不能跳过分叉检查。
