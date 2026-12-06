@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="./qiaozora.png" type="image/png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./office.css" />
+  <title>宙桥 QIAOZORA · 办公</title>
+  <script type="module" src="./office-editor.js"></script>
+</head>
+<body class="office-editor-page">
+  <header class="office-editor-toolbar">
+    <a class="btn" href="./#office" data-i18n="返回办公文件">返回办公文件</a>
+    <h1 id="office-editor-title">宙桥 QIAOZORA</h1>
+    <span id="office-editor-status" role="status"></span>
+    <button type="button" class="btn" id="office-convert" data-i18n="转换为可编辑副本" hidden>转换为可编辑副本</button>
+    <a class="btn" id="office-editor-download" download data-i18n="下载" hidden>下载</a>
+  </header>
+  <main class="office-editor-content">
+    <div id="office-editor-host" hidden><div id="office-docs"></div></div>
+    <div class="office-editor-message" id="office-editor-message" role="status"></div>
+  </main>
+</body>
+</html>

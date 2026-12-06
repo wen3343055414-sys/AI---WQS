@@ -136,6 +136,64 @@
       "get": {"operationId": "getModelUsage", "summary": "Report account-scoped model usage", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "period", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "date", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "model", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}]},
       "head": {"operationId": "headModelUsage", "summary": "Report account-scoped model usage", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "period", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "date", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "model", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "source", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "status", "in": "query", "required": false, "schema": {"type": "string"}}, {"name": "page", "in": "query", "required": false, "schema": {"type": "integer"}}]}
     },
+    "/office": {
+      "get": {"operationId":"getOffice","summary":"List the current account's office files and available editor","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}}},
+      "head": {"operationId":"headOffice","summary":"List the current account's office files and available editor","responses":{"200":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}}}
+    },
+    "/office/files": {
+      "post": {"operationId":"createOfficeFile","summary":"Create a blank office file","responses":{"201":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"},"name":{"type":"string"},"extension":{"enum":["docx","xlsx","pptx","pdf"]}},"required":["userId","extension"]}}}}}
+    },
+    "/office/upload": {
+      "post": {"operationId":"uploadOfficeFile","summary":"Import an office file","responses":{"201":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"name","in":"query","required":true,"schema":{"type":"string"}},{"name":"userId","in":"query","required":true,"schema":{"type":"integer"}}],"requestBody":{"required":true,"content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}}}
+    },
+    "/office/files/{fileId}": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "get": {"operationId":"getOfficeFile","summary":"Read office file metadata","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}}},
+      "head": {"operationId":"headOfficeFile","summary":"Read office file metadata","responses":{"200":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}}}
+    },
+    "/office/files/{fileId}/download": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "get": {"operationId":"getOfficeDownload","summary":"Download an office file or stored revision","responses":{"200":{"description":"Success","content":{"application/octet-stream":{"schema":{"type":"string","format":"binary"}}}},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"revision","in":"query","required":false,"schema":{"type":"integer"}}]},
+      "head": {"operationId":"headOfficeDownload","summary":"Download an office file or stored revision","responses":{"200":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"revision","in":"query","required":false,"schema":{"type":"integer"}}]}
+    },
+    "/office/files/{fileId}/editor": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "get": {"operationId":"getOfficeEditor","summary":"Prepare a signed ONLYOFFICE editor session","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"lang","in":"query","required":false,"schema":{"type":"string"}},{"name":"theme","in":"query","required":false,"schema":{"enum":["light","dark"]}}]},
+      "head": {"operationId":"headOfficeEditor","summary":"Prepare a signed ONLYOFFICE editor session","responses":{"200":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"lang","in":"query","required":false,"schema":{"type":"string"}},{"name":"theme","in":"query","required":false,"schema":{"enum":["light","dark"]}}]}
+    },
+    "/office/files/{fileId}/history": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "get": {"operationId":"getOfficeHistory","summary":"List the file's stored revisions","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}}},
+      "head": {"operationId":"headOfficeHistory","summary":"List the file's stored revisions","responses":{"200":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}}}
+    },
+    "/office/files/{fileId}/rename": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "post": {"operationId":"officerename","summary":"Rename an office file","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"},"name":{"type":"string"}},"required":["userId","name"]}}}}}
+    },
+    "/office/files/{fileId}/favorite": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "post": {"operationId":"officefavorite","summary":"Set office file favorite state","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"},"favorite":{"type":"boolean"}},"required":["userId","favorite"]}}}}}
+    },
+    "/office/files/{fileId}/duplicate": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "post": {"operationId":"officeduplicate","summary":"Copy an office file","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"}},"required":["userId"]}}}}}
+    },
+    "/office/files/{fileId}/trash": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "post": {"operationId":"officetrash","summary":"Move an office file to the recycle bin","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"}},"required":["userId"]}}}}}
+    },
+    "/office/files/{fileId}/restore": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "post": {"operationId":"officerestore","summary":"Restore an office file from the recycle bin","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"}},"required":["userId"]}}}}}
+    },
+    "/office/files/{fileId}/restore-version": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "post": {"operationId":"officerestoreVersion","summary":"Copy an office file from a previous version","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"},"revision":{"type":"integer"}},"required":["userId","revision"]}}}}}
+    },
+    "/office/files/{fileId}/convert": {
+      "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
+      "post": {"operationId":"officeconvert","summary":"Convert a legacy office file to an editable copy","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"userId":{"type":"integer"}},"required":["userId"]}}}}}
+    },
     "/materials": {
       "get": {"operationId": "getMaterials", "summary": "List archived conversation materials", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
       "head": {"operationId": "headMaterials", "summary": "List archived conversation materials", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}

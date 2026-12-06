@@ -49,15 +49,18 @@ function apiUpstream(value) {
 }
 
 export function createFrontendServer({ admin = false, built = false, api = "", apiBase = "/api",
-  version = release.version, websiteOrigin = "http://127.0.0.1:3200" } = {}) {
+  version = release.version, websiteOrigin = "http://127.0.0.1:3200", officeOrigin = "" } = {}) {
   const upstream = apiUpstream(api);
   const origin = normalizeApiBase(apiBase);
   const remote = origin.startsWith("/") ? "" : " " + new URL(origin).origin;
   const config = JSON.stringify({ apiBase: origin, frontendVersion: version });
+  const office = !admin && officeOrigin ? apiUpstream(officeOrigin).origin : "";
+  const officeScript = office ? " " + office + "/web-apps/apps/api/documents/api.js" : "";
+  const officeFrame = office ? " frame-src " + office + ";" : "";
   const directory = new URL(built ? (admin ? "../dist-admin/" : "../dist/") : (admin ? "../admin/" : "../public/"), import.meta.url);
   const policy = admin
     ? `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src ${new URL(websiteOrigin).origin}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'`
-    : `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:${remote}; connect-src 'self'${remote};${remote ? " media-src 'self'" + remote + ";" : ""} object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
+    : `default-src 'self'; script-src 'self'${officeScript}; style-src 'self'; img-src 'self' data:${remote}; connect-src 'self'${remote};${officeFrame}${remote ? " media-src 'self'" + remote + ";" : ""} object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
   const server = createServer(async (request, response) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Referrer-Policy", "no-referrer");
@@ -97,7 +100,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const port = Number(process.env.QIAOZORA_FRONTEND_PORT ?? (admin ? 3101 : 3000));
   const host = process.env.QIAOZORA_FRONTEND_HOST ?? "127.0.0.1";
   const frontend = createFrontendServer({ admin, built: process.argv.includes("--built"), api: process.env.QIAOZORA_API_UPSTREAM,
-    apiBase: process.env.QIAOZORA_API_BASE, version: process.env.FRONTEND_VERSION, websiteOrigin: process.env.QIAOZORA_WEBSITE_ORIGIN });
+    apiBase: process.env.QIAOZORA_API_BASE, version: process.env.FRONTEND_VERSION, websiteOrigin: process.env.QIAOZORA_WEBSITE_ORIGIN,
+    officeOrigin: process.env.QIAOZORA_OFFICE_ORIGIN });
   frontend.listen(port, host, () => {
     const address = frontend.address();
     const name = address.family === "IPv6" ? "[" + address.address + "]" : address.address;

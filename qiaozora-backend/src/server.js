@@ -5,6 +5,7 @@ import { ModelClient } from "./model-client.js";
 import { Intelligence } from "./intelligence.js";
 import { AutomationCenter } from "./automation.js";
 import { WorkflowRunner } from "./workflows.js";
+import { OfficeLibrary } from "./office-library.js";
 import { PRODUCT_NAME } from "./domain/product.js";
 import release from "../package.json" with { type: "json" };
 
@@ -15,7 +16,8 @@ const model = new ModelClient(store);
 const intelligence = new Intelligence(store, model);
 const workflows = new WorkflowRunner(store, model);
 const automation = new AutomationCenter(store, workflows);
-const api = createApi(store, runtimeVersion, model, { intelligence, workflows, automation });
+const officeLibrary = new OfficeLibrary(store);
+const api = createApi(store, runtimeVersion, model, { intelligence, workflows, automation, officeOptions: { library: officeLibrary } });
 
 const host = process.env.HOST ?? "127.0.0.1";
 const portValue = process.env.PORT ?? "3000";
@@ -62,7 +64,7 @@ server.on("error", (error) => {
   process.exit(1);
 });
 function purgeRecycleBin() {
-  try { store.recycleBin.purge(); }
+  try { store.recycleBin.purge(); officeLibrary.purge(); }
   catch (error) { console.error("清理回收站失败：", error.code || error.name); }
 }
 purgeRecycleBin();
