@@ -42,8 +42,8 @@
 .settings-detail .settings-card h2 { font-size: 16px; }
 .settings-detail .profile-identity { padding-block: 25px 12px; }
 .settings-detail .profile-identity .account-avatar { width: 78px; }
-.settings-detail .settings-appearance .theme-setting { border-top: 0; }
-.settings-detail .theme-options { gap: 11px; }
+.settings-detail .settings-appearance .theme-setting { grid-template-columns: minmax(0, 1fr); border-top: 0; }
+.settings-detail .theme-options { width: min(100%, 720px); gap: 11px; }
 .settings-detail .theme-choice { gap: 8px; padding: 8px; text-align: center; }
 .settings-detail .theme-preview { height: clamp(70px, 10vw, 115px); border-radius: 6px; }
 .settings-detail .theme-preview::after { inset-block-start: 24%; height: 10%; box-shadow: 0 17px 0 -1px var(--preview-line); }
