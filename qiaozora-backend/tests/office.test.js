@@ -21,7 +21,7 @@ testRunner("Office files, signed editor sessions, and revision writes are scoped
   const store = new WorkspaceStore(directory);
   const library = new OfficeLibrary(store);
   const password = randomBytes(16).toString("hex");
-  const first = store.setup(password), other = store.register({ account: "office-other", email: "", password });
+  const first = store.setup(password), other = store.register({ account: "office-other", email: "office-other@example.test", password });
   const cookie = "wqs_session=" + store.createSession(first.id);
   const otherCookie = "wqs_session=" + store.createSession(other.id);
   const secret = randomBytes(32).toString("hex");

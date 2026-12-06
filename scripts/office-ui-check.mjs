@@ -9,19 +9,21 @@ const base = process.env.OFFICE_TEST_ORIGIN || "http://127.0.0.1:3000";
 const output = "artifacts/office";
 await mkdir(output, { recursive: true });
 
-function wordXml(bytes) {
-  let offset = 0;
-  while (offset < bytes.length - 30 && bytes.readUInt32LE(offset) === 0x04034b50) {
-    const method = bytes.readUInt16LE(offset + 8);
-    const size = bytes.readUInt32LE(offset + 18);
-    const length = bytes.readUInt16LE(offset + 26);
-    const name = bytes.toString("utf8", offset + 30, offset + 30 + length);
-    const start = offset + 30 + length + bytes.readUInt16LE(offset + 28);
+function wordText(bytes) {
+  const end = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (end < 0 || end + 22 > bytes.length) return "";
+  let offset = bytes.readUInt32LE(end + 16);
+  while (offset < bytes.length - 46 && bytes.readUInt32LE(offset) === 0x02014b50) {
+    const nameLength = bytes.readUInt16LE(offset + 28);
+    const name = bytes.toString("utf8", offset + 46, offset + 46 + nameLength);
     if (name === "word/document.xml") {
-      const data = bytes.subarray(start, start + size);
-      return (method === 8 ? inflateRawSync(data) : data).toString("utf8");
+      const local = bytes.readUInt32LE(offset + 42);
+      const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
+      const data = bytes.subarray(start, start + bytes.readUInt32LE(offset + 20));
+      const xml = (bytes.readUInt16LE(offset + 10) === 8 ? inflateRawSync(data) : data).toString("utf8");
+      return xml.replace(/<[^>]*>/g, "");
     }
-    offset = start + size;
+    offset += 46 + nameLength + bytes.readUInt16LE(offset + 30) + bytes.readUInt16LE(offset + 32);
   }
   return "";
 }
@@ -68,7 +70,7 @@ try {
   const deadline = Date.now() + 70_000;
   while (Date.now() < deadline) {
     const response = await api("/files/" + first + "/download");
-    xml = wordXml(await response.body());
+    xml = wordText(await response.body());
     if (xml.includes("Qiaozora Office save fixture")) break;
     await new Promise(resolve => setTimeout(resolve, 1800));
   }
