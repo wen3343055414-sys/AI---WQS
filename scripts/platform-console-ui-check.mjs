@@ -142,7 +142,8 @@ try {
   await workbenchPage.locator('#sidebar').waitFor();
   await workbenchPage.goto(workbenchUrl + '/#new-chat');
   const composer = workbenchPage.locator('#message-form');
-  await composer.getByLabel('选择 AI 模型').selectOption(published.find(model => model.id === 'browser-custom-model').key);
+  await workbenchPage.locator('.new-chat-model-rail').getByRole('button', { name: '选择模型', exact: true }).click();
+  await workbenchPage.locator(`.new-chat-model-option[data-id="${published.find(model => model.id === 'browser-custom-model').key}"]`).click();
   await composer.locator('textarea').fill('网页接入验证');
   await composer.locator('textarea').press('Enter');
   await workbenchPage.getByText('自定义回复：网页接入验证', { exact: true }).waitFor();

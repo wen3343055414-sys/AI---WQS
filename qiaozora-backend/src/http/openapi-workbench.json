@@ -600,6 +600,10 @@
           "modelKey": {
             "type": "string"
           },
+          "reasoningEffort": {
+            "enum": ["low", "medium", "high", "max"],
+            "description": "Optional native reasoning effort. Supported values depend on the selected model."
+          },
           "messages": {
             "type": "array",
             "items": {

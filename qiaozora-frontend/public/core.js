@@ -18,6 +18,7 @@ export const MODELS = {
   writing: "写作助手",
   coding: "编程助手",
 };
+const isReasoningEffort = value => ["low", "medium", "high", "max"].includes(value);
 export const CHAT_MODES = { single: "单聊", group: "群聊", collaborate: "协作" };
 export const CHAT_ROLES = {
   analysis: "分析",
@@ -241,6 +242,7 @@ export function validateState(value) {
     (value.settings.language !== undefined &&
       (typeof value.settings.language !== "string" || !Object.hasOwn(LANGUAGES, value.settings.language))) ||
     !Object.hasOwn(MODELS, value.settings.model) ||
+    (value.settings.reasoningEffort !== undefined && !isReasoningEffort(value.settings.reasoningEffort)) ||
     (value.settings.modelKey !== undefined && value.settings.modelKey !== '' && !isModelKey(value.settings.modelKey))
   )
     return false;
@@ -355,6 +357,7 @@ export function validateState(value) {
         isTime(t.createdAt) &&
         isId(t.sessionId) &&
         (t.modelKey === undefined || isModelKey(t.modelKey)) &&
+        (t.reasoningEffort === undefined || isReasoningEffort(t.reasoningEffort)) &&
         (t.imageInput === undefined || typeof t.imageInput === "boolean") &&
         (t.roomOptions === undefined ||
           (t.roomOptions && typeof t.roomOptions.web === "boolean" && typeof t.roomOptions.deep === "boolean" &&

@@ -76,6 +76,16 @@ try {
     await page.locator('#sidebar a[href="#creation"]').click();
     await page.locator('#creation-sidebar .sidebar-new-chat').click();
   };
+  const openModelPicker = async () => {
+    await page.locator('.new-chat-model-rail').getByRole('button', { name: '选择模型', exact: true }).click();
+    const options = page.locator('.new-chat-model-options');
+    await options.waitFor();
+    return options;
+  };
+  const chooseModel = async key => {
+    const options = await openModelPicker();
+    await options.locator(`button[data-id="${key}"]`).click();
+  };
   const openMaterials = async () => {
     await page.locator('#sidebar a.sidebar-settings').click();
     await page.locator('.data-settings a[href="#knowledge"]').click();
@@ -146,12 +156,11 @@ try {
   assert.equal(await modelCards.count(), 1);
   await page.getByRole('button', { name: '与 Harbor Text 开始对话', exact: true }).click();
   await page.waitForURL('**/#new-chat');
-  const selectedModel = page.getByRole('combobox', { name: '选择 AI 模型', exact: true });
-  await selectedModel.waitFor();
-  assert.equal(await selectedModel.inputValue(), 'model_fixture_text');
-  assert.equal(await selectedModel.locator('option[value="model_fixture_video"]').count(), 0);
+  const modelOptions = await openModelPicker();
+  assert.equal(await modelOptions.locator('[aria-pressed="true"]').getAttribute('data-id'), 'model_fixture_text');
+  assert.equal(await modelOptions.locator('button[data-id="model_fixture_video"]').count(), 0);
   assert.equal(bridge.state.calls.length, 0);
-  await selectedModel.selectOption('');
+  await modelOptions.locator('button[data-id=""]').click();
   await squareLink.click();
   await page.locator('#model-square-search').fill('');
   await page.locator('#toast').waitFor({ state: 'hidden' });
@@ -304,7 +313,7 @@ try {
   const input = composer.locator('textarea');
   const send = composer.locator('.chat-send');
   await page.locator('.new-chat-start').waitFor();
-  await composer.getByRole('combobox', { name: '选择 AI 模型' }).selectOption('model_fixture');
+  await chooseModel('model_fixture');
   await input.fill('   ');
   assert.ok(await send.isDisabled(), 'Blank messages must not be sent');
   const first = '独立会话首条消息';
@@ -408,11 +417,10 @@ try {
   await remove.click();
   assert.equal(await files.getByText('待移除.txt', { exact: true }).count(), 0);
   assert.equal(bridge.state.calls.length, beforeUpload, 'Selecting files alone must not contact a provider');
-  const select = composer.getByRole('combobox', { name: '选择 AI 模型' });
-  await select.selectOption('model_fixture_text');
+  await chooseModel('model_fixture_text');
   await composer.getByText('发送图片需要支持识图的模型。', { exact: true }).waitFor();
   assert.ok(await send.isDisabled());
-  await select.selectOption('model_fixture');
+  await chooseModel('model_fixture');
   assert.equal(await files.locator('.chat-file').count(), 2);
   assert.equal(await input.inputValue(), '');
   assert.equal(await send.isEnabled(), true, 'An attachment can be sent without an extra text prompt');

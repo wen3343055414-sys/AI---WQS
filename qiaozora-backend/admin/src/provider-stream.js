@@ -21,6 +21,57 @@ export function deepenRequest(config, url, input) {
     input.thinking = { type: 'enabled', budget_tokens: 4096 };
 }
 
+const standardEfforts = ['low', 'medium', 'high'];
+const thinkingBudgets = { low: 1024, medium: 2048, high: 4096 };
+const deepseekModel = /^(?:deepseek-flash|deepseek-v4-pro)$/i;
+const openaiMaxModel = /^gpt-(?:5\.[245]|6\.2-(?:sol|astra))(?:-\d{4}-\d{2}-\d{2})?$/i;
+const openaiModel = /^(?:o1|o3(?:-mini)?|o4-mini|gpt-5(?:\.1|-(?:mini|nano))?)(?:-\d{4}-\d{2}-\d{2})?$/i;
+const geminiBudgetModel = /^gemini-2\.5-(?:pro|flash(?:-lite)?)(?:-preview(?:-\d{2}-\d{2})?)?$/i;
+const geminiLevelModel = /^gemini-3(?:\.1)?-(?:pro|flash)(?:-preview)?$/i;
+const claudeAdaptive = /^claude-(?:opus|sonnet)-4-6(?:-|$)/i;
+const claudeBudget = /^claude-(?:3-7-sonnet|(?:opus|sonnet)-4)(?:-\d{8}|-latest)?$/i;
+
+export function reasoningEfforts(config, withTools = false) {
+  const host = new URL(config.baseUrl).hostname;
+  const { model, protocol } = config;
+  if (host === 'api.deepseek.com' && (protocol === 'openai' || !protocol)) {
+    // Thinking with tools requires the provider's private reasoning history.
+    if (withTools) return [];
+    if (deepseekModel.test(model)) return ['low', 'high', 'max'];
+    if (/^deepseek-(?:chat|reasoner)$/i.test(model)) return ['high'];
+  }
+  if (host === 'api.openai.com' && (protocol === 'openai' || !protocol)) {
+    if (openaiMaxModel.test(model)) return [...standardEfforts, 'max'];
+    if (openaiModel.test(model)) return standardEfforts;
+  }
+  if (protocol === 'gemini') {
+    if (geminiBudgetModel.test(model) || /^gemini-3(?:\.1)?-flash(?:-preview)?$/i.test(model)) return standardEfforts;
+    if (geminiLevelModel.test(model)) return ['low', 'high'];
+  }
+  if (protocol === 'anthropic' && !withTools) {
+    if (/^claude-opus-4-6(?:-|$)/i.test(model)) return [...standardEfforts, 'max'];
+    if (claudeAdaptive.test(model) || claudeBudget.test(model)) return standardEfforts;
+  }
+  return [];
+}
+
+export function applyReasoningEffort(config, url, input, effort) {
+  if (config.protocol === 'gemini') {
+    input.generationConfig.thinkingConfig = geminiBudgetModel.test(config.model)
+      ? { thinkingBudget: thinkingBudgets[effort] } : { thinkingLevel: effort.toUpperCase() };
+  } else if (config.protocol === 'anthropic') {
+    if (claudeAdaptive.test(config.model)) {
+      input.thinking = { type: 'adaptive' };
+      input.output_config = { effort };
+    } else input.thinking = { type: 'enabled', budget_tokens: thinkingBudgets[effort] };
+  } else if (url.hostname === 'api.deepseek.com') {
+    input.thinking = { type: 'enabled' };
+    if (deepseekModel.test(config.model)) input.reasoning_effort = effort;
+  } else {
+    input.reasoning_effort = effort === 'max' && !/^gpt-6\.2-/i.test(config.model) ? 'xhigh' : effort;
+  }
+}
+
 export async function readProviderStream(protocol, response, emit) {
   const decoder = new StringDecoder('utf8');
   let buffer = '', bytes = 0, content = '', finishReason, usage, markDone = false;
