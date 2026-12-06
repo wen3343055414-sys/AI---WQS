@@ -27,8 +27,11 @@ jobs:
           echo "QIAOZORA_OFFICE_JWT_SECRET=$signing_key" >> "$GITHUB_ENV"
       - name: Start isolated workbench and office editor
         run: docker compose -f compose.yaml -f compose.office.yaml up --build --detach --wait --wait-timeout 300
-      - name: Install browser test tooling
-        run: npm install --prefix "$RUNNER_TEMP/office-ui" --no-package-lock --no-save playwright@1.56.1
+      - name: Install browser test tooling and Chinese fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends fonts-noto-cjk
+          npm install --prefix "$RUNNER_TEMP/office-ui" --no-package-lock --no-save playwright@1.56.1
       - name: Verify real document editing and saved versions
         run: PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/office-ui/node_modules/playwright/index.mjs" node scripts/office-ui-check.mjs
       - name: Save office previews

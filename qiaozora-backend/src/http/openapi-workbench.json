@@ -158,8 +158,8 @@
     },
     "/office/files/{fileId}/editor": {
       "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],
-      "get": {"operationId":"getOfficeEditor","summary":"Prepare a signed ONLYOFFICE editor session","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"lang","in":"query","required":false,"schema":{"type":"string"}}]},
-      "head": {"operationId":"headOfficeEditor","summary":"Prepare a signed ONLYOFFICE editor session","responses":{"200":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"lang","in":"query","required":false,"schema":{"type":"string"}}]}
+      "get": {"operationId":"getOfficeEditor","summary":"Prepare a signed ONLYOFFICE editor session","responses":{"200":{"description":"Success","content":{"application/json":{"schema":{"type":"object"}}}},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"lang","in":"query","required":false,"schema":{"type":"string"}},{"name":"theme","in":"query","required":false,"schema":{"enum":["light","dark"]}}]},
+      "head": {"operationId":"headOfficeEditor","summary":"Prepare a signed ONLYOFFICE editor session","responses":{"200":{"description":"Success"},"default":{"$ref":"#/components/responses/Error"}},"parameters":[{"name":"lang","in":"query","required":false,"schema":{"type":"string"}},{"name":"theme","in":"query","required":false,"schema":{"enum":["light","dark"]}}]}
     },
     "/office/files/{fileId}/history": {
       "parameters": [{"name":"fileId","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"}}],

@@ -60,7 +60,7 @@ try {
     /在线编辑|编辑器已同步|有待保存/.test(document.querySelector("#office-editor-status")?.textContent), undefined, { timeout: 100_000 });
   await editorReady();
   const first = new URL(page.url()).searchParams.get("id");
-  const viewer = page.frameLocator("#office-editor-host iframe").locator("#id_viewer");
+  const viewer = page.frameLocator("#office-editor-host iframe").locator("#id_viewer_overlay");
   await viewer.click({ timeout: 30_000 });
   await page.keyboard.type("Qiaozora Office save fixture", { delay: 30 });
   await page.keyboard.press("Control+s");
@@ -76,6 +76,17 @@ try {
   }
   assert.match(xml, /Qiaozora Office save fixture/, "ONLYOFFICE should write edited text back to the workbench");
   assert.ok((await (await api("/files/" + first + "/history")).json()).versions.length >= 2);
+  console.log("An actual Word edit is saved in SQLite and listed in version history.");
+  const csv = await context.request.post(base + "/api/office/upload?" + new URLSearchParams({ name: "转换验收.csv", userId: user.id }), {
+    headers: { "Content-Type": "application/octet-stream" }, data: Buffer.from("Name,Count\nDocuments,4\n"),
+  });
+  assert.equal(csv.status(), 201);
+  const original = await csv.json();
+  const converted = await api("/files/" + original.id + "/convert", {});
+  assert.equal(converted.status(), 200, await converted.text());
+  const editable = await converted.json();
+  assert.equal(editable.extension, "xlsx");
+  assert.notEqual(editable.id, original.id);
   page = await context.newPage();
   for (const extension of ["xlsx", "pptx", "pdf"]) {
     const response = await api("/files", { name: "办公编辑验收", extension });

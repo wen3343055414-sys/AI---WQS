@@ -61,7 +61,7 @@ async function start() {
     return;
   }
   convert.hidden = editable;
-  const data = await request(base + "/editor?lang=" + language);
+  const data = await request(base + "/editor?" + new URLSearchParams({ lang: language, theme }));
   showMessage(t("正在启动在线编辑器…"));
   await loadScript(data.apiScript);
   if (!window.DocsAPI?.DocEditor) throw new Error(t("暂时无法连接在线编辑器。"));

@@ -62,7 +62,7 @@ function requireEditor(config) {
   return config;
 }
 
-function editorOptions(config, file, user, language) {
+function editorOptions(config, file, user, language, theme) {
   const canEdit = isOfficeTemplate(file.extension);
   const settings = {
     width: "100%", height: "100%", type: "desktop",
@@ -72,7 +72,7 @@ function editorOptions(config, file, user, language) {
     editorConfig: { mode: canEdit ? "edit" : "view", lang: language === "en" ? "en" : "zh-CN",
       callbackUrl: bridgeAddress(config, file, "save"),
       user: { id: String(user.id), name: user.account || "宙桥用户" },
-      customization: { autosave: true, forcesave: true, goback: false } },
+      customization: { autosave: true, forcesave: true, goback: false, uiTheme: theme === "dark" ? "theme-dark" : "theme-light" } },
   };
   return { apiScript: config.publicOrigin + "/web-apps/apps/api/documents/api.js",
     config: { ...settings, token: sign(config.secret, settings) }, editable: canEdit };
@@ -235,7 +235,8 @@ export function createOfficeApi(store, readJson, { library = new OfficeLibrary(s
         return true;
       }
       if (action === "editor") {
-        const info = editorOptions(requireEditor(config), library.active(user.id, id), user, url.searchParams.get("lang"));
+        const info = editorOptions(requireEditor(config), library.active(user.id, id), user,
+          url.searchParams.get("lang"), url.searchParams.get("theme"));
         json(200, info);
         return true;
       }
