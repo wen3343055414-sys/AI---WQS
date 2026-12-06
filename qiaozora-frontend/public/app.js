@@ -174,6 +174,10 @@ const pageSidebarPages = {
   creation: ["new-chat", "chat", "todo", "projects", ...creativePages.map(([id]) => id)],
   workflows: ["computer", "workflows", ...automationPages.map(([id]) => id)],
   "data-center": ["usage"],
+  settings: [],
+  models: [],
+  plugins: [],
+  more: [],
 };
 const sectionPages = Object.entries(pageSidebarPages).filter(([id]) => id !== "home")
   .flatMap(([id, pages]) => pages.filter(page => page !== id));
@@ -323,16 +327,19 @@ const SIDEBAR_VIEW_KEY = "zhizuotai.sidebar.collapsed.v1";
 const sidebarSizes = {
   primary: { key: "zhizuotai.sidebar.width.v1", min: 180, max: 400, preferred: null },
   threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
-  home: { key: "zhizuotai.home.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
-  creation: { key: "zhizuotai.creation.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
-  workflows: { key: "zhizuotai.workflows.sidebar.width.v1", min: 136, max: 360, preferred: 188 },
-  "data-center": { key: "zhizuotai.data-center.sidebar.width.v1", min: 136, max: 360, preferred: 180 },
+  ...Object.fromEntries(Object.keys(pageSidebarPages).map(page => [
+    page, { key: `zhizuotai.${page}.sidebar.width.v1`, min: 136, max: 360, preferred: page === "workflows" ? 188 : 180 },
+  ])),
 };
 const pageSidebarLabels = {
   home: { label: "首页侧栏", resize: "调整首页侧栏宽度", close: "关闭首页侧栏" },
   creation: { label: "AI 创作侧栏", resize: "调整 AI 创作侧栏宽度", close: "关闭 AI 创作侧栏" },
   workflows: { label: "自动化侧栏", resize: "调整自动化侧栏宽度", close: "关闭自动化侧栏" },
   "data-center": { label: "数据中心侧栏", resize: "调整数据中心侧栏宽度", close: "关闭数据中心侧栏" },
+  settings: { label: "设置侧栏", resize: "调整设置侧栏宽度", close: "关闭设置侧栏" },
+  models: { label: "模型广场侧栏", resize: "调整模型广场侧栏宽度", close: "关闭模型广场侧栏" },
+  plugins: { label: "插件扩展侧栏", resize: "调整插件扩展侧栏宽度", close: "关闭插件扩展侧栏" },
+  more: { label: "更多侧栏", resize: "调整更多侧栏宽度", close: "关闭更多侧栏" },
 };
 let sidebarCollapsed = false;
 let threadsSidebar = null, threadsSidebarTimer;
@@ -2519,14 +2526,16 @@ function showVersionNotice(version) {
 function workspaceNavItem([id, label, name], page, primary = false, sidebar = "") {
   const title = t(sidebar === "workflows" && id === "workflows" ? "工作流" : label);
   const current = page === id;
-  const active = current || (primary && id !== "home" && pageSidebarPages[id]?.includes(page));
+  const settings = primary && id === "settings";
+  const active = current || (primary && id !== "home" &&
+    (settings ? settingsPages.includes(page) : pageSidebarPages[id]?.includes(page)));
   const status = current ? 'aria-current="page"' : "";
   const labelSpan = `<span class="sidebar-nav-label">${title}</span>`;
   if (id === "new-chat") return button("new-chat", labelSpan, name, "nav-link sidebar-new-chat",
     `aria-label="${title}" title="${title}" ${status} ${primary ? "" :
       'data-new-chat-list-trigger aria-controls="new-chat-list" aria-expanded="false" aria-keyshortcuts="ArrowRight"'}`);
   const hasSidebar = primary && Object.hasOwn(pageSidebarLabels, id);
-  return `<a class="nav-link${active ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
+  return `<a class="nav-link${settings ? " sidebar-settings" : ""}${active ? " active" : ""}" href="#${id}" aria-label="${title}" title="${title}"
     ${status} ${hasSidebar ? `data-page-sidebar-trigger="${id}" aria-controls="${id}-sidebar" aria-expanded="false"` : ""}>${icon(name)}${labelSpan}${
       hasSidebar && id !== "home" ? `<span class="sidebar-disclosure">${icon("chevron")}</span>` : ""}</a>`;
 }
@@ -2545,8 +2554,7 @@ function workspaceSidebar(page) {
       ${mainSidebarPages.map(item => workspaceNavItem(item, page, true)).join("")}
     </nav>
     <div class="sidebar-bottom">${home ? homeControls.sidebarQuota() : ""}<div class="sidebar-settings-wrap">
-      <a href="#settings" class="nav-link sidebar-settings${settingsPages.includes(page) ? " active" : ""}" aria-label="${t("设置")}" title="${t("设置")}"
-        ${page === "settings" ? 'aria-current="page"' : ""}>${icon("settings")}<span class="sidebar-nav-label">${t("设置")}</span>${icon("chevron")}</a>
+      ${workspaceNavItem(nav.find(([id]) => id === "settings"), page, true)}
       ${home ? homeControls.sidebarProfile() : ""}
     </div></div>
   </aside>`;
@@ -2562,7 +2570,7 @@ function renderPageSidebar(kind, page) {
     </header>` : "";
   return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
     ${header}
-    <nav class="page-sidebar-nav" aria-label="${t(title)}">${links}</nav>
+    ${links ? `<nav class="page-sidebar-nav" aria-label="${t(title)}">${links}</nav>` : ""}
     <div class="sidebar-resize" data-${kind}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
       aria-controls="${kind}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[kind].min}"></div>
   </aside><button type="button" class="page-sidebar-backdrop ${kind}-sidebar-backdrop" data-action="close-page-sidebar"
@@ -4228,7 +4236,8 @@ document.addEventListener("click", (event) => {
   if (!modified && sidebarTrigger) {
     const kind = sidebarTrigger.dataset.pageSidebarTrigger;
     const canPin = kind === "home" || (kind === "creation" && route().page === kind);
-    if (canPin || mobile.matches || !hoverAvailable.matches || event.detail === 0 || event.pointerType === "touch") {
+    if (pageSidebarPages[kind]?.length &&
+        (canPin || mobile.matches || !hoverAvailable.matches || event.detail === 0 || event.pointerType === "touch")) {
       event.preventDefault();
       togglePageSidebar(kind);
       return;
