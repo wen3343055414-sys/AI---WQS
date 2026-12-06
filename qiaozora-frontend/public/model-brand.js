@@ -84,14 +84,14 @@ export function modelBrandImage(brand) {
   return file ? `./model-logos/${file}` : "";
 }
 
-export function modelAvatarSource(model) {
-  if (Number.isSafeInteger(model.avatarRevision) && /^model_[A-Za-z0-9_-]{1,64}$/.test(model.key)) {
-    return apiUrl(`/api/model-avatars/${model.key}?rev=${model.avatarRevision}`);
-  }
+export function modelAvatarSource(model, { preferBrand = false } = {}) {
+  const uploaded = Number.isSafeInteger(model.avatarRevision) && /^model_[A-Za-z0-9_-]{1,64}$/.test(model.key)
+    ? apiUrl(`/api/model-avatars/${model.key}?rev=${model.avatarRevision}`) : "";
+  if (uploaded && !preferBrand) return uploaded;
   const id = (model.id || "").trim();
   const family = id.split("/").at(-1);
   const brand = families.find(([, pattern]) => pattern.test(family))?.[0] ||
     [model.preset, model.provider?.trim().toLowerCase()].find(value => Object.hasOwn(providers, value));
   const owner = Object.hasOwn(MODEL_BRAND_ASSETS, brand) ? brand : providers[brand];
-  return modelBrandImage(owner);
+  return modelBrandImage(owner) || uploaded;
 }

@@ -73,6 +73,7 @@ export class PluginAgent {
     const length = input.messages.reduce((total, message) => total + message.content.length, 0);
     const limit = Math.min(50_000 - latest.content.length, 120_000 - length);
     const body = { input: { requestId: input.requestId, assistant: input.assistant, ...(input.deep ? { deep: true } : {}),
+      ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
       ...(input.modelKey || config.defaultModelKey ? { modelKey: input.modelKey || config.defaultModelKey } : {}) },
       messages: input.messages.map(({ role, content, images }, index) => ({
         role, content: index === input.messages.length - 1 ? content + evidence.slice(0, limit) : content,

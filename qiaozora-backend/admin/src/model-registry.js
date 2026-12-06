@@ -4,6 +4,7 @@ import { ModelSettings, normalizeBaseUrl, probeModels, ProbeError, validateSetti
 import { CUSTOM_PROTOCOL, PROTOCOLS, acceptsImageInput } from './model-protocols.js';
 import { validateCustomProtocol } from './custom-model-protocol.js';
 import { completeChat, ProviderError } from './provider-chat.js';
+import { reasoningEfforts } from './provider-stream.js';
 import { PRESETS, inferPreset } from './provider-presets.js';
 import { HttpError } from './store.js';
 
@@ -154,9 +155,12 @@ export class ModelRegistry {
     for (const model of data.models) {
       const provider = providers.get(model.providerId);
       if (!provider) continue;
+      const config = { ...provider, model: model.modelId };
+      const efforts = model.video ? [] : reasoningEfforts(config);
       const entry = { key: model.id, id: model.modelId, name: model.name, providerId: provider.id, provider: provider.name, preset: provider.preset,
         ...(model.hasAvatar ? { avatarRevision: model.revision } : {}),
-        imageInput: !model.video && acceptsImageInput({ ...provider, model: model.modelId }),
+        imageInput: !model.video && acceptsImageInput(config),
+        ...(efforts.length ? { reasoningEfforts: efforts, reasoningWithTools: reasoningEfforts(config, true).length > 0 } : {}),
         ...(provider.protocol === CUSTOM_PROTOCOL ? { toolCalling: false } : {}),
         ...(model.video ? { video: true } : {}) };
       const availability = !provider.enabled || (!model.video && !model.enabled) ? 'disabled' :

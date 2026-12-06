@@ -5,7 +5,7 @@ import { isIP } from 'node:net';
 import { allowedAddress } from './model-settings.js';
 import { HttpError } from './store.js';
 import { chatRequest, credentialHeaders, CUSTOM_PROTOCOL, parseReply } from './model-protocols.js';
-import { deepenRequest, enableProviderStream, readProviderStream } from './provider-stream.js';
+import { applyReasoningEffort, deepenRequest, enableProviderStream, readProviderStream } from './provider-stream.js';
 export { parseUsage } from './model-protocols.js';
 
 const errors = {
@@ -69,13 +69,15 @@ function protectedOutput(apiKey, emit) {
 }
 
 // DNS is pinned after validating the destination, and redirects are rejected.
-export async function completeChat(config, apiKey, messages, { resolver = lookup, maxTokens = 4096, tools = [], onDelta, signal, deep = false } = {}) {
+export async function completeChat(config, apiKey, messages, { resolver = lookup, maxTokens = 4096, tools = [], onDelta, signal, deep = false, reasoningEffort } = {}) {
   const custom = config.protocol === CUSTOM_PROTOCOL;
   if (custom && tools.length) throw new ProviderError('此自定义接口仅支持模型请求，请取消插件选择后重试。', 'provider_tools_unsupported');
   const streaming = !custom && typeof onDelta === 'function' && !tools.length;
-  const { url, input } = chatRequest(config, messages, deep ? Math.max(maxTokens, 8192) : maxTokens, tools);
+  const budget = reasoningEffort === 'high' || reasoningEffort === 'max' || deep ? Math.max(maxTokens, 8192) : maxTokens;
+  const { url, input } = chatRequest(config, messages, budget, tools);
   if (streaming) enableProviderStream(config, url, input);
-  if (deep && !custom) deepenRequest(config, url, input);
+  if (reasoningEffort) applyReasoningEffort(config, url, input, reasoningEffort);
+  else if (deep && !custom) deepenRequest(config, url, input);
   const includesImages = messages.some(message => message.images?.length);
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   const payload = JSON.stringify(input);

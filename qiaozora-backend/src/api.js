@@ -1,6 +1,6 @@
 import { HttpError, WORKSPACE_REQUEST_LIMIT } from "./store.js";
 import { RECYCLE_ID } from "./domain/recycle-bin.js";
-import { MAX_CHAT_REQUEST_BYTES, validateChatImages } from "./domain/workspace.js";
+import { MAX_CHAT_REQUEST_BYTES, isReasoningEffort, validateChatImages } from "./domain/workspace.js";
 import { PluginService } from "./plugins.js";
 import { PluginAgent } from "./plugin-agent.js";
 import { Intelligence } from "./intelligence.js";
@@ -389,12 +389,15 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           throw new HttpError(413, 'chat_too_large', '对话请求过大，请新建对话。');
         if ((input.userId !== undefined && input.userId !== user.id) || (input.userId === undefined && !user.legacy)) throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
         if (input.tools !== undefined) throw new HttpError(400, "invalid_chat", "工具定义由服务端提供，请选择已连接插件。");
+        if (input.reasoningEffort !== undefined && !isReasoningEffort(input.reasoningEffort))
+          throw new HttpError(400, "invalid_chat", "推理强度无效。");
         if (input.pluginIds !== undefined && (!Array.isArray(input.pluginIds) || input.pluginIds.length > 4 ||
           new Set(input.pluginIds).size !== input.pluginIds.length || input.pluginIds.some(id => typeof id !== "string" || !/^plugin_[a-f0-9]{32}$/.test(id))))
           throw new HttpError(400, "invalid_chat", "插件选择无效。");
         const chat = { requestId: input.requestId, assistant: input.assistant, messages: input.messages,
           ...(input.modelKey !== undefined ? { modelKey: input.modelKey } : {}),
           ...(input.deep === true ? { deep: true } : {}),
+          ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
           ...(input.pluginIds?.length ? { pluginIds: input.pluginIds } : {}) };
         const source = store.chatMaterialSource(user.id, chat.requestId);
         const result = chat.pluginIds?.length ? await agent.start(user.id, chat, source,

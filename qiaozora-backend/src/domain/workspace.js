@@ -1,5 +1,6 @@
 import { validateWorkflows } from "./workflows.js";
 const LANGUAGES = new Set(["zh-CN", "en"]);
+export const isReasoningEffort = value => ["low", "medium", "high", "max"].includes(value);
 
 export const CATEGORIES = ["写作", "营销", "编程", "办公", "学习"];
 const MAX_PROMPT_PROJECTS = 100;
@@ -198,6 +199,7 @@ export function validateState(value) {
     (value.settings.language !== undefined &&
       (typeof value.settings.language !== "string" || !LANGUAGES.has(value.settings.language))) ||
     !Object.hasOwn(MODELS, value.settings.model) ||
+    (value.settings.reasoningEffort !== undefined && !isReasoningEffort(value.settings.reasoningEffort)) ||
     (value.settings.modelKey !== undefined && value.settings.modelKey !== '' && !isModelKey(value.settings.modelKey))
   )
     return false;
@@ -312,6 +314,7 @@ export function validateState(value) {
         isTime(t.createdAt) &&
         isId(t.sessionId) &&
         (t.modelKey === undefined || isModelKey(t.modelKey)) &&
+        (t.reasoningEffort === undefined || isReasoningEffort(t.reasoningEffort)) &&
         (t.imageInput === undefined || typeof t.imageInput === "boolean") &&
         (t.roomOptions === undefined ||
           (t.roomOptions && typeof t.roomOptions.web === "boolean" && typeof t.roomOptions.deep === "boolean" &&

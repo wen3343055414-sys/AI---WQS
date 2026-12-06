@@ -8,6 +8,8 @@ import { AdminStore } from '../src/store.js';
 import { ModelSettings } from '../src/model-settings.js';
 import { ModelGateway, validateChat, bridgeToken } from '../src/model-gateway.js';
 import { completeChat, parseUsage, ProviderError } from '../src/provider-chat.js';
+import { applyReasoningEffort, reasoningEfforts } from '../src/provider-stream.js';
+import { chatRequest } from '../src/model-protocols.js';
 import { createAdminServer } from '../src/server.js';
 
 const KEY = 'fixture-only-provider-credential';
@@ -57,6 +59,43 @@ test('duplicate and simultaneous requests are billed once; IDs cannot change pay
   assert.deepEqual(await first, await second); assert.equal(calls, 1);
   await gateway.chat(input()); assert.equal(calls, 1); assert.equal(gateway.usage().total.requests, 1);
   await assert.rejects(gateway.chat({ ...input(), messages: [{ role: 'user', content: 'different' }] }), /不同的对话/);
+});
+
+test('native reasoning effort is validated and included in the request fingerprint', async t => {
+  const observed = [];
+  const { gateway, settings } = await fixture(t, async (value, _key, _messages, options) => {
+    observed.push(options.reasoningEffort);
+    return { content: 'fixture answer', model: value.model, usage };
+  });
+  await settings.save({ ...config, revision: 1, baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' });
+  const request = { ...input(), reasoningEffort: 'max' };
+  await gateway.chat(request);
+  await gateway.chat(request);
+  assert.deepEqual(observed, ['max']);
+  await assert.rejects(gateway.chat({ ...request, reasoningEffort: 'low' }), /不同的对话/);
+  await assert.rejects(gateway.chat({ ...input('fixture-request-0002'), reasoningEffort: 'medium' }), /不支持所选推理强度/);
+  assert.throws(() => validateChat({ ...input(), reasoningEffort: 'ultra' }), /推理强度无效/);
+});
+
+test('reasoning settings use each provider’s native parameters', () => {
+  const messages = input().messages;
+  const examples = [
+    [{ ...config, baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', protocol: 'openai' }, 'max',
+      { thinking: { type: 'enabled' }, reasoning_effort: 'max' }],
+    [{ ...config, baseUrl: 'https://api.openai.com/v1', model: 'gpt-5.2', protocol: 'openai' }, 'max', { reasoning_effort: 'xhigh' }],
+    [{ ...config, baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-pro', protocol: 'gemini' }, 'low',
+      { generationConfig: { maxOutputTokens: 8192, thinkingConfig: { thinkingBudget: 1024 } } }],
+    [{ ...config, baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-6', protocol: 'anthropic' }, 'high',
+      { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } }],
+  ];
+  for (const [provider, effort, expected] of examples) {
+    assert.ok(reasoningEfforts(provider).includes(effort));
+    const { url, input: body } = chatRequest(provider, messages, 8192);
+    applyReasoningEffort(provider, url, body, effort);
+    for (const [key, value] of Object.entries(expected)) assert.deepEqual(body[key], value);
+  }
+  assert.deepEqual(reasoningEfforts(examples[0][0], true), []);
+  assert.deepEqual(reasoningEfforts(config), []);
 });
 
 test('failed and unmetered requests never invent tokens; errors do not leak credentials', async t => {
