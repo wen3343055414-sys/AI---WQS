@@ -54,6 +54,7 @@ import { ModelUsageView } from "./usage.js";
 import { usageDate } from "./usage-core.js";
 import { AccountSettingsView } from "./account-settings.js";
 import { HomeControls } from "./home-controls.js";
+import { SettingsView } from "./settings-view.js";
 import { ChatRuns, chatRunning } from "./chat-runs.js";
 import { modelAvatarSource } from "./model-brand.js";
 import { apiFetch, apiUrl } from "./api-client.js";
@@ -315,6 +316,8 @@ const accountView = new AccountSettingsView({ app, dialog, getSync: () => sync, 
 const homeControls = new HomeControls({ app, dialog, icon, button, getSync: () => sync,
   getProfile: () => ({ name: accountView.displayName || t("浏览器模式"), image: accountView.profile?.avatar || "" }),
   getNotices: homeNotices, render, openDialog, closeDialog, toast });
+const settingsView = new SettingsView({ app, getSync: () => sync, account: accountView, home: homeControls,
+  icon, button, heading, localAdminUrl });
 const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
   icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
@@ -336,7 +339,8 @@ const sidebarSizes = {
   primary: { key: "zhizuotai.sidebar.width.v1", min: 180, max: 400, preferred: null },
   threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
   ...Object.fromEntries(Object.keys(pageSidebarPages).map(page => [
-    page, { key: `zhizuotai.${page}.sidebar.width.v1`, min: 136, max: 360, preferred: page === "workflows" ? 188 : 180 },
+    page, { key: `zhizuotai.${page}.sidebar.width.v1`, min: 136, max: 360,
+      preferred: { settings: 204, workflows: 188 }[page] ?? 180 },
   ])),
 };
 const pageSidebarLabels = {
@@ -352,7 +356,9 @@ const pageSidebarLabels = {
 let sidebarCollapsed = false;
 let threadsSidebar = null, threadsSidebarTimer;
 let sidebarDrag = null;
-let pageSidebarPinned = "", pageSidebarPreview = "", pageSidebarTimer;
+let previousRoutePage = route().page;
+let pageSidebarPinned = previousRoutePage === "settings" && !mobile.matches ? "settings" : "";
+let pageSidebarPreview = "", pageSidebarTimer;
 const openPageSidebarSelector = "[data-page-sidebar]:not([hidden])";
 const pageSidebarTriggerSelector = "#sidebar [data-page-sidebar-trigger]";
 const threadsTriggerSelector = "[data-new-chat-list-trigger]";
@@ -1481,13 +1487,13 @@ function homeNotices() {
     .map(task => ({ id: "failed:" + task.id, title: task.title || sessions.get(task.sessionId).title,
       href: conversationHref(sessions.get(task.sessionId)), icon: "chat", description: t("对话请求未完成") }));
   const version = newServerVersion ? [{ id: "version:" + newServerVersion, title: t("新版本可用"),
-    description: newServerVersion.slice(0, 12), href: "#settings", icon: "refresh" }] : [];
+    description: newServerVersion.slice(0, 12), href: "#settings/version", icon: "refresh" }] : [];
   const site = sync?.lastStatus?.platform;
   const title = site?.maintenance ? t("工作台维护中") : site?.push?.title || t("网站公告");
   const body = site?.maintenance ? t("工作台正在维护，请稍后重试。") : site?.push?.body || site?.announcement;
   const announcements = body ? [{ id: "announcement:" + (site?.push?.id || body), title,
     description: truncateText(body, 85), icon: "bell", body }] : [];
-  return [...announcements, ...version, ...due, ...failed].slice(0, 12);
+  return [...announcements, ...version, ...due, ...failed];
 }
 function homeTeamProjects() {
   const projects = (state.promptProjects || []).slice(0, 4);
@@ -2462,68 +2468,10 @@ function setMention(key) {
   updated.focus({ preventScroll: true });
   updated.setSelectionRange(caret, caret);
 }
-function settingsPage() {
-  const themes = [["light", "浅色"], ["dark", "深色"], ["system", "系统"]];
-  const themePicker = themes.map(([id, label]) => button("theme",
-    `<span class="theme-preview" aria-hidden="true"></span><span>${t(label)}</span>${icon("check")}`,
-    "", "theme-choice", `data-id="${id}" aria-pressed="${state.settings.theme === id}"`)).join("");
-  return heading("设置") +
-    `<div class="settings-grid">
-      ${accountView.profileCard()}
-      ${accountView.securityCard()}
-      <section class="settings-card settings-appearance">
-        <h2>${icon("sun")}${t("外观与偏好")}</h2>
-        <div class="setting-row theme-setting">
-          <strong id="theme-label">${t("界面主题")}</strong>
-          <div class="theme-options" role="group" aria-labelledby="theme-label">${themePicker}</div>
-        </div>
-      </section>
-      ${generalSettings()}
-      <section class="settings-card data-settings">
-        <h2>${icon("download")}${t("数据管理")}</h2>
-        <div class="settings-actions">
-          <a class="btn" href="#tasks">${icon("history")}${t("历史对话")}</a>
-          <a class="btn" href="#knowledge">${icon("book")}${t("资料空间")}</a>
-          ${button("export-all", t("数据备份"), "download", "btn btn-tinted")}
-          ${button("import-backup", t("数据上传"), "upload", "btn")}
-        </div>
-        <div class="data-settings-footer"><a class="btn" href="#recycle-bin">${icon("trash")}${t("回收站")}</a></div>
-        <input type="file" id="backup-input" accept="application/json,.json" hidden />
-      </section>
-      ${versionSettings()}
-      <section class="settings-card help-settings">
-        <h2>${icon("help")}${t("使用帮助")}</h2>
-        <div class="settings-actions">
-          ${button("help", t("打开使用帮助"), "arrow", "btn")}
-        </div>
-      </section>
-    </div>`;
-}
-function generalSettings() {
-  return `<section class="settings-card settings-general" aria-labelledby="general-settings-title">
-    <h2 id="general-settings-title">${icon("settings")}${t("常规设置")}</h2>
-    <div class="setting-row">
-      <label for="interface-language">${t("选择语言")}</label>
-      <select id="interface-language" class="input">${Object.entries(LANGUAGES).map(([id, name]) =>
-        `<option value="${id}" lang="${id}" ${language === id ? "selected" : ""}>${name}</option>`).join("")}</select>
-    </div>
-  </section>`;
-}
 function localAdminUrl(page) {
   // Native Windows releases use the management service on the loopback model bridge.
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   return loopback && sync?.version?.endsWith("-models-v1") ? `http://127.0.0.1:3100/#${page}` : "";
-}
-function versionSettings() {
-  const updateUrl = localAdminUrl("deployment");
-  return `<section class="settings-card settings-version" aria-labelledby="version-settings-title">
-    <h2 id="version-settings-title">${icon("refresh")}${t("版本与更新")}</h2>
-    <div class="setting-row"><strong>${t("当前版本")}</strong><code data-server-version>${e(sync?.versionText ?? "—")}</code></div>
-    <div class="setting-row"><strong>${t("更新版本")}</strong>
-      ${updateUrl ? `<a class="btn" href="${updateUrl}" target="_blank" rel="noopener noreferrer">${icon("external")}${t("检查更新")}</a>` :
-        button("check-version", t("检查版本"), "refresh", "btn")}
-    </div>
-  </section>`;
 }
 function showVersionNotice(version) {
   newServerVersion = version;
@@ -2568,7 +2516,7 @@ function workspaceSidebar(page) {
   </aside>`;
 }
 
-function renderPageSidebar(kind, page) {
+function renderPageSidebar(kind, page, id) {
   const labels = pageSidebarLabels[kind];
   const [, title] = nav.find(([id]) => id === kind);
   const links = pageSidebarPages[kind].map(id => workspaceNavItem(nav.find(([key]) => key === id), page, false, kind)).join("");
@@ -2578,7 +2526,8 @@ function renderPageSidebar(kind, page) {
     </header>` : "";
   return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
     ${header}
-    ${links ? `<nav class="page-sidebar-nav" aria-label="${t(title)}">${links}</nav>` : ""}
+    ${kind === "settings" ? settingsView.navigation(page === "settings" ? id : null) :
+      links ? `<nav class="page-sidebar-nav" aria-label="${t(title)}">${links}</nav>` : ""}
     <div class="sidebar-resize" data-${kind}-sidebar-resize role="separator" tabindex="0" aria-label="${t(labels.resize)}"
       aria-controls="${kind}-sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes[kind].min}"></div>
   </aside><button type="button" class="page-sidebar-backdrop ${kind}-sidebar-backdrop" data-action="close-page-sidebar"
@@ -2587,6 +2536,7 @@ function renderPageSidebar(kind, page) {
 
 function render() {
   const logoFocused = app.querySelector("[data-menu-button]") === document.activeElement;
+  const settingsNavScroll = app.querySelector(".settings-navigation")?.scrollTop;
   finishSidebarDrag();
   const showCalls = app.querySelector(".plugin-recent")?.open;
   const previousMessages = app.querySelector("#messages");
@@ -2602,12 +2552,12 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
+  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
   applyTheme();
   setUiLanguage(state.settings.language);
   document.documentElement.lang = language;
   document.querySelector(".skip-link").textContent = t("跳到主要内容");
-  const title = t(internalPageTitles[page] || nav.find((n) => n[0] === page)[1]);
+  const title = t(page === "settings" ? settingsView.label(current.id) : internalPageTitles[page] || nav.find((n) => n[0] === page)[1]);
   const project = page === "projects" ? promptProject(current.id) : null;
   document.title = [project?.name, title, sync?.lastStatus?.platform?.name || PRODUCT_NAME].filter(Boolean).join(" · ");
   document.body.classList.remove("sidebar-open");
@@ -2616,7 +2566,7 @@ function render() {
     <div class="sidebar-resize" data-sidebar-resize role="separator" tabindex="0" aria-label="${t("调整侧边栏宽度")}"
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.primary.min}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
-    ${Object.keys(pageSidebarPages).map(kind => renderPageSidebar(kind, page)).join("")}
+    ${Object.keys(pageSidebarPages).map(kind => renderPageSidebar(kind, page, current.id)).join("")}
     <div class="workspace${page === "more" ? " workspace-more" : ""}">
       <header class="topbar${page === "home" ? " topbar-home" : ""}">${page === "home" ? homeControls.header() : ""}</header>
       <div class="workspace-body">
@@ -2633,7 +2583,7 @@ function render() {
             <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
           </div>
           ${{ ...studioViews, home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
-            computer: comingSoonPage, more: comingSoonPage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: settingsPage }[page]()}
+            computer: comingSoonPage, more: comingSoonPage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: () => settingsView.render(current.id, state.settings.theme) }[page]()}
         </main>
       </div>
     </div>
@@ -2644,6 +2594,7 @@ function render() {
   if (page === "recycle-bin") void recycleView.load();
   if (["home", "settings", "chat"].includes(page)) void accountView.load();
   syncSidebar();
+  if (page === "settings" && settingsNavScroll) app.querySelector(".settings-navigation").scrollTop = settingsNavScroll;
   if (logoFocused) app.querySelector("[data-menu-button]").focus({ preventScroll: true });
   workflows.mount();
   automationView.mount();
@@ -3222,15 +3173,19 @@ function closePageSidebar(restoreFocus = false) {
   if (sidebarDrag && Object.hasOwn(pageSidebarLabels, sidebarDrag.kind)) finishSidebarDrag();
   syncPageSidebar();
   if (restoreFocus && panel) {
-    const trigger = mobile.matches ? "[data-menu-button]" : `#sidebar [data-page-sidebar-trigger="${panel.dataset.pageSidebar}"]`;
+    const section = panel.dataset.pageSidebar;
+    const trigger = mobile.matches ? (section === "settings" && route().page === "settings"
+      ? ".settings-section-menu" : "[data-menu-button]") : `#sidebar [data-page-sidebar-trigger="${section}"]`;
     app.querySelector(trigger)?.focus({ preventScroll: true });
   }
 }
 function focusPageSidebar(page) {
-  app.querySelector(`#${page}-sidebar .nav-link, [data-${page}-sidebar-resize]`)?.focus({ preventScroll: true });
+  const current = page === "settings" && app.querySelector('#settings-sidebar [aria-current="page"]');
+  (current || app.querySelector(`#${page}-sidebar .nav-link, [data-${page}-sidebar-resize]`))?.focus({ preventScroll: true });
 }
 function togglePageSidebar(page) {
   const current = route().page === page;
+  if (!current && page === "settings" && mobile.matches) { go(page); return; }
   if (current && pageSidebarPinned === page && !pageSidebarPreview) { closePageSidebar(mobile.matches); return; }
   clearTimeout(pageSidebarTimer);
   pageSidebarPinned = page;
@@ -4099,6 +4054,9 @@ async function handleAction(target) {
     case "import-backup":
       document.querySelector("#backup-input").click();
       break;
+    case "refresh-plan-usage":
+      await settingsView.loadPlanUsage(true);
+      break;
     case "data-use":
       openDialog("消息如何处理", `<div class="dialog-body"><p>${e(modelPrivacy())}</p><p>使用插件时，确认的参数会发送到对应服务。</p></div>`);
       break;
@@ -4273,13 +4231,18 @@ document.addEventListener("click", (event) => {
   const sidebarTrigger = event.target.closest("[data-page-sidebar-trigger]");
   if (!modified && sidebarTrigger) {
     const kind = sidebarTrigger.dataset.pageSidebarTrigger;
-    const canPin = kind === "home" || (kind === "creation" && route().page === kind);
-    if (pageSidebarPages[kind]?.length &&
+    const canPin = kind === "home" || kind === "settings" || (kind === "creation" && route().page === kind);
+    if ((kind === "settings" || pageSidebarPages[kind]?.length) &&
         (canPin || mobile.matches || !hoverAvailable.matches || event.detail === 0 || event.pointerType === "touch")) {
       event.preventDefault();
       togglePageSidebar(kind);
       return;
     }
+  }
+  const section = event.target.closest("[data-settings-section]");
+  if (section && !modified && mobile.matches) {
+    const sameSection = section.hash === location.hash;
+    closePageSidebar(sameSection);
   }
   const threadsTrigger = event.target.closest(threadsTriggerSelector);
   if (threadsTrigger && !modified && (mobile.matches || !hoverAvailable.matches || event.pointerType === "touch")) {
@@ -4675,6 +4638,7 @@ document.addEventListener("change", async (event) => {
   }
 });
 document.addEventListener("keydown", (event) => {
+  if (document.body.classList.contains("server-locked")) return;
   if (sidebarDrag && event.key === "Escape") {
     event.preventDefault();
     const kind = sidebarDrag.kind;
@@ -4737,9 +4701,11 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
-  if (threadsSidebar?.mode === "drawer" && !dialog.open && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
-    const controls = [...app.querySelectorAll("#new-chat-list :is(summary, a, button:not(:disabled))")]
-      .filter(node => node.getClientRects().length);
+  const drawer = threadsSidebar?.mode === "drawer" ? app.querySelector("#new-chat-list") :
+    mobile.matches && pageSidebarPinned === "settings" ? app.querySelector("#settings-sidebar:not([hidden])") : null;
+  if (drawer && !dialog.open && event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    const controls = [...drawer.querySelectorAll("summary, a, button:not(:disabled), [role=separator]")]
+      .filter(node => node.getClientRects().length && node.tabIndex >= 0);
     const current = controls.indexOf(document.activeElement);
     const next = event.shiftKey ? (current <= 0 ? controls.length - 1 : current - 1) : (current + 1) % controls.length;
     if (controls.length) {
@@ -4880,6 +4846,8 @@ window.addEventListener("hashchange", () => {
   threadsSidebar = null;
   pageSidebarPreview = "";
   const { page } = route();
+  if (page === "settings" && previousRoutePage !== page && !mobile.matches) pageSidebarPinned = "settings";
+  previousRoutePage = page;
   const keepSection = !mobile.matches && pageSidebarPinned !== "home" && pageSidebarPages[pageSidebarPinned]?.includes(page);
   if (page !== pageSidebarPinned && !keepSection) closePageSidebar();
   if (route().page === "recycle-bin") recycleView.clear();
@@ -4888,18 +4856,22 @@ window.addEventListener("hashchange", () => {
   render();
   if (route().page === "models") refreshModelConfig(true);
   if (["knowledge", "data-center"].includes(route().page)) void refreshMaterials(true);
-  if (route().page === "settings") void accountView.load(true);
+  if (page === "settings") {
+    void accountView.load(true);
+    window.scrollTo(0, 0);
+  }
   if (!mobile.matches && hoverAvailable.matches) {
     const trigger = app.querySelector(`${pageSidebarTriggerSelector}:hover`);
     if (trigger) scheduleSidebarPreview(hoveredPageSidebar(trigger), true);
   }
-  if (pageSidebarPinned) focusPageSidebar(pageSidebarPinned);
+  if (pageSidebarPinned && (page !== "settings" || mobile.matches)) focusPageSidebar(pageSidebarPinned);
   else document.querySelector("#prompt-project-title, #page-title")?.focus({ preventScroll: true });
 });
 systemTheme.addEventListener("change", applyTheme);
 mobile.addEventListener("change", () => {
   closeNewChatList();
   closePageSidebar();
+  if (!mobile.matches && route().page === "settings") pageSidebarPinned = "settings";
   setMenu(false, false);
 });
 window.addEventListener("resize", () => { syncSidebarWidth(); updateRoomPanels(); fitConversationActions(); });
@@ -4986,9 +4958,14 @@ sync = new WorkspaceSync({
   onStatus() {
     if (route().page === "recycle-bin") void recycleView.load();
     refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); automationView.mount();
-    if (route().page === "home") {
+    const { page } = route();
+    if (page === "home") {
       void accountView.load();
       homeControls.refresh();
+    }
+    if (page === "settings") {
+      homeControls.refresh();
+      void settingsView.loadPlanUsage();
     }
     if (route().page === "chat") roomRuns.mount(latestChatTask(chatSession()));
   },

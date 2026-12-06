@@ -60,7 +60,7 @@ test('gateway serves the actual workbench and two independent public logins shar
   const f = await actualWorkbench(t);
   assert.equal((await request(f.base, '/api/setup', { method: 'POST', body: { password: PASSWORD }, headers: { Host: PUBLIC, Origin: `https://${PUBLIC}` } })).status, 404);
   assert.equal((await request(f.upstreamOrigin, '/api/setup', { method: 'POST', body: { password: PASSWORD } })).status, 200);
-  for (const target of ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/brand.js', '/qiaozora.png', '/favicon.svg']) {
+  for (const target of ['/', '/index.html', '/styles.css', '/app.js', '/core.js', '/sync.js', '/auth.js', '/auth.css', '/account-settings.js', '/settings-view.js', '/settings.css', '/brand.js', '/qiaozora.png', '/favicon.svg']) {
     const external = await request(f.base, target, { headers: { Host: PUBLIC } });
     const local = await request(f.upstreamOrigin, target === '/index.html' ? '/' : target);
     assert.equal(external.status, 200, target); assert.equal(external.text, local.text, target);
@@ -69,6 +69,7 @@ test('gateway serves the actual workbench and two independent public logins shar
   const initialStatus = await request(f.base, '/api/status', { headers: { Host: PUBLIC } });
   assert.equal(initialStatus.data.mode, 'server'); assert.equal(initialStatus.data.authenticated, false);
   assert.equal((await request(f.base, '/api/workspace', { headers: { Host: PUBLIC } })).status, 401);
+  assert.equal((await request(f.base, '/api/v1/platform/plan-usage', { headers: { Host: PUBLIC } })).status, 401);
   const login = async () => {
     const result = await request(f.base, '/api/login', { method: 'POST', body: { password: PASSWORD }, headers: { Host: PUBLIC, Origin: `https://${PUBLIC}`, 'Sec-Fetch-Site': 'same-origin' } });
     assert.equal(result.status, 200); assert.equal(result.headers['set-cookie'].length, 1);
@@ -85,6 +86,9 @@ test('gateway serves the actual workbench and two independent public logins shar
   const snapshot = (await request(f.base, '/api/workspace', { headers: headers(first) })).data;
   const account = await request(f.base, '/api/account', { headers: headers(first) });
   assert.equal(account.data.user.id, snapshot.userId);
+  const plan = await request(f.base, '/api/v1/platform/plan-usage', { headers: headers(first) });
+  assert.equal(plan.status, 200);
+  assert.deepEqual(plan.data.plan, { name: '免费版', tier: '免费版' });
   const profile = await request(f.base, '/api/account/profile', { method: 'PUT', headers: headers(first),
     body: { userId: snapshot.userId, displayName: '网关联调', bio: '' } });
   assert.equal(profile.data.profile.displayName, '网关联调');

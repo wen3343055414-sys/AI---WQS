@@ -372,14 +372,29 @@ export class PlatformStore {
     if (!key || this.isBlocked(key.userId)) throw new HttpError(401, "invalid_api_key", "API 密钥无效或已停用。");
     return key;
   }
+  dailyModelLimit(user) {
+    const scope = user.quota ?? user.planQuota;
+    const policy = user.tier === "免费版" ? this.threshold("免费版单日调用") : null;
+    return { rate: Math.min(scope || Infinity, policy ?? Infinity), policy };
+  }
+  dailyModelCalls(account, start) {
+    return this.db.prepare("SELECT COUNT(*) AS n FROM workbench_model_usage WHERE user_id=? AND started_at>=?").get(account, start).n;
+  }
+  planUsage(account) {
+    const user = this.user(account), date = today();
+    const plan = this.db.prepare("SELECT name FROM platform_plans WHERE id=?").get(user.planId);
+    const { rate } = this.dailyModelLimit(user);
+    return {
+      plan: { name: plan?.name || user.tier, tier: user.tier },
+      day: { date, calls: this.dailyModelCalls(account, dayStart(date)), limit: Number.isFinite(rate) ? rate : null },
+    };
+  }
   allowModelUse(account, apiKey) {
     const user = this.user(account);
     if (user.blocked) throw new HttpError(403, "account_blocked", "账号已封禁。");
     const start = dayStart(today());
-    const scope = user.quota ?? user.planQuota;
-    const policy = user.tier === "免费版" ? this.threshold("免费版单日调用") : null;
-    const rate = Math.min(scope || Infinity, policy ?? Infinity);
-    if (Number.isFinite(rate) && this.db.prepare("SELECT COUNT(*) AS n FROM workbench_model_usage WHERE user_id=? AND started_at>=?").get(account, start).n >= rate) {
+    const { rate, policy } = this.dailyModelLimit(user);
+    if (Number.isFinite(rate) && this.dailyModelCalls(account, start) >= rate) {
       if (policy !== null) this.event("免费版单日调用", String(account), "账号超出单日模型调用额度", "中风险", "已拦截", dayMs);
       throw new HttpError(429, "daily_limit", "已达到账号单日模型调用额度。");
     }

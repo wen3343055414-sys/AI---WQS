@@ -61,9 +61,9 @@ export class AccountSettingsView {
       ${this.loadError ? `<div class="profile-load-error"><span role="status">${e(t(this.loadError))}</span>${this.action("retry", "重试", "refresh", "btn btn-quiet")}</div>` : ""}`;
   }
 
-  profileCard() {
+  profileCard(label = "个人资料") {
     return `<section class="settings-card profile-settings" aria-labelledby="profile-settings-title">
-      <div class="profile-card-heading"><h2 id="profile-settings-title">${this.icon("user")}${t("个人资料")}</h2>
+      <div class="profile-card-heading"><h2 id="profile-settings-title">${this.icon("user")}${t(label)}</h2>
         ${this.action("profile", language === "en" ? t("编辑个人资料") : "编辑资料", "pen", "btn", Boolean(this.user && this.profile))}</div>
       <div data-profile-content>${this.profileContent()}</div>
     </section>`;
@@ -74,11 +74,11 @@ export class AccountSettingsView {
       ${value ? `<span class="account-setting-value" ${attribute}>${e(value)}</span>` : ""}${this.icon("chevron")}`, "", "account-setting");
   }
 
-  securityCard() {
+  securityCard(label = "账号安全与登录") {
     const user = this.user;
     const account = user?.account || t(this.getSync()?.mode === "local" ? "浏览器模式" : "未登录");
     return `<section class="settings-card account-settings" data-account-management aria-labelledby="account-settings-title">
-      <h2 id="account-settings-title">${this.icon("shield")}${t("账号安全与登录")}</h2>
+      <h2 id="account-settings-title">${this.icon("shield")}${t(label)}</h2>
       <div class="security-account"><span>${t("登录账号")}</span><strong data-current-account>${e(account)}</strong></div>
       <div class="account-security-rows" data-account-security-rows>${this.securityRows()}</div>
       <div class="settings-actions">

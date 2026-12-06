@@ -1245,6 +1245,22 @@ try {
   await homeToolbar.getByRole("button", { name: "全部已读", exact: true }).click();
   assert.equal(await homeToolbar.locator("[data-home-unread]").isVisible(), false);
   await page.screenshot({ path: path.join(output, "home-notifications.png") });
+  await page.goto(base + "/#settings/notifications");
+  const settingsInbox = page.locator(".settings-inbox");
+  await settingsInbox.getByText("从对话跟进方案", { exact: true }).waitFor();
+  assert.ok(await settingsInbox.getByRole("button", { name: "全部已读", exact: true }).isDisabled());
+  const dueReminders = page.getByRole("checkbox", { name: "任务到期提醒", exact: true });
+  await dueReminders.uncheck();
+  assert.equal(await settingsInbox.getByText("从对话跟进方案", { exact: true }).count(), 0);
+  await page.reload();
+  await dueReminders.waitFor();
+  assert.equal(await dueReminders.isChecked(), false);
+  await page.goto(base + "/#home");
+  await noticeButton.click();
+  assert.equal(await homeToolbar.locator("[data-home-notice-list]").getByText("从对话跟进方案", { exact: true }).count(), 0);
+  await page.goto(base + "/#settings/notifications");
+  await dueReminders.check();
+  await settingsInbox.getByText("从对话跟进方案", { exact: true }).waitFor();
   await page.goto(base + "/#todo");
   const linkedTask = page.locator(".todo-item").filter({ has: page.getByRole("heading", { name: "从对话跟进方案", exact: true }) });
   await linkedTask.waitFor();
@@ -1765,6 +1781,19 @@ try {
     }), "The Home sidebar footer should keep quota, Settings and the profile in order at the bottom");
     await page.screenshot({ path: path.join(output, "navigation-menu-mobile-" + width + ".png") });
     await page.locator('#sidebar a.sidebar-settings').click();
+    const mobileSettings = page.locator("#settings-sidebar");
+    const sectionsMenu = page.getByRole("button", { name: "设置分类", exact: true });
+    await mobileSettings.waitFor({ state: "hidden" });
+    await sectionsMenu.click();
+    await mobileSettings.getByRole("link", { name: "语言选择", exact: true }).click();
+    await page.waitForURL("**/#settings/language");
+    await mobileSettings.waitFor({ state: "hidden" });
+    await sectionsMenu.click();
+    assert.equal(await mobileSettings.locator('[aria-current="page"]').innerText(), "语言选择");
+    await page.keyboard.press("Escape");
+    assert.equal(await sectionsMenu.getAttribute("aria-expanded"), "false");
+    assert.ok(await sectionsMenu.evaluate(element => document.activeElement === element));
+    await page.goto(base + "/#settings");
     await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
     await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
     await page.getByRole("heading", { name: "常规设置", exact: true }).waitFor();
@@ -1859,7 +1888,7 @@ try {
   await moreNav.click();
   await assertComingSoon(page, "more");
   await page.screenshot({ path: path.join(output, "more-dark.png") });
-  const emptySidebarPages = [["settings", "设置"], ["models", "模型广场"], ["plugins", "插件"], ["more", "敬请期待"]];
+  const emptySidebarPages = [["models", "模型广场"], ["plugins", "插件"], ["more", "敬请期待"]];
   let currentHash = "#more";
   for (const [index, [id, title]] of emptySidebarPages.entries()) {
     const trigger = page.locator(`#sidebar a[href="#${id}"]`);
@@ -1889,9 +1918,48 @@ try {
     await panel.waitFor({ state: "hidden" });
     assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   }
-  await page.locator('#sidebar a[href="#settings"]').press("Enter");
+  const settingsTrigger = page.locator('#sidebar a[href="#settings"]');
+  const settingsSidebar = page.locator("#settings-sidebar");
+  await hoverSidebarFrom(settingsTrigger, settingsSidebar, "#more");
+  assert.deepEqual(await settingsSidebar.locator(".settings-nav-group h2").allTextContents(), ["账号", "偏好设置", "数据与用量", "帮助与更新"]);
+  assert.equal(await settingsSidebar.locator("[data-settings-section]").count(), 10);
+  await settingsTrigger.press("Enter");
   await page.waitForURL("**/#settings");
-  await page.locator("#settings-sidebar").waitFor({ state: "hidden" });
+  await settingsSidebar.waitFor();
+  await assertSidebarAdjoins(settingsSidebar);
+  const settingsResize = settingsSidebar.getByRole("separator");
+  const settingsWidth = await dragPageSidebar(settingsResize, 22);
+  assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.settings.sidebar.width.v1")), String(settingsWidth));
+  await page.screenshot({ path: path.join(output, "settings-grouped-overview.png") });
+  for (const [id, label, element] of [
+    ["profile", "个人资料", "[data-profile-content]"],
+    ["security", "账号安全与登录", "[data-account-management]"],
+    ["appearance", "外观", ".theme-options"],
+    ["language", "语言选择", "#interface-language"],
+    ["data", "数据管理", 'a[href="#recycle-bin"]'],
+    ["notifications", "通知", ".settings-inbox"],
+    ["plan", "套餐使用情况", '[data-settings-plan-usage][data-state="loaded"]'],
+    ["help", "使用帮助", ".settings-help-topic"],
+    ["version", "版本与更新", "[data-server-version]"],
+  ]) {
+    await settingsSidebar.getByRole("link", { name: label, exact: true }).click();
+    await page.waitForURL(`**/#settings/${id}`);
+    await page.getByRole("heading", { name: label, exact: true, level: 1 }).waitFor();
+    await page.locator("#main").locator(element).first().waitFor();
+    assert.equal(await settingsSidebar.locator('[aria-current="page"]').getAttribute("href"), `#settings/${id}`);
+    if (id === "plan") {
+      const report = await (await context.request.get(base + "/api/platform/plan-usage")).json();
+      assert.equal(await page.locator(".settings-plan-summary strong").innerText(), report.plan.name);
+      assert.equal(await page.locator(".settings-usage-value strong").innerText(), report.day.calls.toLocaleString("zh-CN"));
+      await page.screenshot({ path: path.join(output, "settings-plan-usage.png") });
+    }
+  }
+  await page.reload();
+  await settingsSidebar.waitFor();
+  assert.equal(await settingsResize.getAttribute("aria-valuenow"), String(settingsWidth));
+  assert.equal(await settingsSidebar.locator('[aria-current="page"]').getAttribute("href"), "#settings/version");
+  await page.keyboard.press("Escape");
+  await settingsSidebar.waitFor({ state: "hidden" });
   await page.goto(base + "/#more");
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
   await openCreationLink(projectsLink);
@@ -2149,6 +2217,7 @@ try {
   console.log("Personal profile and account security passed: avatar chooser, saved photo and bio after reload, email and phone changes, password confirmation, session and history dialogs, account closure, account switching and responsive settings.");
   console.log("Data management passed: history moved to Settings, conversation recovery, retention dates and narrow layout.");
   console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
+  console.log("Settings sections passed: grouped navigation, resize persistence, mobile drawer, dedicated pages, shared notification preferences and live account usage.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();

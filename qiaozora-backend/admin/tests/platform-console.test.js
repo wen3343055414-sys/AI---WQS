@@ -92,6 +92,7 @@ test('platform console connects real workspace records, policy, live calls and s
   assert.equal((await read(visitor, 'users')).status, 401);
   assert.equal((await user('/api/internal/platform/users')).status, 403);
   assert.equal((await user('/api/v1/internal/platform/users')).status, 403);
+  assert.equal((await user('/api/v1/platform/plan-usage')).status, 401);
   accepted(await admin('/api/setup', { password }));
   const account = accepted(await send(admin, 'users', 'create', { account: 'platform-user', name: '平台用户', email: 'local@example.test', password }));
   assert.equal(accepted(await read(admin, 'users', '?q=平台用户')).rows[0].id, account.id);
@@ -113,6 +114,15 @@ test('platform console connects real workspace records, policy, live calls and s
   assert.equal(chat.usage.total_tokens, 14);
   assert.equal((await user('/api/v1/chat/completions', request, auth)).status, 429);
   assert.equal(fixture.providerCalls(), 1);
+  const planUsage = async () => accepted(await user('/api/v1/platform/plan-usage'));
+  const freeUsage = await planUsage();
+  assert.deepEqual(freeUsage.plan, { name: '免费版', tier: '免费版' });
+  assert.deepEqual(freeUsage.day, { date: new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10), calls: 1, limit: null });
+  accepted(await send(admin, 'users', 'access', { id: account.id, quota: 9, planId: 'free' }));
+  accepted(await send(admin, 'risk', 'rule', { id: 'free', kind: '免费版单日调用', threshold: 5, active: true }));
+  assert.equal((await planUsage()).day.limit, 5);
+  accepted(await send(admin, 'users', 'access', { id: account.id, quota: null, planId: 'free' }));
+  accepted(await send(admin, 'risk', 'rule', { id: 'free', kind: '免费版单日调用', threshold: 5, active: false }));
   const logs = accepted(await read(admin, 'logs'));
   assert.equal(logs.rows[0].tokens, 14);
   assert.equal(logs.rows[0].apiKey, key.mask);
@@ -141,6 +151,9 @@ test('platform console connects real workspace records, policy, live calls and s
   const review = accepted(await read(admin, 'risk')).rows.find(row => row.description.endsWith(order.id));
   accepted(await send(admin, 'risk', 'review', { id: review.id, operation: 'allow' }));
   accepted(await send(admin, 'orders', 'transition', { id: order.id, operation: 'payment', reference: 'local-payment-1' }));
+  const paidUsage = await planUsage();
+  assert.deepEqual(paidUsage.plan, { name: '联调套餐', tier: '专业版' });
+  assert.equal(paidUsage.day.limit, 100);
   assert.equal(accepted(await read(admin, 'finance')).net, 5310);
   accepted(await user('/api/platform/order-status', { id: order.id, action: 'refund' }));
   accepted(await send(admin, 'orders', 'transition', { id: order.id, operation: 'approve' }));
