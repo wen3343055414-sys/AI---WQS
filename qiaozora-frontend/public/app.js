@@ -215,11 +215,19 @@ const creationDrafts = new Map();
 const searchScopes = [
   ["all", "全部"],
   ["chat", "对话", ["session", "task"]],
+  ["action", "操作", []],
   ["todo", "任务", ["todo"]],
   ["document", "资料", ["document"]],
   ["prompt", "提示词", ["prompt"]],
   ["model", "模型", ["model"]],
   ["agent", "智能体", ["agent"]],
+];
+const sidebarSearchFilters = new Set(["all", "chat", "action", "document", "model"]);
+const sidebarSearchGroups = [
+  ["对话", ["session", "task"]],
+  ["资料空间", ["document", "material"]],
+  ["任务", ["todo"]],
+  ["提示词", ["prompt"]],
 ];
 const searchCommands = [
   { id: "new-chat", title: "新对话", name: "chat", run: startNewConversation },
@@ -2565,8 +2573,8 @@ function renderPageSidebar(kind, page) {
   const [, title] = nav.find(([id]) => id === kind);
   const links = pageSidebarPages[kind].map(id => workspaceNavItem(nav.find(([key]) => key === id), page, false, kind)).join("");
   const header = kind === "home" ? `<header class="home-sidebar-heading">
-      <span class="home-sidebar-title"><span class="home-sidebar-symbol">${icon("chat")}</span>${t("对话空间")}</span>
-      <a class="icon-button home-sidebar-history" href="#tasks" aria-label="${t("历史对话")}" title="${t("历史对话")}">${icon("history")}</a>
+      <span class="home-sidebar-title">${PRODUCT_NAME}</span>
+      ${iconButton("open-search", t("搜索工作空间"), "search", 'data-sidebar-search aria-haspopup="dialog" aria-controls="dialog"')}
     </header>` : "";
   return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
     ${header}
@@ -2685,7 +2693,7 @@ function closeDialog() {
     pluginViewDirty = false;
     render();
     document.querySelector("#page-title")?.focus();
-  } else if (dialogOrigin?.isConnected) dialogOrigin.focus();
+  } else if (dialogOrigin?.getClientRects().length) dialogOrigin.focus();
   else if (wasSearch) app.querySelector("[data-menu-button]")?.focus();
 }
 function confirmDialog(title, description, label, fn) {
@@ -2798,28 +2806,37 @@ function showDocument(id) {
     `<div class="dialog-body"><p>${e(d.tag)} · ${d.size} 字节</p>${d.kind === "text" ? `<pre class="preview-text">${e(d.content)}</pre><div class="dialog-actions">${button("copy-document", "复制文本", "copy", "btn", `data-id="${d.id}"`)}${button("download-document", "下载文本", "download", "btn", `data-id="${d.id}"`)}${button("attach-document", "带入对话", "chat", "btn btn-primary", `data-id="${d.id}"`)}</div>` : notice("此格式仅保存文件信息。可将正文转为 TXT 或 Markdown 后添加。")}</div>`,
   );
 }
-function showSearch() {
+function showSearch(sidebar = false) {
   searchScope = "all";
+  const filters = searchScopes.filter(([id]) => sidebar ? sidebarSearchFilters.has(id) : id !== "action");
+  const scopes = `<div class="global-search-scopes" role="group" aria-label="${t("搜索范围")}">
+      ${filters.map(([id, label]) => button("search-scope", t(sidebar && id === "document" ? "资料空间" : label),
+        "", "global-search-scope", `data-id="${id}" aria-pressed="${id === searchScope}"`)).join("")}
+    </div>`;
+  const results = `<div class="search-results">
+      <div id="global-results" role="listbox" aria-label="${t("搜索结果")}"></div>
+      <p class="global-search-empty" data-search-empty hidden></p>
+    </div>`;
+  const help = sidebar ? "" : `<div class="search-help" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> ${t("选择")}</span><span><kbd>↵</kbd> ${t("打开")}</span><span><kbd>Esc</kbd> ${t("关闭")}</span></div>`;
   openDialog(
     t("搜索工作空间"),
     `<div class="global-search-input">${icon("search")}<input type="search" id="global-search" role="combobox"
       aria-label="${t("搜索任务、提示词、对话与资料")}" aria-controls="global-results" aria-expanded="false"
-      aria-autocomplete="list" maxlength="100" placeholder="${t("搜索工作空间…")}" autocomplete="off" autofocus /></div>
-    <div class="global-search-scopes" role="group" aria-label="${t("搜索范围")}">
-      ${searchScopes.map(([id, label]) => button("search-scope", t(label), "", "global-search-scope",
-        `data-id="${id}" aria-pressed="${id === searchScope}"`)).join("")}
-    </div>
-    <div class="search-results">
-      <div id="global-results" role="listbox" aria-label="${t("搜索结果")}"></div>
-      <p class="global-search-empty" data-search-empty hidden></p>
-    </div>
-    <span class="visually-hidden" data-search-status aria-live="polite"></span>
-    <div class="search-help" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> ${t("选择")}</span><span><kbd>↵</kbd> ${t("打开")}</span><span><kbd>Esc</kbd> ${t("关闭")}</span></div>`,
-    "search-dialog",
+      aria-autocomplete="list" maxlength="100" placeholder="${t(sidebar ? "搜索宙桥…" : "搜索工作空间…")}" autocomplete="off" autofocus /></div>
+    ${sidebar ? results + scopes : scopes + results}
+    <span class="visually-hidden" data-search-status aria-live="polite"></span>${help}`,
+    sidebar ? "search-dialog sidebar-search-dialog" : "search-dialog",
   );
   dialog.querySelector("#dialog-title").classList.add("visually-hidden");
+  const input = dialog.querySelector("#global-search");
   updateSearch("");
-  dialog.querySelector("#global-search").focus();
+  input.focus();
+  if (sidebar) {
+    const previousItems = materialItems;
+    void refreshMaterials().then(ready => {
+      if (ready && previousItems !== materialItems && dialog.open && input.isConnected) updateSearch(input.value);
+    });
+  }
 }
 function updateSearch(value) {
   const query = value.trim();
@@ -2829,10 +2846,16 @@ function updateSearch(value) {
     const name = title.toLocaleLowerCase();
     return words.every(word => name.includes(word));
   };
+  const sidebar = dialog.classList.contains("sidebar-search-dialog");
   const [,, kinds] = searchScopes.find(([id]) => id === searchScope);
-  const shortcuts = searchScope === "all" ? searchCommands.filter(item => matches(item.title))
-    .map(item => ({ ...item, kind: "command" })) : [];
-  if (searchScope === "all" && query) {
+  const showActions = searchScope === "all" || searchScope === "action";
+  const commands = sidebar && !query && searchScope === "all" ? searchCommands.slice(0, 1) : searchCommands;
+  const shortcuts = showActions ? commands.filter(item => matches(item.title) || (sidebar && matches(t(item.title))))
+    .map(item => ({ ...item, title: sidebar ? t(item.title) : item.title, kind: "command" })) : [];
+  if (sidebar && showActions && (matches("打开资料空间") || matches(t("打开资料空间")))) {
+    shortcuts.push({ kind: "page", id: "knowledge", name: "folder", title: t("打开资料空间") });
+  }
+  if (showActions && query) {
     shortcuts.push(...nav.filter(([id, title]) => matches(title) && !shortcuts.some(item => item.id === id))
       .map(([id, title, name]) => ({ id, title, name, kind: "page" })));
     const exact = item => Number(item.title.toLocaleLowerCase() === folded);
@@ -2878,15 +2901,29 @@ function updateSearch(value) {
     </button>`).join("")}
   </div>` : "";
   const list = dialog.querySelector("#global-results");
-  list.innerHTML = group("快捷操作", shortcuts) + group(t("模型"), models) + group(t("智能体"), agents.slice(0, 8)) +
-    group(query ? "工作空间" : "最近更新", results) + group("信息流", feed, false);
+  const actionResults = group(t("快捷操作"), shortcuts);
+  const modelResults = group(t("模型"), models) + group(t("智能体"), agents.slice(0, 8));
+  if (sidebar) {
+    const attachments = ["all", "document"].includes(searchScope) ? materialItems
+      .filter(item => matches(item.name)).slice(0, 8).map(item => {
+        const [label, name] = materialKinds[item.kind] || materialKinds.file;
+        return { kind: "material", id: item.id, title: item.name, label: t(label), name };
+      }) : [];
+    const items = [...results, ...attachments];
+    list.innerHTML = actionResults + sidebarSearchGroups.map(([label, groupKinds]) =>
+      group(t(label), items.filter(item => groupKinds.includes(item.kind)))).join("") +
+      modelResults + group("信息流", feed, false);
+  } else {
+    list.innerHTML = actionResults + modelResults + group(query ? "工作空间" : "最近更新", results) + group("信息流", feed, false);
+  }
   const input = dialog.querySelector("#global-search");
   list.hidden = !index;
   input.setAttribute("aria-expanded", String(Boolean(index)));
   const emptyResult = dialog.querySelector("[data-search-empty]");
   emptyResult.hidden = Boolean(index);
-  emptyResult.textContent = query ? "没有匹配结果" : "输入关键词搜索";
-  dialog.querySelector("[data-search-status]").textContent = index ? `${index} 个选项` : emptyResult.textContent;
+  emptyResult.textContent = t(query ? "没有匹配结果" : "输入关键词搜索");
+  dialog.querySelector("[data-search-status]").textContent = index
+    ? (language === "en" ? `${index} results` : `${index} 个选项`) : emptyResult.textContent;
   dialog.querySelector(".search-results").scrollTop = 0;
   setSearchOption(list.querySelector('[role="option"]'));
 }
@@ -3287,7 +3324,7 @@ async function handleAction(target) {
       closePageSidebar(true);
       break;
     case "open-search":
-      showSearch();
+      showSearch(target.hasAttribute("data-sidebar-search"));
       break;
     case "creation-mode":
     case "creation-template": {
@@ -4020,6 +4057,7 @@ async function handleAction(target) {
         case "agent": go("chat", id); break;
         case "prompt": promptEditor(id); break;
         case "document": showDocument(id); break;
+        case "material": await showMaterial(id); break;
         case "todo": todoEditor(id); break;
         case "session":
         case "task": {
@@ -4820,6 +4858,10 @@ dialog.addEventListener("cancel", (event) => {
   closeDialog();
 });
 dialog.addEventListener("click", (event) => {
+  if (dialog.classList.contains("sidebar-search-dialog") && !event.target.closest("button, input, a")) {
+    closeDialog();
+    return;
+  }
   if (event.target !== dialog) return;
   const rect = dialog.getBoundingClientRect();
   if (

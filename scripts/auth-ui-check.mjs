@@ -626,8 +626,13 @@ try {
   await homeNav.click();
   assert.equal(await homeResize.getAttribute("aria-valuenow"), "222");
   const homeSidebarHeading = homeSidebar.locator(".home-sidebar-heading");
-  const homeHistoryShortcut = homeSidebarHeading.getByRole("link", { name: "历史对话", exact: true });
-  assert.match(await homeSidebarHeading.innerText(), /对话空间/);
+  const homeSidebarSearch = homeSidebarHeading.getByRole("button", { name: "搜索工作空间", exact: true });
+  const sidebarSearchDialog = page.locator("#dialog.sidebar-search-dialog");
+  const sidebarSearchScopes = sidebarSearchDialog.getByRole("group", { name: "搜索范围", exact: true });
+  const sidebarTitle = homeSidebarHeading.locator(".home-sidebar-title");
+  assert.equal(await sidebarTitle.textContent(), "宙桥 QIAOZORA");
+  assert.equal(await sidebarTitle.locator("img, svg").count(), 0);
+  assert.equal(await homeSidebarHeading.getByRole("link").count(), 0);
   assert.ok(await homeSidebarHeading.evaluate(header => {
     const bounds = header.getBoundingClientRect();
     const panel = header.parentElement.getBoundingClientRect();
@@ -638,10 +643,29 @@ try {
   await page.screenshot({ path: path.join(output, "home-sidebar-desktop.png") });
   await homeNewChat.focus();
   await page.keyboard.press("Shift+Tab");
-  assert.ok(await homeHistoryShortcut.evaluate(link => link === document.activeElement));
-  await homeHistoryShortcut.click();
-  await page.waitForURL("**/#tasks");
-  await page.getByRole("heading", { name: "历史对话", exact: true }).waitFor();
+  assert.ok(await homeSidebarSearch.evaluate(button => button === document.activeElement));
+  await homeSidebarSearch.click();
+  await sidebarSearchDialog.waitFor();
+  assert.ok(await quickInput.evaluate(input => document.activeElement === input));
+  assert.equal(await quickInput.getAttribute("placeholder"), "搜索宙桥…");
+  assert.deepEqual(await sidebarSearchScopes.getByRole("button").allTextContents(), ["全部", "对话", "操作", "资料空间", "模型"]);
+  assert.ok(await sidebarSearchDialog.evaluate(dialog =>
+    dialog.querySelector(".search-results").getBoundingClientRect().bottom <=
+      dialog.querySelector(".global-search-scopes").getBoundingClientRect().top + 1));
+  await quickResults.getByRole("group", { name: "快捷操作", exact: true })
+    .getByRole("option", { name: "打开资料空间", exact: true }).waitFor();
+  await page.screenshot({ path: path.join(output, "home-sidebar-search-desktop.png") });
+  await sidebarSearchScopes.click({ position: { x: 3, y: 4 } });
+  await sidebarSearchDialog.waitFor({ state: "hidden" });
+  assert.ok(await homeSidebarSearch.evaluate(button => button === document.activeElement));
+
+  await homeSidebarSearch.click();
+  await sidebarSearchDialog.waitFor();
+  await quickInput.fill("椰风计划");
+  await sidebarSearchScopes.getByRole("button", { name: "对话", exact: true }).click();
+  await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).click();
+  await page.waitForURL("**/#chat/" + olderSessionId);
+  await sidebarSearchDialog.waitFor({ state: "hidden" });
   await homeSidebar.waitFor({ state: "hidden" });
   await page.goto(base + "/#home");
   await page.waitForFunction(() => document.querySelector(".home-hero-art")?.naturalWidth > 0);
@@ -1260,6 +1284,16 @@ try {
   await page.locator("#file-input").setInputFiles({ name: "协作资料.txt", mimeType: "text/plain", buffer: Buffer.from("可用于对话的资料正文") });
   const documentCard = page.locator(".document-card").filter({ hasText: "协作资料.txt" });
   await documentCard.getByRole("heading", { name: "协作资料.txt", exact: true }).waitFor();
+  await hoverHomeFrom("#knowledge");
+  await homeSidebarSearch.click();
+  await sidebarSearchDialog.waitFor();
+  await sidebarSearchScopes.getByRole("button", { name: "资料空间", exact: true }).click();
+  await quickInput.fill("协作资料");
+  await quickResults.getByRole("group", { name: "资料空间", exact: true })
+    .getByRole("option", { name: /^协作资料\.txt/ }).waitFor();
+  await page.mouse.click(2, 2);
+  await sidebarSearchDialog.waitFor({ state: "hidden" });
+  assert.equal(new URL(page.url()).hash, "#knowledge");
   await documentCard.locator("summary").focus();
   await page.keyboard.press("Enter");
   assert.equal(await documentCard.getByRole("button", { name: "编辑资料", exact: true }).isVisible(), true);
@@ -1652,7 +1686,15 @@ try {
     await homeSidebar.waitFor();
     assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
     assert.ok(await homeNewChat.evaluate(button => document.activeElement === button && document.querySelector(".main").inert));
-    await homeHistoryShortcut.waitFor();
+    await homeSidebarSearch.click();
+    await sidebarSearchDialog.waitFor();
+    assert.ok(await sidebarSearchDialog.evaluate(dialog => {
+      const bounds = dialog.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && dialog.scrollWidth <= dialog.clientWidth;
+    }));
+    if (width === 320) await page.screenshot({ path: path.join(output, "home-sidebar-search-mobile.png") });
+    await sidebarSearchDialog.locator(".search-results").click({ position: { x: 3, y: 3 } });
+    await sidebarSearchDialog.waitFor({ state: "hidden" });
     await homeResize.press("End");
     assert.ok(await homeSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
     await page.locator(".home-sidebar-backdrop").click({ position: { x: width - 25, y: 110 } });
@@ -1876,6 +1918,11 @@ try {
   await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).waitFor();
   await page.screenshot({ path: path.join(output, "quick-search-dark.png") });
   await quickInput.press("Escape");
+  await hoverHomeFrom("#chat/" + olderSessionId);
+  await homeSidebarSearch.click();
+  await sidebarSearchDialog.waitFor();
+  await page.screenshot({ path: path.join(output, "home-sidebar-search-dark.png") });
+  await quickInput.press("Escape");
 
   await openCreationLink(creationNewChat);
   await page.locator(".new-chat-start").waitFor();
@@ -2018,7 +2065,7 @@ try {
     assert.equal(await languagePicker.inputValue(), "en");
     await settingsPage.locator('#sidebar nav a[href="#home"]').click();
     await settingsPage.getByRole("heading", { name: "Home", exact: true }).waitFor();
-    await settingsPage.locator("#home-sidebar").getByText("Conversation space", { exact: true }).waitFor();
+    await settingsPage.locator("#home-sidebar").getByText("宙桥 QIAOZORA", { exact: true }).waitFor();
     await settingsPage.getByRole("region", { name: "Pending tasks", exact: true }).waitFor();
     await settingsPage.locator('#sidebar a[href="#creation"]').click();
     await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
