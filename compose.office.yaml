@@ -1,0 +1,36 @@
+# Opt-in ONLYOFFICE Docs service. Start with compose.yaml and this file.
+services:
+  office-docs:
+    image: onlyoffice/documentserver:9.4.0
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${QIAOZORA_OFFICE_JWT_SECRET:?Set QIAOZORA_OFFICE_JWT_SECRET}
+      JWT_IN_BODY: "true"
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+      ALLOW_META_IP_ADDRESS: "false"
+      EXAMPLE_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${QIAOZORA_OFFICE_PORT:-8880}:80"
+    volumes:
+      - office-docs-cache:/var/lib/onlyoffice
+      - office-docs-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/healthcheck | grep -x true"]
+      interval: 10s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+    restart: unless-stopped
+  backend:
+    environment:
+      QIAOZORA_OFFICE_ORIGIN: ${QIAOZORA_OFFICE_ORIGIN:-http://localhost:${QIAOZORA_OFFICE_PORT:-8880}}
+      QIAOZORA_OFFICE_INTERNAL_ORIGIN: http://office-docs
+      QIAOZORA_OFFICE_STORAGE_ORIGIN: http://backend:3000
+      QIAOZORA_OFFICE_JWT_SECRET: ${QIAOZORA_OFFICE_JWT_SECRET:?Set QIAOZORA_OFFICE_JWT_SECRET}
+  frontend:
+    environment:
+      QIAOZORA_OFFICE_ORIGIN: ${QIAOZORA_OFFICE_ORIGIN:-http://localhost:${QIAOZORA_OFFICE_PORT:-8880}}
+
+volumes:
+  office-docs-cache:
+  office-docs-db:
