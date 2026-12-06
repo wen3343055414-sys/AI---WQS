@@ -8,6 +8,7 @@ const number = value => Number(value).toLocaleString(language);
 const price = cents => new Intl.NumberFormat(language, { style: "currency", currency: "CNY" }).format(cents / 100);
 const orderStates = { pending: "待处理", paid: "已支付", requested: "退款申请中", approved: "退款审核通过",
   refunded: "已退款", cancelled: "已取消" };
+const noticeKinds = { announcement: "网站公告", version: "版本更新提醒", due: "任务到期提醒", failed: "对话失败提醒" };
 const validBudget = value => Number.isSafeInteger(value) && value > 0;
 
 export class HomeControls {
@@ -15,6 +16,15 @@ export class HomeControls {
     Object.assign(this, { app, dialog, icon, button, getSync, getProfile, getNotices, render, openDialog, closeDialog, toast });
     this.clear();
     document.addEventListener("click", event => this.click(event));
+    this.app.addEventListener("change", event => {
+      const kind = event.target.dataset.noticePreference;
+      if (!Object.hasOwn(noticeKinds, kind)) return;
+      const muted = new Set(this.preferences().muted);
+      if (event.target.checked) muted.delete(kind);
+      else muted.add(kind);
+      this.save({ muted: [...muted] });
+      this.paintNotices();
+    });
     this.app.addEventListener("keydown", event => {
       const menu = event.target.closest("[data-home-menu][open]");
       if (!menu || event.key !== "Escape") return;
@@ -26,7 +36,7 @@ export class HomeControls {
   }
   clear() {
     this.scope = "";
-    this.prefs = { space: "personal", budget: null, read: [] };
+    this.prefs = { space: "personal", budget: null, read: [], muted: [] };
     this.usage = null;
     this.checkedAt = 0;
     this.request = null;
@@ -43,6 +53,7 @@ export class HomeControls {
       if (Object.hasOwn(spaces, saved?.space)) this.prefs.space = saved.space;
       if (validBudget(saved?.budget)) this.prefs.budget = saved.budget;
       if (Array.isArray(saved?.read)) this.prefs.read = saved.read.filter(id => typeof id === "string").slice(0, 100);
+      if (Array.isArray(saved?.muted)) this.prefs.muted = Object.keys(noticeKinds).filter(kind => saved.muted.includes(kind));
     } catch { /* Preferences remain usable in this tab. */ }
     return this.prefs;
   }
@@ -89,12 +100,13 @@ export class HomeControls {
       </div>
     </div>`;
   }
-  quota() {
+  quota(showUsage = false) {
     const budget = this.preferences().budget;
     const used = this.usage?.count;
     const text = used == null ? "—" : number(used);
     const quota = budget ? `${text} / ${number(budget)}` : text;
-    return `<div class="home-quota-label"><span>${t("本月额度")}</span><strong>${quota} <small>Token</small></strong></div>
+    const label = showUsage ? (budget ? "本月用量 / 预算" : "本月已用") : "本月额度";
+    return `<div class="home-quota-label"><span>${t(label)}</span><strong>${quota} <small>Token</small></strong></div>
       ${budget && used != null ? `<progress class="home-quota-progress" max="${budget}" value="${Math.min(used, budget)}" aria-label="${t("月度预算使用进度")}"></progress>` :
         `<div class="home-quota-track"></div><small class="home-quota-caption">${t(budget ? "暂无用量数据" : "未设置预算")}</small>`}`;
   }
@@ -118,21 +130,18 @@ export class HomeControls {
       if (target.innerHTML !== avatar) target.innerHTML = avatar;
     }
   }
-  paintNotices() {
-    const host = this.app.querySelector("[data-home-notifications]");
-    if (!host) return;
-    const read = new Set(this.preferences().read);
-    const notices = this.getNotices();
-    const signature = JSON.stringify([language, notices, [...read]]);
-    const panel = host.querySelector("[data-home-notice-list]");
-    if (panel.dataset.signature === signature) return;
-    panel.dataset.signature = signature;
-    const unread = notices.filter(item => !read.has(item.id)).length;
-    const badge = host.querySelector("[data-home-unread]");
-    badge.hidden = !unread;
-    badge.textContent = String(unread);
-    host.querySelector("summary").setAttribute("aria-label", unread ? `${t("通知")} · ${unread} ${t("条未读")}` : t("通知"));
-    panel.innerHTML = `<header class="home-menu-heading"><h2>${t("通知")}</h2>
+  noticePreferences() {
+    const { muted } = this.preferences();
+    return Object.entries(noticeKinds).map(([kind, label]) => `<label class="settings-notice-option">
+      <span>${t(label)}</span><input type="checkbox" data-notice-preference="${kind}" ${muted.includes(kind) ? "" : "checked"}>
+    </label>`).join("");
+  }
+  visibleNotices() {
+    const { muted } = this.preferences();
+    return this.getNotices().filter(item => !muted.includes(item.id.split(":", 1)[0])).slice(0, 12);
+  }
+  noticeMarkup(notices, read, title, unread) {
+    return `<header class="home-menu-heading"><h2 tabindex="-1">${t(title)}</h2>
       <button type="button" class="home-menu-text" data-home-read-all ${unread ? "" : "disabled"}>${t("全部已读")}</button></header>
       ${notices.length ? `<ul class="home-notice-list">${notices.map(item => {
         const body = `${this.icon(item.icon)}<span><strong>${e(item.title)}</strong><small>${e(item.description)}</small></span>
@@ -144,13 +153,32 @@ export class HomeControls {
         return `<li>${control}</li>`;
       }).join("")}</ul>` : `<p class="home-menu-empty">${t("暂无通知")}</p>`}`;
   }
+  paintNotices() {
+    const panels = this.app.querySelectorAll("[data-home-notice-list]");
+    if (!panels.length) return;
+    const read = new Set(this.preferences().read);
+    const notices = this.visibleNotices();
+    const signature = JSON.stringify([language, notices, [...read]]);
+    const unread = notices.filter(item => !read.has(item.id)).length;
+    for (const panel of panels) {
+      if (panel.dataset.signature === signature) continue;
+      panel.dataset.signature = signature;
+      const host = panel.closest("[data-home-notifications]");
+      if (host) {
+        const badge = host.querySelector("[data-home-unread]");
+        badge.hidden = !unread;
+        badge.textContent = String(unread);
+        host.querySelector("summary").setAttribute("aria-label", unread ? `${t("通知")} · ${unread} ${t("条未读")}` : t("通知"));
+      }
+      panel.innerHTML = this.noticeMarkup(notices, read, host ? "通知" : "通知列表", unread);
+    }
+  }
   refresh() {
     const toolbar = this.app.querySelector("[data-home-toolbar]");
-    if (!toolbar) return;
-    if (toolbar.dataset.homeToolbar !== this.space) { this.render(); return; }
+    if (toolbar && toolbar.dataset.homeToolbar !== this.space) { this.render(); return; }
     this.paintNotices();
     const sync = this.getSync();
-    if (!sync?.authenticated || this.request) return;
+    if (!this.app.querySelector("[data-home-quota]") || !sync?.authenticated || this.request) return;
     const date = usageDate(), scope = this.scope;
     if (this.usage?.month === date.slice(0, 7) && Date.now() - this.checkedAt < 30000) return;
     if (Date.now() - this.checkedAt < 10000) return;
@@ -170,7 +198,7 @@ export class HomeControls {
     });
   }
   paintQuota() {
-    for (const quota of this.app.querySelectorAll("[data-home-quota]")) quota.innerHTML = this.quota();
+    for (const quota of this.app.querySelectorAll("[data-home-quota]")) quota.innerHTML = this.quota(quota.dataset.homeQuota === "usage");
     const summary = this.dialog.querySelector("[data-home-budget-summary]");
     if (summary) summary.innerHTML = this.quota();
   }
@@ -268,10 +296,13 @@ export class HomeControls {
     const notice = event.target.closest("[data-home-notice]")?.dataset.homeNotice;
     const all = event.target.closest("[data-home-read-all]");
     if (notice || all) {
-      const ids = notice ? [notice] : this.getNotices().map(item => item.id);
+      const panel = event.target.closest("[data-home-notice-list]");
+      const ids = notice ? [notice] : this.visibleNotices().map(item => item.id);
       this.save({ read: [...new Set([...ids, ...this.preferences().read])].slice(0, 100) });
       this.paintNotices();
-      this.app.querySelector("[data-home-notifications] summary")?.focus();
+      const summary = panel?.closest("[data-home-notifications]")?.querySelector("summary");
+      const item = notice && [...panel.querySelectorAll("[data-home-notice]")].find(control => control.dataset.homeNotice === notice);
+      (summary || item || panel?.querySelector("h2"))?.focus({ preventScroll: true });
       const announcement = notice && this.getNotices().find(item => item.id === notice && item.body);
       if (announcement) this.openDialog(announcement.title, `<div class="dialog-body"><p class="home-notice-body">${e(announcement.body)}</p></div>`);
     }

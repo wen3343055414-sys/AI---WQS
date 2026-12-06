@@ -15,6 +15,7 @@ try {
   assert.equal(status.mode, "server");
   assert.equal(typeof status.serverId, "string");
   assert.equal((await get("/api/workspace")).status, 401);
+  assert.equal((await get("/api/platform/plan-usage")).status, 401);
   assert.equal((await get("/api/intelligence")).status, 401);
 
   const home = await get("/");
@@ -42,6 +43,8 @@ try {
     ["/recycle-bin.js", "javascript"],
     ["/recycle-bin-core.js", "javascript"],
     ["/home.css", "text/css"],
+    ["/settings.css", "text/css"],
+    ["/settings-view.js", "javascript"],
     ["/home-orbit.webp", "image/webp"],
     ["/creation.css", "text/css"],
     ["/data-center.css", "text/css"],

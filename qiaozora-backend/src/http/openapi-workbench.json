@@ -83,6 +83,9 @@
     "/platform/plans": {
       "get": {"operationId": "getPlatformPlans", "summary": "List enabled plans", "responses": {"200": {"description": "Active plans"}, "default": {"$ref": "#/components/responses/Error"}}}
     },
+    "/platform/plan-usage": {
+      "get": {"operationId": "getPlatformPlanUsage", "summary": "Read the current account’s plan and daily model calls", "responses": {"200": {"description": "Plan, calls and effective daily limit. A null limit means unlimited."}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
     "/platform/orders": {
       "get": {"operationId": "getPlatformOrders", "summary": "Read the current account’s orders", "responses": {"200": {"description": "Orders"}, "default": {"$ref": "#/components/responses/Error"}}},
       "post": {"operationId": "postPlatformOrders", "summary": "Create a pending order for the current account", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["planId"], "properties": {"planId": {"type": "string"}, "coupon": {"type": "string"}}}}}}, "responses": {"200": {"description": "Pending order"}, "default": {"$ref": "#/components/responses/Error"}}}
