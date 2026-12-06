@@ -19,6 +19,7 @@ import { platformIp } from "./platform-store.js";
 import { PRODUCT_NAME } from "./domain/product.js";
 import { apiBoundary, legacyPath } from "./http/boundary.js";
 import { workbenchOpenApi } from "./http/contract.js";
+import { createOfficeApi } from "./office.js";
 
 const cookieToken = (request) => request.headers.cookie?.match(/(?:^|;\s*)wqs_session=([a-f0-9]{64})(?:;|$)/)?.[1] || "";
 const limit = WORKSPACE_REQUEST_LIMIT;
@@ -70,9 +71,10 @@ function serveMaterial(request, response, file) {
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
   intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient),
   chatRooms = new TaskOrchestrator(store, modelClient), automation = new AutomationCenter(store, workflows),
-  boundary = apiBoundary(), platformTokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE,
+  boundary = apiBoundary(), platformTokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE, officeOptions,
   trustFrontendProxy = process.env.QIAOZORA_TRUST_FRONTEND_PROXY === "1" } = {}) {
   const accounts = new Accounts(store);
+  const office = createOfficeApi(store, readJson, officeOptions);
   const attempts = new Map();
   function checkAttempts(key) {
     const attempt = attempts.get(key);
@@ -106,6 +108,7 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       const platform = store.platform;
       const url = new URL(request.url, "http://localhost");
       url.pathname = pathname;
+      if (await office.bridge(request, response, url, json)) return true;
       if (pathname.startsWith("/api/internal/platform/")) {
         json(200, await internalPlatform(platform, request, url, readJson, platformTokenFile));
         return true;
@@ -172,6 +175,7 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
         return true;
       }
       if (!authenticated) throw new HttpError(401, "authentication_required", "请先登录账号。");
+      if (await office.authenticated(request, response, url, json, user)) return true;
       if (pathname.startsWith("/api/platform/")) {
         const body = method === "POST" ? await readJson(request, 24000) : undefined;
         json(200, accountPlatform(platform, user, request, url, body));

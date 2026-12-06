@@ -1,0 +1,43 @@
+name: 办公编辑器验收
+on:
+  pull_request:
+    paths:
+      - 'compose.office.yaml'
+      - 'qiaozora-backend/src/office*'
+      - 'qiaozora-backend/src/office-templates/**'
+      - 'qiaozora-frontend/public/office*'
+      - 'scripts/office-ui-check.mjs'
+      - '.github/workflows/office.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live-editors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Set temporary editor signing key
+        run: |
+          signing_key=$(openssl rand -hex 32)
+          echo "::add-mask::$signing_key"
+          echo "QIAOZORA_OFFICE_JWT_SECRET=$signing_key" >> "$GITHUB_ENV"
+      - name: Start isolated workbench and office editor
+        run: docker compose -f compose.yaml -f compose.office.yaml up --build --detach --wait --wait-timeout 300
+      - name: Install browser test tooling
+        run: npm install --prefix "$RUNNER_TEMP/office-ui" --no-package-lock --no-save playwright@1.56.1
+      - name: Verify real document editing and saved versions
+        run: PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/office-ui/node_modules/playwright/index.mjs" node scripts/office-ui-check.mjs
+      - name: Save office previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: office-previews
+          path: artifacts/office/
+          if-no-files-found: ignore
+      - name: Clean up test containers
+        if: always()
+        run: docker compose -f compose.yaml -f compose.office.yaml down --volumes

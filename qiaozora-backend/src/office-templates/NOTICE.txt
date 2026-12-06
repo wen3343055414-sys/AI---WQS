@@ -1,0 +1,3 @@
+Blank Office files are provided by ONLYOFFICE document-templates under the Apache License 2.0.
+Source: https://github.com/ONLYOFFICE/document-templates/tree/main/default/new
+The accompanying LICENSE governs these template files.

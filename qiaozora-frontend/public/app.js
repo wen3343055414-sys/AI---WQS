@@ -50,6 +50,7 @@ import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
 import { AutomationView, automationPages } from "./automation-center.js";
 import { CreativeStudio, creativePages } from "./creative-studio.js";
+import { OfficeHub } from "./office-hub.js";
 import { ModelUsageView } from "./usage.js";
 import { usageDate } from "./usage-core.js";
 import { AccountSettingsView } from "./account-settings.js";
@@ -327,9 +328,11 @@ const automationView = new AutomationView({ host: app, dialog, getState: () => s
   flush: () => flushWorkspace(chatAccountCycle), icon, button, toast, openDialog, closeDialog, confirmDialog, download,
   getRooms: collaborationRooms, newRoom: () => roomCreateDialog("collaborate"), avatar: chatModelAvatar });
 const creativeStudio = new CreativeStudio({ host: app, icon, button, draftChat, promptEditor, copy, toast });
+const officeHub = new OfficeHub({ host: app, dialog, getSync: () => sync, icon, openDialog, closeDialog, confirmDialog, toast,
+  assistant: () => creativeStudio.render("office") });
 const studioViews = Object.fromEntries([
   ...automationPages.map(([id]) => [id, () => automationView.render(id)]),
-  ...creativePages.map(([id]) => [id, () => creativeStudio.render(id)]),
+  ...creativePages.map(([id]) => [id, () => id === "office" ? officeHub.render(route().id) : creativeStudio.render(id)]),
 ]);
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
@@ -2552,7 +2555,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
+  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", office: " main-office", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
   applyTheme();
   setUiLanguage(state.settings.language);
   document.documentElement.lang = language;
@@ -2567,7 +2570,7 @@ function render() {
       aria-controls="sidebar" aria-orientation="vertical" aria-valuemin="${sidebarSizes.primary.min}" hidden></div>
     <button type="button" class="sidebar-backdrop" data-action="close-menu" aria-label="${t("关闭侧边栏")}" tabindex="-1"></button>
     ${Object.keys(pageSidebarPages).map(kind => renderPageSidebar(kind, page, current.id)).join("")}
-    <div class="workspace${page === "more" ? " workspace-more" : ""}">
+    <div class="workspace${page === "more" ? " workspace-more" : ""}${page === "office" ? " workspace-office" : ""}">
       <header class="topbar${page === "home" ? " topbar-home" : ""}">${page === "home" ? homeControls.header() : ""}</header>
       <div class="workspace-body">
         ${renderNewChatList(page === "new-chat" ? session?.id : undefined)}
@@ -2599,6 +2602,7 @@ function render() {
   workflows.mount();
   automationView.mount();
   creativeStudio.mount();
+  officeHub.mount();
   intel.mount();
   usage.mount();
   if (page === "chat") {
@@ -4890,6 +4894,7 @@ function clearAccountView() {
   workflows.clear();
   automationView.clear();
   creativeStudio.clear();
+  officeHub.clear();
   accountView.clear();
   homeControls.clear();
   recycleView.clear();
