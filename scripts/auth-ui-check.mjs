@@ -925,10 +925,14 @@ try {
     const main = target.locator(".main-utility");
     const heading = main.getByRole("heading", { name: text, exact: true });
     await heading.waitFor();
-    assert.equal((await main.innerText()).trim(), text,
+    // 只查敬请期待容器本身：主区顶部可能有全局同步横幅，不属于本页内容。
+    const comingSoon = main.locator(".more-coming-soon");
+    assert.equal((await comingSoon.innerText()).trim(), text,
       "more main should contain only the coming-soon text");
-    assert.equal(await main.locator(".utility-metric, .utility-link, .utility-panel, button, a").count(), 0,
-      "more main should not keep hub cards, links or buttons");
+    assert.equal(await main.locator(".utility-metric, .utility-link, .utility-panel").count(), 0,
+      "more main should not keep hub cards or links");
+    assert.equal(await comingSoon.locator("button, a").count(), 0,
+      "more coming-soon should not contain buttons or links");
     const geometry = await heading.evaluate(element => {
       const bounds = element.getBoundingClientRect();
       const mainBounds = element.closest(".main").getBoundingClientRect();
