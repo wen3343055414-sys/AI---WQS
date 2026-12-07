@@ -327,7 +327,7 @@ try {
         logo.right <= bounds.right && bounds.left >= sidebar.left && bounds.right <= sidebar.right;
     }), "The logo must be the only sidebar header control");
   };
-  const navigationHrefs = ["#home", "#creation", "#models", "#workflows", "#plugins", "#data-center", "#more"];
+  const navigationHrefs = ["#home", "#creation", "#models", "#automation", "#plugins", "#data-center", "#more"];
   const creationNav = page.locator('#sidebar nav a[href="#creation"]');
   const creationSidebar = page.locator("#creation-sidebar");
   const assertSidebarGroupTitle = async (kind, name) => {
@@ -367,7 +367,7 @@ try {
     assert.equal(await page.locator("#sidebar .local-card").count(), 0);
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').count(), 0);
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
-    assert.equal(await page.locator('#sidebar nav a[href="#workflows"]').innerText(), "自动化");
+    assert.equal(await page.locator('#sidebar nav a[href="#automation"]').innerText(), "自动化");
     assert.equal(await page.locator('#sidebar nav a[href="#plugins"]').innerText(), "插件扩展");
     assert.equal(await page.locator("#sidebar .sidebar-new-chat").count(), 0);
   };
@@ -699,7 +699,7 @@ try {
   assert.deepEqual(await recent.locator("li a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
     ["#chat/" + newerSessionId, "#chat/" + olderSessionId]);
   assert.deepEqual(await home.locator(".home-shortcut").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-    ["#chat", "#projects", "#workflows", "#knowledge"]);
+    ["#chat", "#projects", "#automation", "#knowledge"]);
   await home.getByRole("link", { name: "自动化", exact: true }).waitFor();
   const homeSearch = home.getByRole("button", { name: "搜索工作空间", exact: true });
   await homeSearch.click();
@@ -793,8 +793,8 @@ try {
   await page.goto(base + "/#home");
   await page.screenshot({ path: path.join(output, "navigation-home-desktop.png"), style: "#toast { visibility: hidden }" });
   const moreNav = page.locator('#sidebar nav a[href="#more"]');
-  const automationNav = page.locator('#sidebar nav a[href="#workflows"]');
-  const automationSidebar = page.locator("#workflows-sidebar");
+  const automationNav = page.locator('#sidebar nav a[href="#automation"]');
+  const automationSidebar = page.locator("#automation-sidebar");
   const automationResize = automationSidebar.getByRole("separator", { name: "调整自动化侧栏宽度", exact: true });
   const computerNav = automationSidebar.getByRole("link", { name: "电脑操作中心", exact: true });
   const dataCenterNav = page.locator('#sidebar nav a[href="#data-center"]');
@@ -883,7 +883,7 @@ try {
   };
   const assertUtilityHub = async (target, route, title) => {
     await target.waitForURL("**/#" + route);
-    const sidebar = route === "computer" ? "#workflows-sidebar" : "#sidebar";
+    const sidebar = route === "computer" ? "#automation-sidebar" : "#sidebar";
     await target.locator(`${sidebar} a[href="#${route}"][aria-current="page"]`).waitFor({ state: "attached" });
     const main = target.locator(".main-utility");
     await main.getByRole("heading", { name: title, exact: true }).waitFor();
@@ -896,9 +896,9 @@ try {
     await assertFullbleed(target, route);
   };
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
-  await assertSidebarGroupTitle("workflows", "自动化");
+  await assertSidebarGroupTitle("automation", "自动化");
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
-    ["#computer", "#workflows", "#agent-collaboration", "#schedules", "#triggers", "#run-logs", "#run-audit"]);
+    ["#automation", "#workflows", "#schedules", "#triggers", "#run-logs", "#run-audit", "#agent-collaboration", "#computer"]);
   await computerNav.click();
   await assertUtilityHub(page, "computer", "电脑操作中心");
   await moreNav.click();
@@ -912,6 +912,19 @@ try {
   assert.equal(await automationNav.getAttribute("aria-expanded"), "false");
 
   await automationNav.click();
+  await page.waitForURL("**/#automation");
+  const automationOverview = page.locator("[data-automation-page=overview]");
+  await automationOverview.getByRole("heading", { name: "自动化总览", exact: true }).waitFor();
+  assert.equal(await page.locator("#workflow-board").count(), 0,
+    "Automation should land on the overview, not the workflow canvas");
+  await automationOverview.getByRole("button", { name: "新建工作流", exact: true }).first().waitFor();
+  for (const href of ["#workflows", "#schedules", "#triggers", "#run-logs", "#run-audit", "#agent-collaboration"]) {
+    assert.ok(await automationOverview.locator(`a[href="${href}"]`).count() >= 1,
+      "Automation overview should link to " + href);
+  }
+  await assertFullbleed(page, "automation");
+  await page.screenshot({ path: path.join(output, "automation-overview-desktop.png") });
+  await automationOverview.locator('.automation-entry[href="#workflows"]').click();
   await page.waitForURL("**/#workflows");
   const workflowBoard = page.locator("#workflow-board");
   await workflowBoard.locator(".flow-node").first().waitFor();
@@ -919,7 +932,7 @@ try {
   await hoverSidebarFrom(automationNav, automationSidebar, "#workflows");
   await assertSidebarAdjoins(automationSidebar);
   const automationWidth = await dragPageSidebar(automationResize, 42);
-  assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.workflows.sidebar.width.v1")), String(automationWidth));
+  assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.automation.sidebar.width.v1")), String(automationWidth));
   assert.equal(await workflowBoard.locator(".flow-node").count(), nodeCount);
   await page.screenshot({ path: path.join(output, "automation-sidebar-desktop.png") });
   await workflowBoard.locator(".flow-viewport").hover();
@@ -951,6 +964,16 @@ try {
   await page.screenshot({ path: path.join(output, "automation-schedules.png") });
   await schedule.getByRole("button", { name: "暂停", exact: true }).click();
   await schedule.getByText("已暂停", { exact: true }).waitFor();
+  await page.goto(base + "/#automation");
+  await automationOverview.getByRole("heading", { name: "自动化总览", exact: true }).waitFor();
+  const overviewFlow = automationOverview.locator(".automation-flow", { hasText: "浏览器验收工作流" });
+  await overviewFlow.waitFor();
+  assert.match(await overviewFlow.innerText(), /浏览器验收计划/);
+  await overviewFlow.getByRole("link", { name: "编辑工作流", exact: true }).click();
+  await page.waitForURL("**/" + workflowHash);
+  await workflowBoard.getByRole("link", { name: "自动化总览", exact: true }).click();
+  await page.waitForURL("**/#automation");
+  await automationOverview.getByRole("heading", { name: "自动化总览", exact: true }).waitFor();
   await page.goto(base + "/#video-generation");
   await page.getByRole("heading", { name: "视频生成", exact: true }).waitFor();
   await page.getByRole("button", { name: /30 秒产品短片/ }).click();
@@ -1753,10 +1776,11 @@ try {
     await assertUtilityHub(page, "computer", "电脑操作中心");
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await automationNav.click();
-    await page.waitForURL("**/#workflows");
-    await computerNav.waitFor();
-    await assertSidebarGroupTitle("workflows", "自动化");
-    assert.ok(await computerNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
+    await page.waitForURL("**/#automation");
+    const overviewNav = automationSidebar.getByRole("link", { name: "自动化总览", exact: true });
+    await overviewNav.waitFor();
+    await assertSidebarGroupTitle("automation", "自动化");
+    assert.ok(await overviewNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
     await computerNav.click();
     await assertUtilityHub(page, "computer", "电脑操作中心");
     await automationSidebar.waitFor({ state: "hidden" });
@@ -2012,7 +2036,7 @@ try {
   const fullbleedRoutes = [
     "creation", "chat", "new-chat", "todo", "projects", "prompts",
     "office", "copywriting", "image-design", "video-generation", "creative-ideas",
-    "models", "workflows", "computer", "agent-collaboration", "schedules",
+    "models", "automation", "workflows", "computer", "agent-collaboration", "schedules",
     "triggers", "run-logs", "run-audit", "plugins", "data-center", "usage",
     "knowledge", "more", "tasks", "recycle-bin",
     "settings", "settings/profile", "settings/security", "settings/appearance",
@@ -2048,7 +2072,7 @@ try {
   await page.goto(base + "/#settings/appearance");
   await page.getByRole("button", { name: "浅色", exact: true }).click();
   await page.waitForFunction(() => document.body.dataset.theme === "light");
-  for (const route of ["models", "more", "computer", "settings/plan"]) await sweepFullbleed(route);
+  for (const route of ["models", "more", "computer", "automation", "settings/plan"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-light.png") });
   await page.goto(base + "/#creation");
   await creationNav.hover();
@@ -2064,7 +2088,7 @@ try {
   await page.getByRole("heading", { name: "AI 创作", exact: true }).hover();
   await page.locator("#models-sidebar").waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ["more", "computer", "models", "creation", "settings"]) await sweepFullbleed(route);
+  for (const route of ["more", "computer", "models", "creation", "automation", "settings"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-mobile-390.png") });
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto(base + "/#settings/appearance");
@@ -2330,7 +2354,7 @@ try {
     await settingsPage.locator('#sidebar a[href="#data-center"]').hover();
     await settingsPage.getByRole("complementary", { name: "Data center sidebar", exact: true })
       .getByRole("link", { name: "Model usage", exact: true }).waitFor();
-    await settingsPage.locator('#sidebar a[href="#workflows"]').hover();
+    await settingsPage.locator('#sidebar a[href="#automation"]').hover();
     await settingsPage.getByRole("complementary", { name: "Automation sidebar", exact: true })
       .getByRole("link", { name: "Computer center", exact: true }).click();
     await assertUtilityHub(settingsPage, "computer", "Computer center");

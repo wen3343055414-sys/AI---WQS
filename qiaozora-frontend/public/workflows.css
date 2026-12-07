@@ -39,6 +39,8 @@ body[data-theme="dark"] #workflow-board { --flow-cyan: #78d2ec; --flow-cyan-bg: 
   min-width: 0;
 }
 .flow-toolbar { justify-content: space-between; flex-wrap: wrap; padding: 12px 16px; }
+.flow-back { flex: none; white-space: nowrap; }
+.flow-back .icon { transform: rotate(180deg); }
 .flow-title-group { flex: 1 1 240px; max-width: 510px; }
 .flow-title-group > .icon { flex: 0 0 20px; color: var(--primary); }
 .flow-title-group .flow-select { flex: 1; min-width: 0; padding-block: 7px; }

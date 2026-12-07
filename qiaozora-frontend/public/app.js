@@ -166,7 +166,8 @@ const nav = [
   ["chat", "AI 对话", "chat"],
   ["projects", "项目", "folder"],
   ["models", "模型广场", "orbit"],
-  ["workflows", "自动化", "workflow"],
+  ["automation", "自动化", "workflow"],
+  ["workflows", "工作流", "workflow"],
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件扩展", "puzzle"],
   ["computer", "电脑操作中心", "monitor"],
@@ -180,7 +181,7 @@ const nav = [
 const pageSidebarPages = {
   home: ["new-chat"],
   creation: ["new-chat", "chat", "todo", "projects", ...creativePages.map(([id]) => id)],
-  workflows: ["computer", "workflows", ...automationPages.map(([id]) => id)],
+  automation: ["automation", "workflows", "schedules", "triggers", "run-logs", "run-audit", "agent-collaboration", "computer"],
   "data-center": ["usage"],
   settings: [],
   models: [],
@@ -192,7 +193,7 @@ const sectionPages = Object.entries(pageSidebarPages).filter(([id]) => id !== "h
 const settingsPages = ["settings", "tasks", "knowledge", "recycle-bin"];
 const mainSidebarPages = nav.filter(([id]) => !settingsPages.includes(id) && !sectionPages.includes(id));
 const internalPageTitles = { prompts: "提示词库", "recycle-bin": "回收站" };
-const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
+const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["automation", "cyan"], ["knowledge", "green"]];
 const CREATION_BRIEF_LIMIT = 4000;
 const creationModes = {
   copy: {
@@ -339,6 +340,7 @@ const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, 
   getSync: () => sync, getConfig: () => modelConfig, flush: () => flushWorkspace(chatAccountCycle),
   icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
 const automationView = new AutomationView({ host: app, dialog, getState: () => state, getRoute: route, getSync: () => sync,
+  getConfig: () => modelConfig, newWorkflow: () => workflows.editDialog(),
   flush: () => flushWorkspace(chatAccountCycle), icon, button, toast, openDialog, closeDialog, confirmDialog, download,
   getRooms: collaborationRooms, newRoom: () => roomCreateDialog("collaborate"), avatar: chatModelAvatar });
 const creativeStudio = new CreativeStudio({ host: app, icon, button, draftChat, promptEditor, copy, toast });
@@ -357,13 +359,13 @@ const sidebarSizes = {
   threads: { key: "zhizuotai.new-chat.sidebar.width.v1", min: 176, max: 420, preferred: 232 },
   ...Object.fromEntries(Object.keys(pageSidebarPages).map(page => [
     page, { key: `zhizuotai.${page}.sidebar.width.v1`, min: 136, max: 360,
-      preferred: { settings: 204, workflows: 188 }[page] ?? 180 },
+      preferred: { settings: 204, automation: 188 }[page] ?? 180 },
   ])),
 };
 const pageSidebarLabels = {
   home: { label: "首页侧栏", resize: "调整首页侧栏宽度", close: "关闭首页侧栏" },
   creation: { label: "AI 创作侧栏", resize: "调整 AI 创作侧栏宽度", close: "关闭 AI 创作侧栏", group: "创作" },
-  workflows: { label: "自动化侧栏", resize: "调整自动化侧栏宽度", close: "关闭自动化侧栏", group: "自动化" },
+  automation: { label: "自动化侧栏", resize: "调整自动化侧栏宽度", close: "关闭自动化侧栏", group: "自动化" },
   "data-center": { label: "数据中心侧栏", resize: "调整数据中心侧栏宽度", close: "关闭数据中心侧栏", group: "数据" },
   settings: { label: "设置侧栏", resize: "调整设置侧栏宽度", close: "关闭设置侧栏", group: "设置" },
   models: { label: "模型广场侧栏", resize: "调整模型广场侧栏宽度", close: "关闭模型广场侧栏", group: "模型" },
@@ -1807,7 +1809,7 @@ function morePage() {
           ["#recycle-bin", "回收站", "trash", "恢复保留期内的已删除项目"],
         ])}
         ${utilityPanel("自动化与扩展", "workflow", [
-          ["#workflows", "自动化", "workflow", "可视化工作流"],
+          ["#automation", "自动化总览", "workflow", "工作流、定时与触发器汇总"],
           ["#computer", "电脑操作中心", "monitor", "连接状态与自动化入口"],
           ["#agent-collaboration", "可视化多agent协作", "users", ""],
           ["#schedules", "定时任务", "calendar", ""],
@@ -1867,7 +1869,7 @@ function computerPage() {
             connected ? "工作台服务已登录" : "登录后同步工作空间数据"],
           ["#models", "当前模型", "orbit", modelValue, modelNote],
           ["#plugins", "插件扩展", "puzzle", pluginValue, pluginNote],
-          ["#workflows", "自动化", "workflow", (state.workflows || []).length.toLocaleString(language), "已保存的工作流"],
+          ["#automation", "自动化", "workflow", (state.workflows || []).length.toLocaleString(language), "已保存的工作流"],
           ["#todo", "待办任务", "list", (state.todos || []).filter(task => !task.done).length.toLocaleString(language), "尚未完成的任务"],
           ["#settings/version", "版本与更新", "refresh", sync?.versionText || "—", "当前工作台版本"],
         ].map(utilityMetric).join("")}
@@ -2713,7 +2715,7 @@ function showVersionNotice(version) {
   homeControls.paintNotices();
 }
 function workspaceNavItem([id, label, name], page, primary = false, sidebar = "") {
-  const title = t(sidebar === "workflows" && id === "workflows" ? "工作流" : label);
+  const title = t(sidebar === "automation" && id === "automation" ? "自动化总览" : label);
   const current = page === id;
   const settings = primary && id === "settings";
   const active = current || (primary && id !== "home" &&
@@ -2788,7 +2790,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", office: " main-office", computer: " main-utility", more: " main-utility" }[page] || "";
+  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", todo: " main-todo", automation: " main-automation", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", office: " main-office", computer: " main-utility", more: " main-utility" }[page] || "";
   // 满屏层只作用于非首页路由：首页不带满屏类名，首页增强层（home-enhance）不受影响。
   const fullbleed = page !== "home";
   applyTheme();
@@ -2821,7 +2823,7 @@ function render() {
             <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
           </div>
           ${{ ...studioViews, home: homePage, creation: creationPage, usage: () => usage.render(), todo: todoPage, plugins: pluginsPage,
-            computer: computerPage, more: morePage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: () => settingsView.render(current.id, state.settings.theme) }[page]()}
+            computer: computerPage, more: morePage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, automation: () => automationView.renderOverview(), workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: () => settingsView.render(current.id, state.settings.theme) }[page]()}
         </main>
       </div>
     </div>

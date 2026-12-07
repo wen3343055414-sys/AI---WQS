@@ -1,4 +1,4 @@
-import { escapeHtml as e } from "./core.js";
+import { escapeHtml as e, uid } from "./core.js";
 import { t } from "./locale.js";
 
 export const automationPages = [
@@ -97,6 +97,119 @@ export class AutomationView {
       ${filters}<div data-automation-results></div>
     </section>`;
   }
+
+  renderOverview() {
+    const hasWorkflows = Boolean(this.getState().workflows?.length);
+    return `<section class="workspace-studio automation-overview" data-automation-page="overview">
+      <header class="studio-hero studio-hero-blue"><div class="studio-copy"><span class="studio-glyph">${this.icon("workflow")}</span>
+        <div><h1 id="page-title" tabindex="-1">${t("自动化总览")}</h1>
+        <p>汇总你的工作流、定时任务、触发器与最近运行。节点编排在「工作流」画布中进行。</p></div></div>
+        <div class="studio-actions">${this.button("automation-new-workflow", "新建工作流", "plus", "btn btn-primary")}
+        ${hasWorkflows ? this.button("automation-new-rule", "新建定时任务", "calendar", "btn", 'data-kind="schedule"') : ""}
+        ${this.button("automation-refresh", "刷新", "refresh", "btn")}</div></header>
+      <div data-automation-results></div>
+    </section>`;
+  }
+  overviewEntries(result) {
+    const rules = result?.rules || [];
+    const count = kind => rules.filter(rule => rule.kind === kind && rule.enabled).length;
+    const entries = [
+      ["workflows", "工作流画布", "workflow", "编排节点、连线并手动运行工作流。", ""],
+      ["schedules", "定时任务", "calendar", descriptions.schedules, result ? `已启用 ${count("schedule")} 条` : ""],
+      ["triggers", "触发器中心", "bell", descriptions.triggers, result ? `已启用 ${count("trigger")} 条` : ""],
+      ["run-logs", "执行日志", "list", descriptions["run-logs"], result ? `共 ${result.total} 条记录` : ""],
+      ["run-audit", "回放与审计", "history", descriptions["run-audit"], ""],
+      ["agent-collaboration", "可视化多agent协作", "users", descriptions["agent-collaboration"], ""],
+    ];
+    return `<section class="studio-card"><div class="studio-card-header"><h2>自动化功能</h2></div>
+      <div class="automation-entry-grid">${entries.map(([id, title, glyph, description, note]) => `
+        <a class="automation-entry" href="#${id}"><span class="studio-glyph">${this.icon(glyph)}</span>
+        <span class="automation-entry-copy"><strong>${title}</strong><small>${description}</small>
+        ${note ? `<small class="automation-entry-note">${note}</small>` : ""}</span>${this.icon("chevron")}</a>`).join("")}
+      </div></section>`;
+  }
+  overviewBody() {
+    if (!this.getSync()?.authenticated) {
+      return this.empty("连接服务器并登录后可使用自动化。登录后这里会汇总你的工作流、定时任务、触发器与最近运行。") +
+        this.overviewEntries(null);
+    }
+    if (this.error) return this.empty(this.error) + this.overviewEntries(null);
+    if (!Array.isArray(this.result?.runs)) return this.empty("正在读取自动化数据…") + this.overviewEntries(null);
+    const { rules, queued, runs, total } = this.result;
+    const flows = this.getState().workflows || [];
+    const enabled = kind => rules.filter(rule => rule.kind === kind && rule.enabled).length;
+    const latest = runs[0];
+    const metrics = `<div class="studio-metrics automation-metrics">
+      ${this.metric("工作流", flows.length)}${this.metric("已启用定时任务", enabled("schedule"))}
+      ${this.metric("已启用触发器", enabled("trigger"))}${this.metric("排队中", queued.length)}
+      ${this.metric("运行记录", total)}${this.metric("最近运行", latest ? statuses[latest.status] || latest.status : "—")}
+    </div>`;
+    const flowCards = flows.map(flow => {
+      const flowRules = rules.filter(rule => rule.workflowId === flow.id);
+      const lastRun = runs.find(run => run.workflowId === flow.id);
+      const active = queued.some(job => job.workflowId === flow.id) ||
+        runs.some(run => run.workflowId === flow.id && ["running", "stopping"].includes(run.status));
+      const reason = !flow.goal?.trim() ? "请先在画布中填写项目目标" : !flow.nodes?.length ? "请先在画布中添加节点" :
+        active ? "已有运行在执行或排队" : "";
+      return `<article class="automation-flow">
+        <div class="automation-flow-main"><h3>${e(flow.name)}</h3>
+          <p class="studio-muted">${flow.nodes?.length || 0} 个节点${flow.goal?.trim() ? " · " + e(flow.goal.trim().slice(0, 80)) : ""}</p>
+          <p class="automation-flow-meta">${lastRun ? `最近运行 ${badge(lastRun.status)} <time>${dateLabel(lastRun.startedAt)}</time>` :
+            "最近运行记录中暂无此工作流"}</p>
+          <p class="automation-flow-rules">${flowRules.length ? flowRules.map(rule =>
+            `<span class="studio-badge">${rule.kind === "schedule" ? "定时" : "触发"} · ${e(rule.name)}${rule.enabled ? "" : "（已暂停）"}</span>`).join("") :
+            '<span class="studio-muted">未设定时或触发规则</span>'}</p></div>
+        <div class="studio-actions">
+          ${this.button("automation-run-workflow", "运行", "send", "btn btn-tinted",
+            `data-id="${e(flow.id)}"${reason ? ` disabled title="${e(reason)}"` : ""}`)}
+          <a class="btn" href="#workflows/${e(flow.id)}">${this.icon("pen")}编辑工作流</a>
+          ${this.button("automation-new-rule", "设定时", "calendar", "btn", `data-kind="schedule" data-id="${e(flow.id)}"`)}
+          ${this.button("automation-new-rule", "设触发器", "bell", "btn", `data-kind="trigger" data-id="${e(flow.id)}"`)}
+        </div></article>`;
+    }).join("");
+    const workflowsCard = `<section class="studio-card"><div class="studio-card-header">
+      <div><h2>我的工作流</h2><p>运行、编辑，或为工作流设置定时与触发规则。</p></div>
+      <a class="btn" href="#workflows">${this.icon("workflow")}工作流画布</a></div>
+      ${flowCards ? `<div class="automation-flow-list">${flowCards}</div>` :
+        this.empty("暂无工作流。新建一个工作流后，可在这里运行它，并设置定时任务或触发器。") +
+        `<div class="studio-actions">${this.button("automation-new-workflow", "新建工作流", "plus", "btn btn-primary")}</div>`}
+      </section>`;
+    const queuedRows = queued.length ? `<section class="studio-card studio-queue"><h2>等待执行 · ${queued.length}</h2>
+      <ul>${queued.map(job => `<li><span>${e(job.name)}</span><span>${sourceLabel(job.source)}</span>
+      <time>${dateLabel(job.queuedAt)}</time></li>`).join("")}</ul></section>` : "";
+    const runRows = runs.slice(0, 8).map(run => `<li class="automation-run">
+      <span class="automation-run-main"><strong>${e(run.name)}</strong>
+      <small>${sourceLabel(run.source)}${run.source?.name ? " · " + e(run.source.name) : ""} · ${dateLabel(run.startedAt)} · 用时 ${duration(run)}</small></span>
+      ${badge(run.status)}<a class="btn" href="#run-audit/${e(run.id)}">回放 ${this.icon("chevron")}</a></li>`).join("");
+    const runsCard = `<section class="studio-card"><div class="studio-card-header"><h2>最近运行</h2>
+      <a class="btn" href="#run-logs">${this.icon("list")}执行日志</a></div>
+      ${runRows ? `<ul class="automation-run-list">${runRows}</ul>` :
+        this.empty("暂无运行记录。运行一个工作流，或等待定时任务、触发器执行后，记录会显示在这里。")}
+      </section>`;
+    return metrics + workflowsCard + queuedRows + runsCard + this.overviewEntries(this.result);
+  }
+  async runWorkflow(id, control) {
+    const sync = this.getSync();
+    const flow = (this.getState().workflows || []).find(item => item.id === id);
+    if (!sync?.authenticated) throw new Error("请先连接服务器并登录。");
+    if (!flow) throw new Error("工作流已不存在。");
+    if (!flow.goal?.trim()) throw new Error("请先在画布中填写项目目标。");
+    if (!flow.nodes?.length) throw new Error("请先在画布中添加节点。");
+    const config = this.getConfig?.();
+    if (config && !(config.ready || config.models?.length)) throw new Error("请在服务端配置模型。");
+    const userId = sync.user.id;
+    control.disabled = true;
+    try {
+      if (!(await this.flush()) || sync.user?.id !== userId) throw new Error("工作空间或账号已变化，请刷新后重试。");
+      const result = await sync.request("/api/workflows/" + encodeURIComponent(id) + "/run", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requestId: uid("run"), revision: sync.revision, userId }),
+      });
+      if (sync.user?.id !== userId || result.userId !== userId) return;
+      this.toast("工作流已开始运行。");
+      await this.refresh(true);
+    } finally { control.disabled = false; }
+  }
   mount() {
     const root = this.host.querySelector("[data-automation-page]");
     if (!root) {
@@ -182,7 +295,8 @@ export class AutomationView {
     const region = this.host.querySelector("[data-automation-results]");
     if (!region) return;
     const { page, id } = this.getRoute();
-    if (page === "agent-collaboration") region.innerHTML = this.collaboration();
+    if (page === "automation") region.innerHTML = this.overviewBody();
+    else if (page === "agent-collaboration") region.innerHTML = this.collaboration();
     else if (!this.getSync()?.authenticated) region.innerHTML = this.empty("连接服务器并登录后可使用自动化。");
     else if (this.error) region.innerHTML = this.empty(this.error);
     else if (page === "run-audit" && id ? this.result?.run?.id !== id : !Array.isArray(this.result?.runs)) {
@@ -314,13 +428,13 @@ export class AutomationView {
     });
     return sync.authenticated && result.userId === sync.user?.id;
   }
-  edit(rule, kind) {
+  edit(rule, kind, workflowId = "") {
     if (!this.getSync()?.authenticated) throw new Error("请先连接服务器并登录。");
     const workflows = this.getState().workflows || [];
     if (!workflows.length) throw new Error("请先在「工作流」中创建一个工作流。");
     const title = (rule ? "编辑" : "新建") + (kind === "schedule" ? "定时任务" : "触发器");
     const firstAt = dateInput(rule?.firstAt || Date.now() + 5 * 60 * 1000);
-    const selected = rule?.workflowId || "";
+    const selected = rule?.workflowId || workflowId;
     const available = workflows.some(flow => flow.id === selected);
     this.openDialog(title, `<form class="dialog-body" data-automation-rule-form>
       <label>规则名称<input class="input" name="name" maxlength="80" required value="${e(rule?.name || "")}"></label>
@@ -357,6 +471,9 @@ export class AutomationView {
     const rule = this.result?.rules?.find(item => item.id === id);
     try {
       if (action === "automation-new-room") this.newRoom();
+      if (action === "automation-new-workflow") this.newWorkflow();
+      if (action === "automation-new-rule") this.edit(null, control.dataset.kind, id || "");
+      if (action === "automation-run-workflow") await this.runWorkflow(id, control);
       if (action === "automation-refresh") await this.refresh(true);
       if (action === "automation-edit") this.edit(rule, kindFor(root.dataset.automationPage));
       if (action === "automation-prev" || action === "automation-next") {

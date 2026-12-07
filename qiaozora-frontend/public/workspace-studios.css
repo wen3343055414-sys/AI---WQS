@@ -248,3 +248,42 @@
   .studio-fields, .studio-metrics { grid-template-columns: minmax(0, 1fr); }
   .studio-metric { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 }
+
+/* 自动化总览：运营型卡片/列表，与工作流画布的点阵节点界面区分。 */
+.automation-metrics { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.automation-flow-list { display: grid; gap: 10px; }
+.automation-flow {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft);
+}
+.automation-flow-main { flex: 1 1 280px; min-width: 0; }
+.automation-flow-main h3 { overflow-wrap: anywhere; }
+.automation-flow-main p { margin: 5px 0 0; }
+.automation-flow-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; color: var(--muted); font-size: 13px; }
+.automation-flow-rules { display: flex; flex-wrap: wrap; gap: 5px; }
+.automation-flow .studio-actions { justify-content: flex-end; }
+.automation-run-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.automation-run {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 11px 2px;
+}
+.automation-run + .automation-run { border-top: 1px solid var(--line); }
+.automation-run-main { flex: 1 1 240px; min-width: 0; }
+.automation-run-main strong, .automation-run-main small { display: block; overflow-wrap: anywhere; }
+.automation-run-main small { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.automation-entry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.automation-entry {
+  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 14px 16px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--soft); color: var(--text);
+  text-decoration: none;
+}
+.automation-entry:hover { border-color: var(--primary); }
+.automation-entry > .icon { flex: none; color: var(--muted); }
+.automation-entry-copy { flex: 1; min-width: 0; }
+.automation-entry-copy strong, .automation-entry-copy small { display: block; overflow-wrap: anywhere; }
+.automation-entry-copy small { margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.automation-entry-copy .automation-entry-note { color: var(--primary); font-weight: 600; }
+@container workspace-studio (max-width: 580px) {
+  .automation-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .automation-flow .studio-actions { justify-content: flex-start; }
+  .automation-entry-grid { grid-template-columns: minmax(0, 1fr); }
+}
