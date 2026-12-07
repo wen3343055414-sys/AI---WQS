@@ -2452,7 +2452,7 @@ try {
     await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
     await settingsPage.getByRole("complementary", { name: "AI Studio sidebar", exact: true })
       .getByRole("link", { name: "AI chat", exact: true }).waitFor();
-    await settingsPage.getByRole("button", { name: "Image prompt", exact: true }).waitFor();
+    await settingsPage.getByRole("button", { name: "Image Generation", exact: true }).waitFor();
     await settingsPage.locator('#sidebar a[href="#data-center"]').hover();
     await settingsPage.getByRole("complementary", { name: "Data center sidebar", exact: true })
       .getByRole("link", { name: "Model usage", exact: true }).waitFor();
