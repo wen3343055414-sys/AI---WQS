@@ -1137,7 +1137,7 @@ try {
   assert.equal(await continueInChat.isDisabled(), true);
   await brief.fill("介绍本周发布的应用功能");
   await page.getByRole("button", { name: "电影感海报", exact: true }).click();
-  assert.equal(await page.getByRole("button", { name: "图像提示词", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.getByRole("button", { name: "图像生成", exact: true }).getAttribute("aria-pressed"), "true");
   assert.match(await brief.inputValue(), /雨夜天桥/);
   await page.getByRole("button", { name: "文案", exact: true }).click();
   assert.equal(await brief.inputValue(), "介绍本周发布的应用功能");
@@ -2099,6 +2099,18 @@ try {
     }
   };
   for (const route of fullbleedRoutes) await sweepFullbleed(route);
+  // 图像生成工作台：旧路由 #image-design 落到新页，模板填入与预览更新真实可用。
+  await page.goto(base + "/#image-design");
+  await page.locator(".image-studio").waitFor();
+  assert.equal(await page.locator("#page-title").textContent(), "图像生成");
+  assert.equal(await page.locator("[data-image-generate]").count(), 1);
+  await page.locator("[data-studio-template]").first().click();
+  assert.match(await page.locator("[data-studio-preview]").textContent(), /城市短片|画幅比例/);
+  const imageStageText = await page.locator("[data-image-stage]").textContent();
+  assert.match(imageStageText, /未配置图像模型|填写左侧需求/);
+  if (imageStageText.includes("未配置图像模型"))
+    assert.equal(await page.locator("[data-image-generate]").isDisabled(), true);
+  await page.screenshot({ path: path.join(output, "image-generation-dark.png") });
   await page.screenshot({ path: path.join(output, "fullbleed-settings-version-dark.png") });
   // 首页（#98 优化后）：满屏层不作用于首页路由，不带满屏类名；
   // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问 / 今日概览」，
@@ -2449,7 +2461,7 @@ try {
     await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
     await settingsPage.getByRole("complementary", { name: "AI Studio sidebar", exact: true })
       .getByRole("link", { name: "AI chat", exact: true }).waitFor();
-    await settingsPage.getByRole("button", { name: "Image prompt", exact: true }).waitFor();
+    await settingsPage.getByRole("button", { name: "Image Generation", exact: true }).waitFor();
     await settingsPage.locator('#sidebar a[href="#data-center"]').hover();
     await settingsPage.getByRole("complementary", { name: "Data center sidebar", exact: true })
       .getByRole("link", { name: "Model usage", exact: true }).waitFor();

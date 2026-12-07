@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { HttpError } from './store.js';
 import { completeChat, ProviderError } from './provider-chat.js';
+import { generateImage as generateProviderImage, IMAGE_SIZES } from './provider-image.js';
 import { acceptsImageInput, validImageParts } from './model-protocols.js';
 import { reasoningEfforts } from './provider-stream.js';
 
@@ -89,9 +90,21 @@ export function validateChat(input) {
     ...(input.reasoningEffort ? { reasoningEffort: input.reasoningEffort } : {}),
     ...(input.modelKey ? { modelKey: input.modelKey } : {}), ...(tools ? { tools } : {}) };
 }
+export function validateImage(input) {
+  if (!input || typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{12,100}$/.test(input.requestId))
+    throw new HttpError(400, '图像请求编号无效。');
+  if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8000)
+    throw new HttpError(400, '图像提示词不能为空且最多 8000 字。');
+  if (!IMAGE_SIZES.includes(input.size)) throw new HttpError(400, '请选择有效的画幅。');
+  if (!Number.isInteger(input.count) || input.count < 1 || input.count > 4)
+    throw new HttpError(400, '生成数量需要为 1–4 张。');
+  if (typeof input.modelKey !== 'string' || !/^model_[A-Za-z0-9_-]{1,64}$/.test(input.modelKey))
+    throw new HttpError(400, '请选择图像模型。');
+  return { requestId: input.requestId, prompt: input.prompt.trim(), size: input.size, count: input.count, modelKey: input.modelKey };
+}
 export class ModelGateway {
-  constructor(store, settings, token = '', complete = completeChat) {
-    this.store = store; this.settings = settings; this.token = token; this.complete = complete; this.active = 0; this.cache = new Map();
+  constructor(store, settings, token = '', complete = completeChat, generate = generateProviderImage) {
+    this.store = store; this.settings = settings; this.token = token; this.complete = complete; this.generate = generate; this.active = 0; this.cache = new Map();
     store.db.exec(`CREATE TABLE IF NOT EXISTS model_usage (
       request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT,
       provider TEXT NOT NULL, model TEXT NOT NULL, config_revision INTEGER NOT NULL, source TEXT NOT NULL,
@@ -175,6 +188,57 @@ export class ModelGateway {
     this.cache.set(input.requestId, { promise });
     // Response cache is memory only; persisted records contain usage metadata.
     while (this.cache.size > 100) this.cache.delete(this.cache.keys().next().value);
+    return promise;
+  }
+  async generateImage(raw, { signal } = {}) {
+    const input = validateImage(raw);
+    const fingerprint = createHash('sha256').update(JSON.stringify({ image: input })).digest('hex');
+    const prior = this.store.db.prepare('SELECT fingerprint, status, error_message FROM model_usage WHERE request_id=?').get(input.requestId);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) throw new HttpError(409, '同一请求编号不能用于不同的图像生成。');
+      const cached = this.cache.get(input.requestId);
+      if (cached) return cached.promise;
+      throw new HttpError(409, prior.status === 'failed' ? prior.error_message : '此请求已提交，结果暂不可恢复。请手动发起新的请求，避免重复计费。');
+    }
+    if (this.active >= 2) throw new HttpError(429, '已有两个模型请求正在处理，请等待完成。');
+    const recent = this.store.db.prepare("SELECT COUNT(*) AS n FROM model_usage WHERE started_at>? AND source='image'").get(new Date(Date.now() - 60_000).toISOString()).n;
+    if (recent >= 10) throw new HttpError(429, '图像生成过于频繁，请稍后再试。');
+    if (typeof this.settings.resolveImage !== 'function')
+      throw new HttpError(503, '尚未配置图像模型，请在服务端模型管理中把支持图像生成的模型用途设为「图像模型」。');
+    const row = this.settings.resolveImage(input.modelKey);
+    const config = JSON.parse(row.config);
+    if (config.monthlyTokenLimit) {
+      const month = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 7);
+      const since = new Date(`${month}-01T00:00:00+08:00`).toISOString();
+      const used = this.store.db.prepare('SELECT COALESCE(SUM(total_tokens),0) AS n FROM model_usage WHERE provider_id=? AND started_at>=?').get(row.provider_id, since).n;
+      if (used >= config.monthlyTokenLimit) throw new HttpError(429, '此服务商已达到本机设置的月 Token 限额，请调整限额或选择其他模型。');
+    }
+    const started = Date.now();
+    this.store.db.prepare('INSERT INTO model_usage(request_id,fingerprint,started_at,provider,model,config_revision,source,status,provider_id,model_key) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(input.requestId, fingerprint, new Date(started).toISOString(), config.name, config.model, row.revision, 'image', 'pending', row.provider_id || null, row.model_key || null);
+    this.active++;
+    const promise = (async () => {
+      let result, failure;
+      try {
+        const key = row.key_cipher ? await this.settings.vault.unprotect(row.key_cipher) : '';
+        result = await this.generate(config, key, input, { signal });
+        return { images: result.images, usage: result.usage || null, provider: config.name, providerId: row.provider_id || null,
+          modelKey: row.model_key || null, model: config.model, configRevision: row.revision, requestId: input.requestId };
+      } catch (error) {
+        failure = error instanceof ProviderError ? error : new HttpError(503, '图像生成暂时无法完成，请检查服务端配置。');
+        throw failure;
+      } finally {
+        const usage = result?.usage || failure?.usage;
+        this.store.db.prepare('UPDATE model_usage SET finished_at=?,status=?,error_message=?,prompt_tokens=?,completion_tokens=?,total_tokens=?,cached_tokens=?,reasoning_tokens=?,latency_ms=? WHERE request_id=?')
+          .run(new Date().toISOString(), failure ? 'failed' : 'success', failure?.message || null, usage?.promptTokens ?? null,
+            usage?.completionTokens ?? null, usage?.totalTokens ?? null, usage?.cachedTokens ?? null, usage?.reasoningTokens ?? null,
+            Date.now() - started, input.requestId);
+        this.active--;
+        if (failure && !signal?.aborted) this.onFailure?.();
+      }
+    })();
+    this.cache.set(input.requestId, { promise });
+    while (this.cache.size > 20) this.cache.delete(this.cache.keys().next().value);
     return promise;
   }
   usage() {

@@ -99,7 +99,7 @@ test("creative entrances, unauthenticated controls, and labels describe real beh
   const home = read("qiaozora-frontend/public/home-controls.js");
   const workflows = read("qiaozora-frontend/public/workflows.js");
   const account = read("qiaozora-frontend/public/account-settings.js");
-  assert.match(creative, /\["image-design", "图像提示词"/);
+  assert.match(creative, /\["image-design", "图像生成"/);
   assert.match(creative, /\["video-generation", "视频脚本"/);
   assert.match(automation, /登录后可使用自动化/);
   assert.match(usage, /登录后查看实际用量/);

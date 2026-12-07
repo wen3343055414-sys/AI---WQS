@@ -4,7 +4,7 @@ import { t } from "./locale.js";
 export const creativePages = [
   ["office", "办公", "briefcase"],
   ["copywriting", "文案写作", "pen"],
-  ["image-design", "图像提示词", "image"],
+  ["image-design", "图像生成", "image"],
   ["video-generation", "视频脚本", "video"],
   ["creative-ideas", "创作灵感", "bulb"],
 ];
@@ -27,7 +27,7 @@ const studios = {
   },
   "image-design": {
     tone: "mint", category: "写作",
-    description: "为海报、产品图和插画撰写图像提示词，明确比例、风格、光线与排除项；这里不直接生成图片。",
+    description: "用服务端已配置的图像模型生成海报、产品图和插画，明确比例、风格、光线与排除项。",
     brief: "描述主体、场景、构图和画面用途。需要文字留白时请写明位置。",
     fields: [["ratio", "画幅比例", ["1:1", "4:5", "3:2", "9:16", "16:9"]],
       ["style", "视觉风格", ["写实摄影", "电影质感", "产品渲染", "扁平插画", "水彩手绘"]],
@@ -38,8 +38,8 @@ const studios = {
       ["产品主图", "突出产品材质和轮廓，适合电商展示。", { ratio: "1:1", style: "产品渲染", lighting: "棚拍柔光", avoid: "水印、道具遮挡产品" }, "为 [产品] 设计主图。描述外观 [颜色和材质]、形体特征 [特征] 与背景 [背景要求]。"],
       ["故事插画", "统一角色、场景和色彩风格。", { ratio: "3:2", style: "水彩手绘", lighting: "日落暖光" }, "为 [故事片段] 构思插画。角色 [造型] 在 [地点] 正在 [动作]，情绪为 [氛围]。"],
     ],
-    output: "先给可复制的图像提示词，再列负向提示词、构图及画幅参数。提示词明确主体、景别、光线、材质和留白。",
-    note: "可将图像提示词带入新对话，再用图像生成工具出图。",
+    output: "提示词明确主体、景别、光线、材质和留白，并列出负向提示词、构图及画幅参数。",
+    note: "未配置图像模型时仍可编辑提示词、套用模板、复制或带入新对话。",
   },
   "video-generation": {
     tone: "cyan", category: "写作",
@@ -82,12 +82,15 @@ function studioField([id, label, values], draft) {
 }
 
 export class CreativeStudio {
-  constructor({ host, icon, button, draftChat, promptEditor, copy, toast }) {
-    Object.assign(this, { host, icon, button, draftChat, promptEditor, copy, toast });
+  constructor({ host, icon, button, draftChat, promptEditor, copy, toast, getConfig, getSync, refreshConfig, generateImage }) {
+    Object.assign(this, { host, icon, button, draftChat, promptEditor, copy, toast, getConfig, getSync, refreshConfig, generateImage });
     this.drafts = new Map();
+    this.imageResults = [];
+    this.imageBusy = false;
   }
   clear() { this.drafts.clear(); }
   render(page) {
+    if (page === "image-design") return this.renderImageStudio();
     const [ , title, glyph] = creativePages.find(([key]) => key === page);
     const { tone, description, brief, fields, templates, note, output } = studios[page];
     const draft = this.drafts.get(page) || {};
@@ -119,10 +122,60 @@ export class CreativeStudio {
       </div>
     </section>`;
   }
+  renderImageStudio() {
+    const studio = studios["image-design"];
+    const draft = this.drafts.get("image-design") || {};
+    const models = this.getConfig?.()?.imageModels || [];
+    const authenticated = Boolean(this.getSync?.()?.authenticated);
+    const modelOptions = models.length
+      ? models.map(model => `<option value="${e(model.key)}"${model.key === draft.modelKey ? " selected" : ""}>${e(model.name)} · ${e(model.provider)}</option>`).join("")
+      : `<option value="">${authenticated ? "未配置图像模型" : "登录后读取图像模型"}</option>`;
+    return `<section class="workspace-studio creative-studio image-studio" data-creative-studio="image-design">
+      <header class="studio-hero studio-hero-mint"><div class="studio-copy"><span class="studio-glyph">${this.icon("image")}</span>
+        <div><h1 id="page-title" tabindex="-1">${t("图像生成")}</h1><p>${studio.description}</p></div></div>
+        <a href="#creation" class="btn">${this.icon("pen")}${t("AI 创作")}</a></header>
+      <div class="image-layout">
+        <section class="studio-card image-controls"><h2>生成设置</h2>
+          <form data-studio-form class="studio-form">
+            <label>图像模型<select class="input" name="modelKey" data-image-model ${models.length ? "" : "disabled"}>${modelOptions}</select></label>
+            <label>创作需求<textarea class="input" name="brief" maxlength="4000" placeholder="${e(studio.brief)}" required>${e(draft.brief || "")}</textarea></label>
+            <div class="studio-fields">${studio.fields.map(field => studioField(field, draft)).join("")}
+              <label>生成数量<select class="input" name="count">${[1, 2, 3, 4].map(n =>
+                `<option value="${n}"${String(n) === String(draft.count || 1) ? " selected" : ""}>${n} 张</option>`).join("")}</select></label>
+            </div>
+            <div class="studio-feedback"><span data-studio-count></span><p role="status" data-studio-feedback></p></div>
+            <button type="button" class="btn btn-primary image-generate" data-image-generate disabled>${this.icon("image")}生成图片</button>
+            <p class="studio-muted" data-image-model-note>${models.length
+              ? "生成会调用所选模型并计入模型用量。"
+              : "尚未配置图像模型：请管理员在服务端「模型管理」中添加 OpenAI 兼容接口的图像模型，并把模型用途设为「图像模型」。提示词编辑、模板、复制与带入新对话仍可使用。"}</p>
+          </form>
+        </section>
+        <section class="studio-card image-canvas" aria-label="生成结果">
+          <div class="studio-card-header"><h2>画布</h2>
+            <div class="studio-actions">${this.button("image-refresh-models", "刷新模型", "refresh", "btn")}</div></div>
+          <div data-image-stage></div>
+        </section>
+        <aside class="studio-card image-templates"><h2>创作模板</h2><div class="studio-template-list">
+          ${studio.templates.map(([name, description], index) => `<button type="button" class="studio-template" data-studio-template="${index}">
+            <span class="studio-glyph">${this.icon("image")}</span><span><strong>${name}</strong><small>${description}</small></span>${this.icon("chevron")}</button>`).join("")}</div>
+          <div class="studio-deliverable"><h3>交付要求</h3><p>${studio.output}</p><p>${studio.note}</p></div>
+        </aside>
+        <section class="studio-card studio-preview image-preview"><div class="studio-card-header"><h2>提示词预览</h2>
+          <div class="studio-actions">
+            ${this.button("studio-copy", "复制提示词", "copy", "btn")}
+            ${this.button("studio-save", "保存为提示词", "bookmark", "btn")}
+            ${this.button("studio-chat", t("带入新对话"), "arrow", "btn btn-primary")}
+          </div></div>
+          <pre data-studio-preview></pre>
+        </section>
+      </div>
+    </section>`;
+  }
   mount() {
     const root = this.host.querySelector("[data-creative-studio]");
     if (!root) return;
     const page = root.dataset.creativeStudio;
+    if (page === "image-design") return this.mountImageStudio(root);
     const studio = studios[page];
     const label = creativePages.find(([key]) => key === page)[1];
     const form = root.querySelector("[data-studio-form]");
@@ -159,4 +212,115 @@ export class CreativeStudio {
       } catch (error) { this.toast(error.message, true); }
     });
   }
-};
+
+  mountImageStudio(root) {
+    const studio = studios["image-design"];
+    const form = root.querySelector("[data-studio-form]");
+    const preview = root.querySelector("[data-studio-preview]");
+    const stage = root.querySelector("[data-image-stage]");
+    const generate = root.querySelector("[data-image-generate]");
+    const sizes = { "1:1": "1024x1024", "4:5": "1024x1280", "3:2": "1280x1024", "9:16": "1024x1792", "16:9": "1792x1024" };
+    const values = () => Object.fromEntries(new FormData(form));
+    const promptOf = draft => {
+      const parts = [draft.brief?.trim()];
+      for (const [name, label] of studio.fields) {
+        const value = draft[name]?.trim();
+        if (value) parts.push(`${label}：${value}`);
+      }
+      return parts.filter(Boolean).join("\n");
+    };
+    const paintStage = message => {
+      if (this.imageBusy) {
+        stage.innerHTML = `<div class="image-stage-state" role="status"><span class="image-spinner" aria-hidden="true"></span>
+          <strong>正在生成图片…</strong><p>模型出图通常需要几十秒，请不要重复提交。</p></div>`;
+        return;
+      }
+      if (message) {
+        stage.innerHTML = `<div class="image-stage-state image-stage-error" role="alert"><strong>生成失败</strong><p>${e(message)}</p></div>`;
+        return;
+      }
+      if (this.imageResults.length) {
+        stage.innerHTML = `<div class="image-results">${this.imageResults.map((image, index) => {
+          const src = image.b64 ? `data:image/png;base64,${image.b64}` : image.url;
+          return `<figure class="image-result"><img src="${e(src)}" alt="生成的图片 ${index + 1}">
+            <figcaption>${image.revisedPrompt ? `<span>${e(image.revisedPrompt)}</span>` : ""}
+            <a class="btn" href="${e(src)}" download="qiaozora-image-${index + 1}.png" target="_blank" rel="noopener noreferrer">${this.icon("download")}下载</a></figcaption></figure>`;
+        }).join("")}</div>`;
+        return;
+      }
+      const models = this.getConfig?.()?.imageModels || [];
+      stage.innerHTML = `<div class="image-stage-state"><span class="studio-glyph">${this.icon("image")}</span>
+        <strong>${models.length ? "填写左侧需求，生成第一张图" : "未配置图像模型"}</strong>
+        <p>${models.length ? "可先套用右侧模板，再调整画幅、风格、光线与配色。"
+          : "请管理员在服务端「模型管理」中添加 OpenAI 兼容接口的图像模型，并把用途设为「图像模型」；配置后点「刷新模型」。"}</p></div>`;
+    };
+    const update = () => {
+      const draft = values();
+      this.drafts.set("image-design", draft);
+      const prompt = promptOf(draft);
+      preview.textContent = prompt || "填写创作需求后，预览会随输入更新。";
+      root.querySelector("[data-studio-count]").textContent = `${draft.brief?.length || 0} / 4000`;
+      const models = this.getConfig?.()?.imageModels || [];
+      generate.disabled = this.imageBusy || !prompt || !models.length || !draft.modelKey;
+      generate.innerHTML = `${this.icon("image")}${this.imageBusy ? "生成中…" : "生成图片"}`;
+      root.querySelectorAll("[data-action^='studio-']").forEach(button => { button.disabled = !prompt; });
+      return prompt;
+    };
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    form.addEventListener("submit", event => event.preventDefault());
+    root.querySelectorAll("[data-studio-template]").forEach(button => button.addEventListener("click", () => {
+      const template = studio.templates[Number(button.dataset.studioTemplate)];
+      for (const [name, value] of Object.entries(template[2])) if (form.elements[name]) form.elements[name].value = value;
+      if (!form.elements.brief.value.trim()) form.elements.brief.value = template[3];
+      root.querySelector("[data-studio-feedback]").textContent = `已填入「${template[0]}」模板。`;
+      update();
+    }));
+    root.querySelector("[data-action='image-refresh-models']")?.addEventListener("click", async () => {
+      await this.refreshConfig?.();
+      const models = this.getConfig?.()?.imageModels || [];
+      const select = root.querySelector("[data-image-model]");
+      select.disabled = !models.length;
+      select.innerHTML = models.length
+        ? models.map(model => `<option value="${e(model.key)}">${e(model.name)} · ${e(model.provider)}</option>`).join("")
+        : `<option value="">未配置图像模型</option>`;
+      root.querySelector("[data-image-model-note]").textContent = models.length
+        ? "生成会调用所选模型并计入模型用量。"
+        : "尚未配置图像模型：请管理员在服务端「模型管理」中添加 OpenAI 兼容接口的图像模型，并把模型用途设为「图像模型」。提示词编辑、模板、复制与带入新对话仍可使用。";
+      paintStage();
+      update();
+    });
+    generate.addEventListener("click", async () => {
+      const draft = values(), prompt = promptOf(draft);
+      if (!prompt || !draft.modelKey || this.imageBusy) return;
+      this.imageBusy = true;
+      update();
+      paintStage();
+      try {
+        const result = await this.generateImage({
+          requestId: `image_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`,
+          prompt, size: sizes[draft.ratio] || "1024x1024", count: Number(draft.count || 1), modelKey: draft.modelKey });
+        this.imageResults = result.images || [];
+        this.toast(`已生成 ${this.imageResults.length} 张图片`);
+        paintStage(this.imageResults.length ? "" : "模型没有返回图片，请调整提示词后重试。");
+      } catch (error) {
+        paintStage(error?.message || "图像生成暂时无法完成，请稍后重试。");
+      } finally {
+        this.imageBusy = false;
+        update();
+      }
+    });
+    const action = (name, run) => root.querySelector(`[data-action='${name}']`)?.addEventListener("click", () => {
+      const prompt = update();
+      if (prompt) run(prompt);
+    });
+    action("studio-copy", async prompt => {
+      await this.copy(prompt);
+      root.querySelector("[data-studio-feedback]").textContent = "提示词已复制。";
+    });
+    action("studio-save", prompt => this.promptEditor("", { title: "图像生成草案", category: studio.category, description: studio.description, content: prompt }));
+    action("studio-chat", prompt => this.draftChat(prompt, "图像生成"));
+    paintStage();
+    update();
+  }
+}

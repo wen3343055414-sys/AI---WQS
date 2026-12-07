@@ -202,7 +202,7 @@ const creationModes = {
     brief: "为一款专注计时应用写一篇小红书发布文案，面向学生和自由职业者。突出一键开始和减少打扰，语气自然。",
   },
   image: {
-    label: "图像提示词", glyph: "image", tone: "purple",
+    label: "图像生成", glyph: "image", tone: "purple",
     placeholder: "描述画面的主体、构图、光线和风格…",
     instruction: "根据下面的需求写一条可直接用于图像生成的提示词，明确主体、构图、光线、风格和画幅。",
     template: "电影感海报",
@@ -260,6 +260,7 @@ let newChatModelsPaused = false;
 const modelSquareGroups = [
   { id: "text", name: "常用模型", icon: "chat", tone: "blue" },
   { id: "vision", name: "图文模型", icon: "monitor", tone: "purple" },
+  { id: "image", name: "图像模型", icon: "image", tone: "pink" },
   { id: "video", name: "视频模型", icon: "video", tone: "green" },
 ];
 let modelSquareCategory = "全部", modelSquareProvider = "", modelSquareQuery = "";
@@ -341,7 +342,10 @@ const automationView = new AutomationView({ host: app, dialog, getState: () => s
   getConfig: () => modelConfig, newWorkflow: () => workflows.editDialog(),
   flush: () => flushWorkspace(chatAccountCycle), icon, button, toast, openDialog, closeDialog, confirmDialog, download,
   getRooms: collaborationRooms, newRoom: () => roomCreateDialog("collaborate"), avatar: chatModelAvatar });
-const creativeStudio = new CreativeStudio({ host: app, icon, button, draftChat, promptEditor, copy, toast });
+const creativeStudio = new CreativeStudio({ host: app, icon, button, draftChat, promptEditor, copy, toast,
+  getConfig: () => modelConfig, getSync: () => sync, refreshConfig: () => refreshModelConfig(true),
+  generateImage: payload => sync.request("/api/images/generations", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, userId: sync.user?.id }) }) });
 const officeHub = new OfficeHub({ host: app, dialog, getSync: () => sync, icon, openDialog, closeDialog, confirmDialog, toast });
 const studioViews = Object.fromEntries([
   ...automationPages.map(([id]) => [id, () => automationView.render(id)]),
@@ -452,7 +456,7 @@ function catalogModel(key) {
   return (modelConfig.catalog || []).find(item => item.key === key);
 }
 function modelAvailabilityLabel(model) {
-  return { available: "已配置", disabled: "已停用", "needs-setup": "待配置",
+  return { available: "已配置", image: "图像生成可用", disabled: "已停用", "needs-setup": "待配置",
     "catalog-only": model?.video ? "视频模型待接入" : "仅在目录中" }[model?.availability] || "未配置";
 }
 function activeModel(key = state.settings.modelKey) {
@@ -490,7 +494,7 @@ function newChatRequest(key, preference, withPlugins) {
     reasoningEffort: effort === "auto" ? undefined : effort };
 }
 function connectedNewChatModels() {
-  return (modelConfig.models || modelSquareModels()).filter(model => !model.video && (!model.availability || model.availability === "available"));
+  return (modelConfig.models || modelSquareModels()).filter(model => !model.video && !model.image && (!model.availability || model.availability === "available"));
 }
 function syncNewChatReasoning() {
   const control = app.querySelector(".new-chat-reasoning");
@@ -1150,11 +1154,13 @@ function modelSquareTabs() {
   return tabs(["全部", ...modelSquareGroups.map(group => group.name)], modelSquareCategory, "model-square-category");
 }
 function modelSquareCard(model, group) {
-  const usable = group.id !== "video" && (!model.availability || model.availability === "available");
+  const usable = group.id !== "video" && group.id !== "image" && (!model.availability || model.availability === "available");
   const isDefault = usable && modelConfig.ready && model.key === (modelConfig.defaultModelKey || "");
   const status = model.availability === "disabled" ? "已停用" :
     model.availability === "needs-setup" ? "待配置" : group.id === "video" ? "视频生成待接入" : "已停用";
-  const action = usable
+  const action = group.id === "image" && model.availability === "image"
+    ? `<a class="btn btn-tinted" href="#image-design">${t("去生成图片")}${icon("arrow")}</a>`
+    : usable
     ? button("model-square-use", t("开始对话"), "arrow", "btn btn-tinted", `data-id="${e(model.key)}" aria-label="与 ${e(model.name)} 开始对话"`)
     : `<span class="model-square-status">${status}</span>`;
   return `<article class="model-square-card">
@@ -1180,7 +1186,7 @@ function modelSquareResults(models) {
     (!query || `${model.name} ${model.id} ${model.provider}`.toLocaleLowerCase().includes(query)));
   const groups = modelSquareGroups.filter(group => modelSquareCategory === "全部" || group.name === modelSquareCategory);
   const content = groups.map(group => {
-    const matches = results.filter(model => group.id === (model.video === true ? "video" : model.imageInput === true ? "vision" : "text"));
+    const matches = results.filter(model => group.id === (model.video === true ? "video" : model.image === true ? "image" : model.imageInput === true ? "vision" : "text"));
     if (!matches.length) return "";
     return `<section class="model-square-group" aria-label="${t(group.name)}">
       <div class="model-square-group-heading"><h2>${t(group.name)}</h2><span>${matches.length}</span></div>
@@ -1796,11 +1802,11 @@ function morePage() {
       </ul>
       <div class="utility-groups">
         ${utilityPanel("创作与对话", "pen", [
-          ["#creation", "AI 创作", "pen", "文案、图像提示词与视频脚本"],
+          ["#creation", "AI 创作", "pen", "文案、图像生成与视频脚本"],
           ["#chat", "AI 对话", "chat", "多模型协作对话"],
           ["#office", "办公", "briefcase", "文档、表格与演示文件"],
           ["#copywriting", "文案写作", "pen", ""],
-          ["#image-design", "图像提示词", "image", "撰写图像生成提示词"],
+          ["#image-design", "图像生成", "image", "用已配置的图像模型生成图片"],
           ["#video-generation", "视频脚本", "video", "撰写分镜与生成提示词"],
           ["#creative-ideas", "创作灵感", "bulb", ""],
           ["#prompts", "提示词库", "layers", "保存与复用提示词"],
