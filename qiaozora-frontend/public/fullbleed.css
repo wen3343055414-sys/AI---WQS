@@ -107,7 +107,7 @@
 }
 .main-fullbleed.main-new-chat {
   --new-chat-height: 100%;
-  --new-chat-width: min(1080px, 100%);
+  /* 输入框保持原有阅读宽度，主区本身仍全宽全高。 */
   padding: 0;
 }
 .main-fullbleed .chat-center,
