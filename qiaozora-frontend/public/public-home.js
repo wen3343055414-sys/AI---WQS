@@ -226,12 +226,10 @@ export class PublicHome {
   }
 
   applySite() {
-    const name = this.site?.name || PRODUCT_NAME, guest = this.mode === 'guest', registration = this.site?.registration !== false;
+    const guest = this.mode === 'guest', registration = this.site?.registration !== false;
     for (const link of this.root.querySelectorAll('.atlas-brand')) {
-      const label = link.querySelector(':scope > span');
-      if (name === PRODUCT_NAME) label.innerHTML = productWordmark;
-      else label.textContent = name;
-      link.setAttribute('aria-label', name + ' 首页');
+      link.querySelector(':scope > span').innerHTML = productWordmark;
+      link.setAttribute('aria-label', PRODUCT_NAME + ' 首页');
     }
     this.root.querySelector('.atlas-subtitle').textContent = this.site?.tagline || defaultSubtitle;
     const support = this.root.querySelector('.atlas-support'), email = this.site?.email;
