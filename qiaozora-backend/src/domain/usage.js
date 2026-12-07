@@ -1,6 +1,6 @@
 export const USAGE_PERIODS = { day: "每日", week: "每周", month: "每月" };
 export const USAGE_SOURCES = {
-  "new-chat": "新对话", chat: "AI 对话", workflow: "工作流", plugin: "插件协作", brief: "信息简报", "external-api": "API 调用", other: "其他调用",
+  "new-chat": "新对话", chat: "AI 对话", image: "图像生成", workflow: "工作流", plugin: "插件协作", brief: "信息简报", "external-api": "API 调用", other: "其他调用",
 };
 export const USAGE_STATUSES = { success: "成功", failed: "失败", running: "进行中", interrupted: "已中断" };
 const DAY = 86400000, HOUR = 3600000, SHANGHAI = 8 * HOUR;

@@ -13,7 +13,7 @@ export class ModelClient {
     this.store = store; this.baseUrl = baseUrl; this.tokenFile = tokenFile; this.active = new Map();
     store.db.exec(`CREATE TABLE IF NOT EXISTS model_replies (request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, created_at INTEGER NOT NULL, response TEXT NOT NULL)`);
   }
-  async request(endpoint, input, { signal, onDelta } = {}) {
+  async request(endpoint, input, { signal, onDelta, timeoutMs = 135000, maxBytes = 2_000_000 } = {}) {
     const stopped = () => new HttpError(409, 'model_cancelled', '模型生成已停止。');
     if (signal?.aborted) throw stopped();
     if (!this.baseUrl || !this.tokenFile) throw new HttpError(503, 'model_unconfigured', `请在${PRODUCT_NAME} 服务端配置模型接口。`);
@@ -40,7 +40,7 @@ export class ModelClient {
       const timer = setTimeout(() => {
         finish(new HttpError(504, 'model_timeout', '模型请求超时，请稍后重试。'));
         request.destroy();
-      }, 135000);
+      }, timeoutMs);
       const request = http.request(url, { method: payload ? 'POST' : 'GET', headers: {
         Host: '127.0.0.1:' + url.port, 'X-Model-Bridge': token,
         Accept: onDelta ? 'application/x-ndjson' : 'application/json',
@@ -58,7 +58,7 @@ export class ModelClient {
         try {
           for await (const chunk of response) {
             size += chunk.length;
-            if (size > 2_000_000) throw new HttpError(502, 'bridge_response', '模型回复过大。');
+            if (size > maxBytes) throw new HttpError(502, 'bridge_response', '模型回复过大。');
             if (!stream) { chunks.push(chunk); continue; }
             buffer += decoder.write(chunk);
             let newline;
@@ -154,6 +154,44 @@ export class ModelClient {
         this.store.modelUsage.finish(account, requestId, requested, started, null, error);
         if (error?.code !== 'model_cancelled') this.store.platform.apiFailure(account);
       }
+      throw error;
+    }).finally(() => this.active.delete(requestId));
+    this.active.set(requestId, { fingerprint, promise });
+    return promise;
+  }
+
+  async generateImage(input, userId) {
+    if (!input || typeof input.requestId !== 'string' || !/^[a-zA-Z0-9_-]{12,100}$/.test(input.requestId))
+      throw new HttpError(400, 'invalid_image', '图像请求编号无效。');
+    if (!Number.isSafeInteger(userId) || userId < 1) throw new HttpError(400, 'invalid_image', '图像账号无效。');
+    if (this.store.platform.isBlocked(userId)) throw new HttpError(403, 'account_blocked', '账号已封禁。');
+    const requestId = modelRequestKey(userId, input.requestId);
+    const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const active = this.active.get(requestId);
+    if (active) {
+      if (active.fingerprint !== fingerprint) throw new HttpError(409, 'request_conflict', '图像请求编号冲突。');
+      return active.promise;
+    }
+    if (this.active.size >= 2) throw new HttpError(429, 'chat_busy', '模型正在处理，请等待完成。');
+    const catalog = this.catalog?.imageModels || [];
+    const chosen = catalog.find(item => item.key === input.modelKey);
+    const requested = { modelKey: input.modelKey, model: chosen?.id || input.modelKey, provider: chosen?.provider || '' };
+    const started = Date.now();
+    const tier = this.store.platform.allowModelUse(userId);
+    this.store.transaction(() => {
+      this.store.modelUsage.start(userId, requestId, 'image', requested, started);
+      this.store.platform.noteModelUse(undefined, requestId, started);
+    });
+    const promise = this.request('/images', { ...input, requestId, ...(tier ? { tier } : {}) },
+      { timeoutMs: 300000, maxBytes: 40_000_000 }).then(result => {
+      if (!this.store.db.prepare('SELECT 1 FROM users WHERE id=?').get(userId))
+        throw new HttpError(401, 'authentication_required', '账号已注销。');
+      const reply = { ...result, requestId: input.requestId };
+      this.store.modelUsage.finish(userId, requestId, requested, started, reply);
+      return reply;
+    }, error => {
+      this.store.modelUsage.finish(userId, requestId, requested, started, null, error);
+      if (error?.code !== 'model_cancelled') this.store.platform.apiFailure(userId);
       throw error;
     }).finally(() => this.active.delete(requestId));
     this.active.set(requestId, { fingerprint, promise });

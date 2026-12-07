@@ -287,3 +287,50 @@
   .automation-flow .studio-actions { justify-content: flex-start; }
   .automation-entry-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 图像生成工作台：控制区 / 画布 / 模板 / 预览 */
+.image-layout {
+  display: grid; gap: 16px; align-items: start;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr) minmax(260px, 320px);
+  grid-template-areas: "controls canvas templates" "preview preview preview";
+}
+.image-controls { grid-area: controls; }
+.image-canvas { grid-area: canvas; min-height: 480px; }
+.image-templates { grid-area: templates; }
+.image-preview { grid-area: preview; }
+.image-generate { width: 100%; justify-content: center; padding-block: 12px; font-size: 15px; }
+.image-stage-state {
+  display: grid; justify-items: center; align-content: center; gap: 10px; text-align: center;
+  min-height: 400px; padding: 32px 24px; border: 1.5px dashed var(--line); border-radius: 16px;
+  background: var(--soft); color: var(--muted);
+}
+.image-stage-state strong { color: var(--text); font-size: 17px; }
+.image-stage-state p { max-width: 460px; margin: 0; line-height: 1.7; }
+.image-stage-error { border-color: var(--danger); }
+.image-stage-error strong { color: var(--danger); }
+.image-spinner {
+  width: 42px; height: 42px; border-radius: 50%;
+  border: 4px solid var(--line); border-top-color: var(--primary);
+  animation: image-spin 0.9s linear infinite;
+}
+@keyframes image-spin { to { transform: rotate(360deg); } }
+.image-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.image-result {
+  margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+}
+.image-result img { display: block; width: 100%; height: auto; }
+.image-result figcaption {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px;
+}
+.image-result figcaption span { color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+@container workspace-studio (max-width: 1180px) {
+  .image-layout {
+    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+    grid-template-areas: "controls canvas" "templates preview";
+  }
+}
+@container workspace-studio (max-width: 760px) {
+  .image-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "controls" "canvas" "templates" "preview"; }
+  .image-canvas { min-height: 0; }
+  .image-stage-state { min-height: 260px; }
+}

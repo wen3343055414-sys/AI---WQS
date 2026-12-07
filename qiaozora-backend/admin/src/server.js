@@ -106,6 +106,13 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
         const avatarKey = /^\/internal\/model\/avatars\/(model_[A-Za-z0-9_-]{1,64})$/.exec(pathname)?.[1];
         if (avatarKey && request.method === 'GET') return send(200, { image: modelSettings.avatar(avatarKey).toString('base64') });
         if (draining) throw new HttpError(503, '管理服务正在切换已验收版本，请稍后重新发送。');
+        if (pathname === '/internal/model/images' && request.method === 'POST') {
+          const input = await body(request, 65536);
+          if (draining) throw new HttpError(503, '管理服务正在切换已验收版本，请稍后重新发送。');
+          const controller = new AbortController();
+          response.once('close', () => { if (!response.writableEnded) controller.abort(); });
+          return send(200, await modelGateway.generateImage(input, { signal: controller.signal }));
+        }
         if (pathname === '/internal/model/chat' && request.method === 'POST') {
           const input = await body(request, MAX_MODEL_CHAT_BYTES);
           if (draining) throw new HttpError(503, '管理服务正在切换已验收版本，请稍后重新发送。');

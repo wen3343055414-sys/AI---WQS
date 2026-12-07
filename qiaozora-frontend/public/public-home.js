@@ -195,7 +195,7 @@ function homeMarkup() {
       </div>
       <div class="atlas-use-cases">
         <article><span class="atlas-use-icon" aria-hidden="true">✦</span><h3>AI 对话</h3><p>开始一段单聊，或组织多个模型一起讨论。</p></article>
-        <article><span class="atlas-use-icon" aria-hidden="true">◈</span><h3>AI 创作</h3><p>起草文案、图像提示词和视频脚本。</p></article>
+        <article><span class="atlas-use-icon" aria-hidden="true">◈</span><h3>AI 创作</h3><p>起草文案、生成图像和规划视频脚本。</p></article>
         <article><span class="atlas-use-icon" aria-hidden="true">⌘</span><h3>自动化</h3><p>将重复步骤编排为工作流，追踪节点与结果。</p></article>
         <article><span class="atlas-use-icon" aria-hidden="true">▦</span><h3>项目</h3><p>把对话、资料和任务按项目归档，方便持续推进。</p></article>
         <article><span class="atlas-use-icon" aria-hidden="true">▤</span><h3>资料空间</h3><p>查找对话生成的文件与上传资料，随时复用。</p></article>

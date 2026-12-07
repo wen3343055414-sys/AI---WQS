@@ -13,6 +13,7 @@ const uid = prefix => `${prefix}_${randomBytes(10).toString('hex')}`;
 const conflict = () => new HttpError(409, '配置已在其他页面更新，请重新加载后再操作。');
 const modelRows = `SELECT ai_models.*,
   EXISTS (SELECT 1 FROM ai_video_models WHERE model_key=ai_models.id) AS video,
+  EXISTS (SELECT 1 FROM ai_image_models WHERE model_key=ai_models.id) AS image,
   EXISTS (SELECT 1 FROM ai_model_avatars WHERE model_key=ai_models.id) AS has_avatar
   FROM ai_models`;
 const MODEL_AVATAR_BYTES = 32 * 1024;
@@ -35,6 +36,11 @@ function videoFlag(input, fallback = false) {
   if (input.video === undefined) return fallback;
   if (typeof input.video !== 'boolean') throw new HttpError(400, '模型类型无效。');
   return input.video;
+}
+function imageFlag(input, fallback = false) {
+  if (input.image === undefined) return fallback;
+  if (typeof input.image !== 'boolean') throw new HttpError(400, '模型类型无效。');
+  return input.image;
 }
 function text(value, limit, label) {
   if (typeof value !== 'string' || !value.trim() || value.length > limit || /[\x00-\x1f\x7f]/.test(value)) throw new HttpError(400, `${label}格式无效。`);
@@ -76,6 +82,9 @@ export class ModelRegistry {
       CREATE TABLE IF NOT EXISTS ai_video_models (
         model_key TEXT PRIMARY KEY REFERENCES ai_models(id) ON DELETE CASCADE
       );
+      CREATE TABLE IF NOT EXISTS ai_image_models (
+        model_key TEXT PRIMARY KEY REFERENCES ai_models(id) ON DELETE CASCADE
+      );
       CREATE TABLE IF NOT EXISTS ai_model_avatars (
         model_key TEXT PRIMARY KEY REFERENCES ai_models(id) ON DELETE CASCADE,
         image BLOB NOT NULL
@@ -109,6 +118,10 @@ export class ModelRegistry {
     if (video) this.db.prepare('INSERT OR IGNORE INTO ai_video_models(model_key) VALUES (?)').run(id);
     else this.db.prepare('DELETE FROM ai_video_models WHERE model_key=?').run(id);
   }
+  setImageModel(id, image) {
+    if (image) this.db.prepare('INSERT OR IGNORE INTO ai_image_models(model_key) VALUES (?)').run(id);
+    else this.db.prepare('DELETE FROM ai_image_models WHERE model_key=?').run(id);
+  }
   avatar(id) {
     const row = this.db.prepare('SELECT image FROM ai_model_avatars WHERE model_key=?').get(id);
     if (!row) throw new HttpError(404, '模型头像不存在。');
@@ -128,7 +141,7 @@ export class ModelRegistry {
   publicModel(row) {
     return { id: row.id, providerId: row.provider_id, modelId: row.model_id, name: row.display_name,
       enabled: Boolean(row.enabled), source: row.source, revision: row.revision,
-      ...(row.video ? { video: true } : {}), ...(row.has_avatar ? { hasAvatar: true } : {}) };
+      ...(row.video ? { video: true } : {}), ...(row.image ? { image: true } : {}), ...(row.has_avatar ? { hasAvatar: true } : {}) };
   }
   list() {
     const meta = this.meta();
@@ -144,33 +157,47 @@ export class ModelRegistry {
     const selected = this.selected(key || this.meta().default_model);
     if (!selected) throw new HttpError(503, '尚未选择可用模型，请在服务端启用模型并设置默认模型。');
     if (selected.model.video) throw new HttpError(400, '视频模型需要专用接口，请选择对话模型。');
+    if (selected.model.image) throw new HttpError(400, '图像模型用于图像生成，请选择对话模型。');
     if (!selected.config.enabled || !selected.model.enabled) throw new HttpError(503, '所选模型或服务商已停用，请选择其他模型。');
     if (selected.config.authMode !== 'none' && !selected.provider.key_cipher) throw new HttpError(503, '所选服务商尚未保存 API 密钥。');
+    return { ...selected.provider, provider_id: selected.provider.id, model_key: selected.model.id, config: JSON.stringify(selected.config) };
+  }
+  resolveImage(key) {
+    const selected = key ? this.selected(key) : null;
+    if (!selected || !selected.model.image)
+      throw new HttpError(503, '尚未配置图像模型，请在服务端模型管理中把支持图像生成的模型用途设为「图像模型」。');
+    if (!selected.config.enabled) throw new HttpError(503, '图像模型所在服务商已停用，请在服务端启用。');
+    if (selected.config.protocol !== 'openai')
+      throw new HttpError(400, '图像生成目前支持 OpenAI 兼容接口的服务商，请在服务端改用兼容接口的图像模型。');
+    if (selected.config.authMode !== 'none' && !selected.provider.key_cipher)
+      throw new HttpError(503, '图像模型所在服务商尚未保存 API 密钥。');
     return { ...selected.provider, provider_id: selected.provider.id, model_key: selected.model.id, config: JSON.stringify(selected.config) };
   }
   publicConfig() {
     const data = this.list();
     const providers = new Map(data.providers.map(provider => [provider.id, provider]));
-    const catalog = [], models = [];
+    const catalog = [], models = [], imageModels = [];
     for (const model of data.models) {
       const provider = providers.get(model.providerId);
       if (!provider) continue;
       const config = { ...provider, model: model.modelId };
-      const efforts = model.video ? [] : reasoningEfforts(config);
+      const efforts = model.video || model.image ? [] : reasoningEfforts(config);
       const entry = { key: model.id, id: model.modelId, name: model.name, providerId: provider.id, provider: provider.name, preset: provider.preset,
         ...(model.hasAvatar ? { avatarRevision: model.revision } : {}),
-        imageInput: !model.video && acceptsImageInput(config),
+        imageInput: !model.video && !model.image && acceptsImageInput(config),
         ...(efforts.length ? { reasoningEfforts: efforts, reasoningWithTools: reasoningEfforts(config, true).length > 0 } : {}),
         ...(provider.protocol === CUSTOM_PROTOCOL ? { toolCalling: false } : {}),
-        ...(model.video ? { video: true } : {}) };
-      const availability = !provider.enabled || (!model.video && !model.enabled) ? 'disabled' :
-        provider.authMode !== 'none' && !provider.hasApiKey ? 'needs-setup' : model.video ? 'catalog-only' : 'available';
+        ...(model.video ? { video: true } : {}), ...(model.image ? { image: true } : {}) };
+      const availability = !provider.enabled || (!model.video && !model.image && !model.enabled) ? 'disabled' :
+        provider.authMode !== 'none' && !provider.hasApiKey ? 'needs-setup' :
+        model.video ? 'catalog-only' : model.image ? (provider.protocol === 'openai' ? 'image' : 'needs-setup') : 'available';
       catalog.push({ ...entry, availability });
       if (availability === 'available') models.push(entry);
+      if (availability === 'image') imageModels.push(entry);
     }
     const chosen = models.find(m => m.key === data.defaultModelKey), provider = providers.get(chosen?.providerId);
     return { ready: Boolean(chosen), provider: chosen?.provider || '', model: chosen?.id || '', revision: data.revision, defaultModelKey: data.defaultModelKey,
-      timeoutSeconds: provider?.timeoutSeconds || 30, models, catalog, imageInput: Boolean(chosen?.imageInput), message: chosen ? '真实模型已配置，工作台自动同步可用模型。' : '请在服务端启用模型并设置默认模型；也可选择其他已启用模型。' };
+      timeoutSeconds: provider?.timeoutSeconds || 30, models, catalog, imageModels, imageInput: Boolean(chosen?.imageInput), message: chosen ? '真实模型已配置，工作台自动同步可用模型。' : '请在服务端启用模型并设置默认模型；也可选择其他已启用模型。' };
   }
   row() {
     const selected = this.selected();
@@ -185,7 +212,7 @@ export class ModelRegistry {
     const selected = this.selected(), revision = this.meta().revision;
     if (!selected) { this.db.exec('DELETE FROM model_settings WHERE id=1'); return; }
     const { config, provider, model } = selected;
-    const legacy = { name: config.name, baseUrl: config.baseUrl, model: config.enabled && model.enabled && !model.video ? model.model_id : '', authMode: config.authMode, timeoutSeconds: config.timeoutSeconds };
+    const legacy = { name: config.name, baseUrl: config.baseUrl, model: config.enabled && model.enabled && !model.video && !model.image ? model.model_id : '', authMode: config.authMode, timeoutSeconds: config.timeoutSeconds };
     // Old code only understands Chat Completions; never forward a native key
     // through a different protocol after a rollback.
     if (config.protocol !== 'openai') legacy.model = '';
@@ -241,7 +268,7 @@ export class ModelRegistry {
         if (legacyModel !== undefined) {
           if (legacyModel) {
             const existing = this.db.prepare(modelRows + ' WHERE provider_id=? AND model_id=?').get(key, legacyModel);
-            if (existing?.video) throw new HttpError(400, '请用对话模型作为默认模型。');
+            if (existing?.video || existing?.image) throw new HttpError(400, '请用对话模型作为默认模型。');
             const modelKey = existing?.id || this.insertModel(key, legacyModel, legacyModel, true, 'manual');
             if (existing) this.db.prepare('UPDATE ai_models SET enabled=1,revision=revision+1 WHERE id=?').run(modelKey);
             this.db.prepare('UPDATE ai_routing SET default_model=? WHERE id=1').run(modelKey);
@@ -289,7 +316,12 @@ export class ModelRegistry {
       this.checkEnabledCapacity(priorModel?.enabled);
       if (!priorModel) this.checkModelCapacity();
       const cipher = provider ? provider.key_cipher : key ? await this.vault.protect(key) : null;
-      const verified = await checkInference({ ...config, model: modelId }, key);
+      const imageModel = imageFlag(input), videoModel = videoFlag(input);
+      if (videoModel && imageModel) throw new HttpError(400, '模型用途只能选择一种。');
+      const verified = imageModel
+        ? { ok: false, state: 'warning', check: 'model', models: [modelId], latencyMs: 0, testedAt: timestamp(),
+            message: '图像模型已添加，首次生成时验证图像接口。' }
+        : await checkInference({ ...config, model: modelId }, key);
       return this.transaction(() => {
         const providerId = provider?.id || uid('provider');
         if (provider) {
@@ -303,12 +335,13 @@ export class ModelRegistry {
           this.writeProvider(providerId, config, cipher, null, verified);
         }
         if (priorModel) this.checkRevision(this.model(priorModel.id), priorModel.revision);
-        const id = priorModel?.id || this.insertModel(providerId, modelId, name, true, 'connected');
+        const id = priorModel?.id || this.insertModel(providerId, modelId, name, !videoModel && !imageModel, 'connected');
         if (priorModel) {
           this.checkEnabledCapacity(priorModel.enabled);
-          this.db.prepare("UPDATE ai_models SET display_name=?,enabled=1,source='connected',revision=revision+1 WHERE id=?").run(name, id);
-          this.setVideoModel(id, false);
+          this.db.prepare("UPDATE ai_models SET display_name=?,enabled=?,source='connected',revision=revision+1 WHERE id=?").run(name, videoModel || imageModel ? 0 : 1, id);
         }
+        this.setVideoModel(id, videoModel);
+        this.setImageModel(id, imageModel);
         saveType(id);
         if (input.useAsDefault && !this.meta().default_model) this.db.prepare('UPDATE ai_routing SET default_model=? WHERE id=1').run(id);
         this.bump();
@@ -339,14 +372,16 @@ export class ModelRegistry {
   addModel(providerId, input) {
     this.checkIdle(); const provider = this.provider(providerId); this.checkRevision(provider, input.providerRevision);
     const modelId = text(input.modelId, 200, '模型 ID'), name = text(input.name || modelId.slice(0, 100), 100, '显示名称');
-    const video = videoFlag(input), image = avatarInput(input.avatar);
+    const video = videoFlag(input), imageModel = imageFlag(input), image = avatarInput(input.avatar);
+    if (video && imageModel) throw new HttpError(400, '模型用途只能选择一种。');
     return this.transaction(() => {
       if (this.db.prepare('SELECT 1 FROM ai_models WHERE provider_id=? AND model_id=?').get(providerId, modelId)) throw new HttpError(409, '该服务商已添加此模型。');
-      // Keeping catalog-only entries disabled also prevents older releases from routing chat requests to them.
-      const enabled = !video && input.enabled !== false;
+      // Keeping media entries disabled also prevents older releases from routing chat requests to them.
+      const enabled = !video && !imageModel && input.enabled !== false;
       const id = this.insertModel(providerId, modelId, name, enabled, 'manual');
       this.setAvatar(id, image);
       if (video) this.setVideoModel(id, true);
+      if (imageModel) this.setImageModel(id, true);
       else if (enabled && !this.meta().default_model) this.db.prepare('UPDATE ai_routing SET default_model=? WHERE id=1').run(id);
       this.bump(); this.store.audit('api_model_add', 'success', `添加模型：${modelId}`);
       return this.publicModel(this.model(id));
@@ -356,8 +391,9 @@ export class ModelRegistry {
     this.checkIdle(); const old = this.model(id); this.checkRevision(old, input.revision);
     if (typeof input.enabled !== 'boolean') throw new HttpError(400, '模型启用状态无效。');
     const name = text(input.name || old.display_name, 100, '显示名称');
-    const video = videoFlag(input, Boolean(old.video)), image = avatarInput(input.avatar);
-    const enabled = input.enabled && !video;
+    const video = videoFlag(input, Boolean(old.video)), imageModel = imageFlag(input, Boolean(old.image)), image = avatarInput(input.avatar);
+    if (video && imageModel) throw new HttpError(400, '模型用途只能选择一种。');
+    const enabled = input.enabled && !video && !imageModel;
     if (enabled) this.checkEnabledCapacity(old.enabled);
     return this.transaction(() => {
       this.db.prepare('UPDATE ai_models SET display_name=?,enabled=?,revision=revision+1 WHERE id=?').run(name, enabled ? 1 : 0, id);
@@ -365,6 +401,10 @@ export class ModelRegistry {
       if (video !== Boolean(old.video)) {
         this.setVideoModel(id, video);
         if (video) this.db.prepare('UPDATE ai_routing SET default_model=NULL WHERE id=1 AND default_model=?').run(id);
+      }
+      if (imageModel !== Boolean(old.image)) {
+        this.setImageModel(id, imageModel);
+        if (imageModel) this.db.prepare('UPDATE ai_routing SET default_model=NULL WHERE id=1 AND default_model=?').run(id);
       }
       this.bump(); this.store.audit('api_model_update', 'success', `更新模型：${old.model_id}`);
       return this.publicModel(this.model(id));

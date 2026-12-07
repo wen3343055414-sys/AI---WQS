@@ -59,7 +59,7 @@ export class PlatformModels {
     const providers = new Map(data.providers.map(item => [item.id, item]));
     const publicModels = new Map((this.registry.publicConfig?.().catalog || []).map(item => [item.key, item]));
     const models = data.models.map(item => ({
-      ...item, type: item.video ? '视频' : rates.get(item.id)?.kind || types[0], ...rates.get(item.id),
+      ...item, type: item.video ? '视频' : item.image ? '图像' : rates.get(item.id)?.kind || types[0], ...rates.get(item.id),
       provider: providers.get(item.providerId)?.name, availability: publicModels.get(item.id)?.availability, usage: use.get(item.id),
       imageInput: publicModels.get(item.id)?.imageInput,
     }));
@@ -74,7 +74,9 @@ export class PlatformModels {
     if (quality !== null && (!Number.isInteger(quality) || !numeric(quality, 0, 100))) throw new HttpError(400, '质量评分需要为 0–100 的整数。');
     const prices = [input.input, input.output, input.inputCost, input.outputCost].map((value, i) => numberOrNull(value, ['输入单价', '输出单价', '输入成本', '输出成本'][i]));
     const live = connected || textTypes.has(kind);
-    this.registry.updateModel(id, { revision: input.revision, name: input.name, video: !connected && kind === '视频', enabled: live && Boolean(input.enabled) && !input.maintenance });
+    const protocol = this.registry.list?.().providers.find(provider => provider.id === model.providerId)?.protocol;
+    const image = kind === '图像' && protocol === 'openai';
+    this.registry.updateModel(id, { revision: input.revision, name: input.name, video: kind === '视频', image, enabled: live && Boolean(input.enabled) && !input.maintenance });
     this.db.prepare(`INSERT INTO platform_model_prices VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
       kind=excluded.kind,input=excluded.input,output=excluded.output,input_cost=excluded.input_cost,output_cost=excluded.output_cost,
       quality=excluded.quality,premium=excluded.premium,maintenance=excluded.maintenance`).run(id, kind, ...prices, quality, Number(Boolean(input.premium)), Number(Boolean(input.maintenance)));
@@ -83,14 +85,16 @@ export class PlatformModels {
   add(input) {
     if (!types.includes(input.type)) throw new HttpError(400, '请选择有效的模型类型。');
     const video = input.type === '视频', live = textTypes.has(input.type);
-    const model = this.registry.addModel(input.providerId, { ...input, video, ...(live || video ? {} : { enabled: false }) });
+    const protocol = this.registry.list?.().providers.find(provider => provider.id === input.providerId)?.protocol;
+    const image = input.type === '图像' && protocol === 'openai';
+    const model = this.registry.addModel(input.providerId, { ...input, video, image, ...(live || video || image ? {} : { enabled: false }) });
     this.db.prepare('INSERT INTO platform_model_prices VALUES(?,?,NULL,NULL,NULL,NULL,NULL,0,0)').run(model.id, input.type);
     return model;
   }
   connect(input) {
     const kind = modelType(input.type);
     const useAsDefault = !mediaTypes.has(kind) && (input.protocol !== CUSTOM_PROTOCOL || input.custom?.output === 'text');
-    return this.registry.connectModel({ ...input, useAsDefault }, id => this.db.prepare(`INSERT INTO platform_model_prices VALUES(?,?,NULL,NULL,NULL,NULL,NULL,0,0)
+    return this.registry.connectModel({ ...input, useAsDefault, video: kind === '视频', image: kind === '图像' && (input.protocol || 'openai') === 'openai' }, id => this.db.prepare(`INSERT INTO platform_model_prices VALUES(?,?,NULL,NULL,NULL,NULL,NULL,0,0)
       ON CONFLICT(id) DO UPDATE SET kind=excluded.kind,maintenance=0`).run(id, kind));
   }
   channels() {

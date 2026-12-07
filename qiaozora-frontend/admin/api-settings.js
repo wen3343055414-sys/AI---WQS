@@ -50,7 +50,7 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
     <div id="models-workspace" class="panel model-table-panel" role="tabpanel" aria-labelledby="model-tab-models" hidden><div class="panel-heading"><h2>可选模型</h2><button class="btn" data-ms-action="add-model">＋ 手动添加模型</button></div><div class="model-filters"><label class="model-search"><span aria-hidden="true">⌕</span><input id="model-search" type="search" placeholder="搜索模型名称或 ID…" aria-label="搜索模型"></label><select id="model-provider-filter" aria-label="按服务商筛选模型"></select><span id="model-filter-count"></span></div><div class="table-scroll"><table class="models-table"><thead><tr><th>模型 / ID</th><th>服务商</th><th>状态</th><th>今日 Token</th><th>工作台默认</th><th class="right">操作</th></tr></thead><tbody id="all-models"></tbody></table></div></div>
     <div id="usage-workspace" role="tabpanel" aria-labelledby="model-tab-usage" hidden><div class="panel"><div class="table-scroll"><table class="models-table"><thead><tr><th>服务商</th><th>本月 Token / 限额</th><th>累计输入 / 输出</th><th>成功 / 失败</th><th>用量未知</th><th class="right">设置</th></tr></thead><tbody id="provider-usage"></tbody></table></div></div><details class="panel panel-disclosure model-usage-rules"><summary>用量规则</summary><p>按北京时间统计本机请求。限额达到后暂停新请求，进行中的请求可能超额。用量未知的请求无法计入限额。</p></details></div>
     <dialog id="provider-picker" class="model-dialog provider-picker" aria-labelledby="provider-picker-title"><div class="dialog-title-row"><h2 id="provider-picker-title">添加服务商</h2><button class="icon-btn" data-ms-close="provider-picker" aria-label="关闭服务商选择">×</button></div><label class="model-search"><span aria-hidden="true">⌕</span><input id="preset-search" type="search" placeholder="搜索国内、海外或本机服务商…" aria-label="搜索服务商模板"></label><div id="preset-grid" class="preset-grid"></div></dialog>
-    <dialog id="model-editor-dialog" class="model-dialog" aria-labelledby="model-dialog-title"><div class="dialog-title-row"><h2 id="model-dialog-title">手动添加模型</h2><button class="icon-btn" data-ms-close="model-editor-dialog" aria-label="关闭模型编辑">×</button></div><form id="model-editor-form"><label>所属服务商<select id="manual-provider" required></select></label><label>模型 ID<input id="manual-model-id" required maxlength="200" spellcheck="false"></label><label>显示名称<input id="manual-model-name" maxlength="100" placeholder="选填，例如：日常写作"></label><label>模型用途<select id="manual-model-purpose"><option value="chat">对话模型</option><option value="video">视频模型</option></select></label>
+    <dialog id="model-editor-dialog" class="model-dialog" aria-labelledby="model-dialog-title"><div class="dialog-title-row"><h2 id="model-dialog-title">手动添加模型</h2><button class="icon-btn" data-ms-close="model-editor-dialog" aria-label="关闭模型编辑">×</button></div><form id="model-editor-form"><label>所属服务商<select id="manual-provider" required></select></label><label>模型 ID<input id="manual-model-id" required maxlength="200" spellcheck="false"></label><label>显示名称<input id="manual-model-name" maxlength="100" placeholder="选填，例如：日常写作"></label><label>模型用途<select id="manual-model-purpose"><option value="chat">对话模型</option><option value="image">图像模型</option><option value="video">视频模型</option></select></label>
       <label>官方头像<input id="manual-model-avatar" type="file" accept="image/png,image/jpeg,image/webp"></label>
       <label id="manual-model-avatar-clear" class="model-dialog-check" hidden><input type="checkbox">移除已上传头像</label>
       <div id="manual-model-error" class="form-error" role="alert"></div><div class="dialog-buttons"><button type="button" class="btn" data-ms-close="model-editor-dialog">取消</button><button class="btn primary" type="submit">保存模型</button></div></form></dialog>
@@ -96,7 +96,7 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
       aria-label="${model.enabled ? '停用' : '启用'}模型 ${e(model.modelId)}" data-ms-action="toggle-model" data-id="${e(model.id)}"><span></span></button>`;
   }
   function defaultModelControl(model, ready) {
-    if (model.video) return '—';
+    if (model.video || model.image) return '—';
     return data.defaultModelKey === model.id ? badge('默认模型', 'info') : `<button class="text-btn" data-ms-action="default-model"
       data-id="${e(model.id)}" ${ready ? '' : 'disabled'}>设为默认</button>`;
   }
@@ -106,9 +106,9 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
       <div class="panel-heading"><div><h2>模型</h2></div><button class="text-btn" data-ms-action="add-model" data-id="${e(p.id)}">＋ 手动添加</button></div>
       ${test ? `<div class="model-test-result ${test.state}">${icon(test.ok ? 'check' : 'info')}<span>${e(test.message)}<small>${e(date(test.testedAt, true))} · ${test.latencyMs} ms</small></span></div>` : ''}
       <div class="provider-model-list">${list.length ? list.map(model => `<div class="provider-model-row">
-        ${model.video ? badge('视频') : modelSwitch(model)}
+        ${model.video ? badge('视频') : model.image ? badge('图像') : modelSwitch(model)}
         <div><strong>${e(model.name)}</strong><code>${e(model.modelId)}</code></div>
-        ${model.video ? `<button class="text-btn" data-ms-action="edit-model" data-id="${e(model.id)}">编辑</button>` :
+        ${model.video || model.image ? `<button class="text-btn" data-ms-action="edit-model" data-id="${e(model.id)}">编辑</button>` :
           defaultModelControl(model, model.enabled && p.enabled && (p.authMode === 'none' || p.hasApiKey))}
       </div>`).join('') : '<div class="model-empty"><strong>暂无模型</strong></div>'}</div>
     </section>`;
@@ -178,7 +178,7 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
       return `<tr>
         <td><strong>${e(m.name)}</strong>${m.name !== m.modelId ? `<code>${e(m.modelId)}</code>` : ""}</td>
         <td><span class="table-provider">${logo(p)}${e(p?.name)}</span></td>
-        <td>${m.video ? badge('视频模型') : modelSwitch(m) + (!ready && m.enabled ? '<span class="model-ready-text">连接未就绪</span>' : '')}</td>
+        <td>${m.video ? badge('视频模型') : m.image ? badge('图像模型') : modelSwitch(m) + (!ready && m.enabled ? '<span class="model-ready-text">连接未就绪</span>' : '')}</td>
         <td class="model-numeric">${number(metric?.todayTokens || 0)}</td>
         <td>${defaultModelControl(m, ready)}</td>
         <td class="right"><button class="text-btn" data-ms-action="edit-model" data-id="${e(m.id)}">编辑</button><button class="text-btn model-danger" data-ms-action="delete-model" data-id="${e(m.id)}">移除</button></td>
@@ -242,7 +242,7 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
     $('manual-provider').disabled = Boolean(m); $('manual-model-id').disabled = Boolean(m);
     $('manual-model-id').value = m?.modelId || '';
     $('manual-model-name').value = m?.name || '';
-    $('manual-model-purpose').value = m?.video ? 'video' : 'chat';
+    $('manual-model-purpose').value = m?.video ? 'video' : m?.image ? 'image' : 'chat';
     $('manual-model-avatar').value = '';
     $('manual-model-avatar-clear').hidden = !m?.hasAvatar;
     $('manual-model-avatar-clear').querySelector('input').checked = false;
@@ -350,9 +350,9 @@ export function initApiSettings({ api, toast, escape: e, icon, date, number }) {
       delete body.apiKey;
     } else if (event.target.id === 'model-editor-form') {
       const id = event.target.dataset.id, p = providerOf($('manual-provider').value), m = modelOf(id);
-      const video = $('manual-model-purpose').value === 'video';
-      const body = id ? { revision: m.revision, enabled: m.enabled, name: $('manual-model-name').value || m.modelId.slice(0, 100), video }
-        : { providerRevision: p.revision, modelId: $('manual-model-id').value.trim(), name: $('manual-model-name').value.trim(), video };
+      const video = $('manual-model-purpose').value === 'video', image = $('manual-model-purpose').value === 'image';
+      const body = id ? { revision: m.revision, enabled: m.enabled, name: $('manual-model-name').value || m.modelId.slice(0, 100), video, image }
+        : { providerRevision: p.revision, modelId: $('manual-model-id').value.trim(), name: $('manual-model-name').value.trim(), video, image };
       busy = true;
       try {
         const file = $('manual-model-avatar').files[0];

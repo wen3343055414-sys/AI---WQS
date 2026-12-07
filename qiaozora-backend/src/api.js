@@ -335,6 +335,20 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           json(200, completed || agent.state(agent.owned(user.id, id))); return true;
         }
       }
+      if (pathname === "/api/images/generations" && method === "POST") {
+        const input = await readJson(request, 32768);
+        if (input.userId !== user.id || store.sessionUser(token)?.id !== user.id)
+          throw new HttpError(401, "account_changed", "账号已切换，请重新登录。");
+        const sizes = ["1024x1024", "1024x1280", "1280x1024", "1024x1792", "1792x1024"];
+        if (typeof input.prompt !== "string" || !input.prompt.trim() || input.prompt.length > 8000 ||
+          !sizes.includes(input.size) || !Number.isInteger(input.count) || input.count < 1 || input.count > 4 ||
+          typeof input.modelKey !== "string" || !/^model_[A-Za-z0-9_-]{1,64}$/.test(input.modelKey))
+          throw new HttpError(400, "invalid_image", "请填写提示词并选择图像模型、画幅和生成数量。");
+        await modelClient.config();
+        json(200, await modelClient.generateImage({ requestId: input.requestId, prompt: input.prompt.trim(),
+          size: input.size, count: input.count, modelKey: input.modelKey }, user.id));
+        return true;
+      }
       if (pathname === "/api/model-usage" && readOnly) {
         const now = Date.now();
         const filters = usageQuery(new URL(request.url, "http://localhost").searchParams, now);
