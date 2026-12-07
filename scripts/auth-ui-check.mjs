@@ -736,9 +736,9 @@ try {
   await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).waitFor();
   await quickInput.press("Escape");
   assert.ok(await toolbarSearch.evaluate(element => element === document.activeElement));
-  await homeToolbar.getByRole("button", { name: "使用帮助", exact: true }).click();
-  await page.getByRole("heading", { name: "欢迎使用宙桥 QIAOZORA", exact: true }).waitFor();
-  await page.keyboard.press("Escape");
+  assert.equal(await homeToolbar.getByRole("button", { name: "使用帮助", exact: true }).count(), 0);
+  assert.equal(await homeToolbar.locator("[data-home-notifications] summary").count(), 1);
+  assert.equal(await homeToolbar.locator(".home-account-trigger").count(), 1);
   await homeToolbar.locator(".home-account-trigger").click();
   await homeToolbar.locator(".home-account-menu header").getByText("admin", { exact: true }).waitFor();
   await homeToolbar.locator(".home-account-trigger").press("Escape");
