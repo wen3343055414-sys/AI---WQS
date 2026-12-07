@@ -20,6 +20,9 @@ test("侧边栏分隔线已删除，其他边框不动", async () => {
   assert.doesNotMatch(block(styles, ".sidebar-settings-wrap {"), /border-top/);
   assert.doesNotMatch(block(settings, ".settings-nav-group {"), /border-top/);
   assert.doesNotMatch(block(home, ".home-sidebar-heading {"), /border-bottom/);
+  // 首页副侧栏标题区底色与主题一致：透明，不单独铺渐变色块。
+  assert.match(block(home, ".home-sidebar-heading {"), /background: transparent/);
+  assert.doesNotMatch(block(styles, ".page-sidebar-heading {"), /background/);
   // 副侧栏右边缘竖线保留。
   assert.match(block(styles, ".page-sidebar {"), /border-right: 1px solid var\(--line\)/);
 });
