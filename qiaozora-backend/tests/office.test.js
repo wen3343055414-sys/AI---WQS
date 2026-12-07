@@ -93,4 +93,12 @@ testRunner("Office files, signed editor sessions, and revision writes are scoped
   assert.equal((await upload("损坏的文档.docx", Buffer.from([0x50]))).status, 422);
   assert.equal((await upload("导入.docx", source)).status, 201);
   assert.equal((await (await get("/api/office", otherCookie)).json()).files.length, 0);
+  const listing = await (await get("/api/office")).json();
+  assert.equal(listing.usage.files, listing.files.length);
+  assert.ok(listing.usage.bytes >= listing.files.reduce((sum, entry) => sum + entry.size, 0),
+    "usage bytes include revision history");
+  assert.equal(listing.usage.maxFiles, 500);
+  assert.equal(listing.usage.maxBytes, 512 * 1024 * 1024);
+  assert.deepEqual((await (await get("/api/office", otherCookie)).json()).usage,
+    { files: 0, bytes: 0, maxFiles: 500, maxBytes: 512 * 1024 * 1024 });
 });
