@@ -121,7 +121,8 @@ test('failed jobs can be retried once through the guarded ops action', async t =
   assert.equal((await admin('/api/console/ops', { action: 'retryJob', id: jobId })).status, 400);
   const retried = await admin('/api/console/ops', { action: 'retryJob', id: jobId, confirmation: jobId });
   assert.equal(retried.status, 200);
-  await new Promise(resolve => setTimeout(resolve, 30));
+  for (let attempt = 0; attempt < 100 && f.store.job(retried.data.id).status === 'running'; attempt++)
+    await new Promise(resolve => setTimeout(resolve, 50));
   assert.deepEqual(f.calls, ['backup']);
   assert.equal(f.store.job(retried.data.id).status, 'success');
   // A completed job cannot be retried again.
