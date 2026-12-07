@@ -3,7 +3,6 @@ import { RECYCLE_ID } from "./domain/recycle-bin.js";
 import { MAX_CHAT_REQUEST_BYTES, isReasoningEffort, validateChatImages } from "./domain/workspace.js";
 import { PluginService } from "./plugins.js";
 import { PluginAgent } from "./plugin-agent.js";
-import { Intelligence } from "./intelligence.js";
 import { MATERIAL_ID, previewMime } from "./materials.js";
 import { archiveChatReply } from "./material-assets.js";
 import { isWorkflowId } from "./domain/workflows.js";
@@ -69,7 +68,7 @@ function serveMaterial(request, response, file) {
 }
 
 export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
-  intelligence = new Intelligence(store, modelClient), workflows = new WorkflowRunner(store, modelClient),
+  workflows = new WorkflowRunner(store, modelClient),
   chatRooms = new TaskOrchestrator(store, modelClient), automation = new AutomationCenter(store, workflows),
   boundary = apiBoundary(), platformTokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE, officeOptions,
   trustFrontendProxy = process.env.QIAOZORA_TRUST_FRONTEND_PROXY === "1" } = {}) {
@@ -85,16 +84,6 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
     const current = attempts.get(key);
     attempts.set(key, { count: (current?.count || 0) + 1, until: Date.now() + 15 * 60_000 });
   }
-  const intelActions = {
-    refresh: userId => intelligence.enqueue(userId, true),
-    sources: (userId, data) => intelligence.addSource(userId, data),
-    source: (userId, data) => intelligence.sourceAction(userId, data.id, data.action),
-    subscriptions: (userId, data) => intelligence.addRule(userId, data),
-    unsubscribe: (userId, data) => intelligence.removeRule(userId, data.id),
-    saved: (userId, data) => intelligence.saveArticle(userId, data),
-    read: (userId, data) => intelligence.markAlerts(userId, data.id),
-    brief: (userId, data) => intelligence.makeBrief(userId, data),
-  };
   return async (request, response, path, json) => {
     if (!path.startsWith("/api/")) return false;
     const pathname = legacyPath(path);
@@ -308,23 +297,6 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           json(200, { deleted: true });
           return true;
         }
-      }
-      if (pathname === '/api/intelligence' && method === 'GET') {
-        intelligence.enroll(user.id);
-        intelligence.enqueue(user.id);
-        const since = new URL(request.url, 'http://localhost').searchParams.get('since');
-        json(200, since === intelligence.revision() ? { unchanged: true } : intelligence.overview(user.id));
-        return true;
-      }
-      const intelAction = pathname.match(/^\/api\/intelligence\/([a-z]+)$/)?.[1];
-      if (method === 'POST' && Object.hasOwn(intelActions, intelAction)) {
-        const input = await readJson(request, 20_000);
-        if (input.userId !== user.id) throw new HttpError(401, 'account_changed', '账号已切换，请重新登录。');
-        const value = await intelActions[intelAction](user.id, input);
-        if (intelAction !== 'refresh') intelligence.changed();
-        json(200, { ...intelligence.overview(user.id), ...(intelAction === 'brief' ? { briefId: value.id } : {}),
-          ...(intelAction === 'refresh' ? { queued: value } : {}) });
-        return true;
       }
       const pluginBody = async () => {
         const input = await readJson(request, 128_000);

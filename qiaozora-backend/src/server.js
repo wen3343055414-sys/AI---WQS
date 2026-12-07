@@ -2,7 +2,6 @@ import { createServer } from "node:http";
 import { WorkspaceStore } from "./store.js";
 import { createApi } from "./api.js";
 import { ModelClient } from "./model-client.js";
-import { Intelligence } from "./intelligence.js";
 import { AutomationCenter } from "./automation.js";
 import { WorkflowRunner } from "./workflows.js";
 import { OfficeLibrary } from "./office-library.js";
@@ -13,11 +12,10 @@ process.umask(0o077);
 const store = new WorkspaceStore(process.env.DATA_DIR || "./data");
 const runtimeVersion = (process.env.APP_VERSION || `${release.version}-local`) + (process.env.MODEL_GATEWAY_URL ? '-models-v1' : '');
 const model = new ModelClient(store);
-const intelligence = new Intelligence(store, model);
 const workflows = new WorkflowRunner(store, model);
 const automation = new AutomationCenter(store, workflows);
 const officeLibrary = new OfficeLibrary(store);
-const api = createApi(store, runtimeVersion, model, { intelligence, workflows, automation, officeOptions: { library: officeLibrary } });
+const api = createApi(store, runtimeVersion, model, { workflows, automation, officeOptions: { library: officeLibrary } });
 
 const host = process.env.HOST ?? "127.0.0.1";
 const portValue = process.env.PORT ?? "3000";
@@ -75,14 +73,12 @@ server.listen(Number(portValue), host, () => {
     ? `[${address.address}]`
     : address.address;
   console.log(`${PRODUCT_NAME} running at http://${urlHost}:${address.port}`);
-  intelligence.start();
   automation.start();
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     clearInterval(recycleTimer);
-    intelligence.stop();
     automation.stop();
     server.close(() => { store.close(); process.exit(0); });
     setTimeout(() => process.exit(1), 5000).unref();
