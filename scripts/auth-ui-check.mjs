@@ -818,19 +818,17 @@ try {
   // 非首页满屏：主区填满侧栏右侧剩余视口（宽到右缘、高到底缘），无横向溢出，
   // 且不再出现「敬请期待」空页。桌面顶栏隐藏，窄屏顶栏保留菜单按钮占 62px。
   const assertFullbleed = async (target, route) => {
-    await target.waitForFunction(expected => {
-      const main = document.querySelector("#main.main-fullbleed");
-      if (main?.dataset.route !== expected) return false;
-      // 等布局就绪再量几何：枢纽页异步刷新会重渲染，量到零尺寸是时序偶发而非布局问题。
-      const bounds = main.getBoundingClientRect();
-      return bounds.width > 100 && bounds.height > 100;
-    }, route.split("/")[0]);
-    const geometry = await target.locator("#main").evaluate(element => {
+    // 在等待函数内原子地量几何：枢纽页异步刷新会重渲染换 DOM，
+    // 分开等待与测量会量到重渲染瞬间的零尺寸（时序偶发，非布局问题）。
+    const measure = expected => {
+      const element = document.querySelector("#main.main-fullbleed");
+      if (element?.dataset.route !== expected) return false;
       const bounds = element.getBoundingClientRect();
+      if (bounds.width <= 100 || bounds.height <= 100) return false;
       const workspace = element.closest(".workspace").getBoundingClientRect();
-      const mobile = matchMedia("(max-width: 760px)").matches;
       return {
-        route: element.dataset.route, mobile,
+        route: element.dataset.route,
+        mobile: matchMedia("(max-width: 760px)").matches,
         left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
         width: bounds.width, height: bounds.height,
         workspaceLeft: workspace.left, workspaceRight: workspace.right,
@@ -839,7 +837,17 @@ try {
         documentScrollWidth: document.documentElement.scrollWidth,
         comingSoon: element.innerText.includes("敬请期待") || element.innerText.includes("Coming soon"),
       };
-    });
+    };
+    let geometry;
+    try {
+      geometry = await (await target.waitForFunction(measure, route.split("/")[0], { timeout: 10000 })).jsonValue();
+    } catch {
+      // 超时说明布局真的没就绪：直接量一次，让断言带上实际几何报错。
+      geometry = await target.evaluate(measure, route.split("/")[0]) ||
+        { route, mobile: false, left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0,
+          workspaceLeft: 0, workspaceRight: 0, innerWidth: 0, innerHeight: 0,
+          scrollWidth: 0, clientWidth: 0, documentScrollWidth: 0, comingSoon: false };
+    }
     assert.equal(geometry.comingSoon, false, route + " must not be a coming-soon page");
     assert.ok(Math.abs(geometry.right - geometry.innerWidth) <= 1,
       `${route} main should reach the right edge: ${JSON.stringify(geometry)}`);
