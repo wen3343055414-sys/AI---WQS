@@ -575,8 +575,8 @@ try {
   const inspector = board.locator('#flow-node-settings');
   await page.waitForFunction(() => {
     const editor = document.querySelector('.flow-sheet').getBoundingClientRect();
-    const top = document.querySelector('.topbar').getBoundingClientRect();
-    return Math.abs(editor.left - top.left) < 2 && Math.abs(editor.right - innerWidth) < 2 &&
+    const workspace = document.querySelector('.workspace').getBoundingClientRect();
+    return Math.abs(editor.left - workspace.left) < 2 && Math.abs(editor.right - innerWidth) < 2 &&
       Math.abs(editor.bottom - innerHeight) < 2;
   });
   const canvasWidth = (await canvas.boundingBox()).width;
@@ -699,6 +699,7 @@ try {
     await pageForFailure.evaluate(() => document.querySelectorAll('[data-plugin-secret]').forEach(input => { input.value = ''; }));
     await pageForFailure.screenshot({ path: path.join(output, 'plugins-failure.png'), fullPage: true });
   }
+  console.log("::error title=plugins-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
   throw error;
 } finally {
   if (browser) await browser.close();

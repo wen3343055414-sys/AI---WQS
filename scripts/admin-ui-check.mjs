@@ -275,6 +275,9 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log('Admin browser verification passed: setup, responsive navigation, status, logs, versions, actions, provider tabs and domain editing.');
+} catch (error) {
+  console.log("::error title=admin-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
+  throw error;
 } finally {
   if (browser) await browser.close();
   await close(server); await close(frontend); await close(provider); store.close();

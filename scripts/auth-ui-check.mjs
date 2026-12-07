@@ -815,35 +815,74 @@ try {
   await dataCenter.getByRole("button", { name: "数据备份", exact: true }).click();
   assert.equal(JSON.parse(await readFile(await (await dataDownload).path(), "utf8")).sessions.length, 2);
   await page.screenshot({ path: path.join(output, "data-center-desktop.png") });
-  const assertComingSoon = async (target, route, title = "敬请期待") => {
+  // 非首页满屏：主区填满侧栏右侧剩余视口（宽到右缘、高到底缘），无横向溢出，
+  // 且不再出现「敬请期待」空页。桌面顶栏隐藏，窄屏顶栏保留菜单按钮占 62px。
+  const assertFullbleed = async (target, route) => {
+    // 在等待函数内原子地量几何：枢纽页异步刷新会重渲染换 DOM，
+    // 分开等待与测量会量到重渲染瞬间的零尺寸（时序偶发，非布局问题）。
+    const measure = expected => {
+      const element = document.querySelector("#main.main-fullbleed");
+      if (element?.dataset.route !== expected) return false;
+      const bounds = element.getBoundingClientRect();
+      if (bounds.width <= 100 || bounds.height <= 100) return false;
+      const workspace = element.closest(".workspace").getBoundingClientRect();
+      return {
+        route: element.dataset.route,
+        mobile: matchMedia("(max-width: 760px)").matches,
+        left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
+        width: bounds.width, height: bounds.height,
+        workspaceLeft: workspace.left, workspaceRight: workspace.right,
+        innerWidth, innerHeight,
+        scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+        documentScrollWidth: document.documentElement.scrollWidth,
+        comingSoon: element.innerText.includes("敬请期待") || element.innerText.includes("Coming soon"),
+      };
+    };
+    let geometry;
+    try {
+      geometry = await (await target.waitForFunction(measure, route.split("/")[0], { timeout: 10000 })).jsonValue();
+    } catch {
+      // 超时说明布局真的没就绪：直接量一次，让断言带上实际几何报错。
+      geometry = await target.evaluate(measure, route.split("/")[0]) ||
+        { route, mobile: false, left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0,
+          workspaceLeft: 0, workspaceRight: 0, innerWidth: 0, innerHeight: 0,
+          scrollWidth: 0, clientWidth: 0, documentScrollWidth: 0, comingSoon: false };
+    }
+    assert.equal(geometry.comingSoon, false, route + " must not be a coming-soon page");
+    assert.ok(Math.abs(geometry.right - geometry.innerWidth) <= 1,
+      `${route} main should reach the right edge: ${JSON.stringify(geometry)}`);
+    assert.ok(Math.abs(geometry.bottom - geometry.innerHeight) <= 1,
+      `${route} main should reach the bottom edge: ${JSON.stringify(geometry)}`);
+    assert.ok(Math.abs(geometry.top - (geometry.mobile ? 62 : 0)) <= 1,
+      `${route} main should start at the top${geometry.mobile ? " below the mobile toolbar" : ""}: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.left >= geometry.workspaceLeft - 1 && geometry.width > geometry.innerWidth * .5,
+      `${route} main should fill the workspace width: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.scrollWidth <= geometry.clientWidth + 1 &&
+      geometry.documentScrollWidth <= geometry.innerWidth + 1,
+      `${route} must not overflow horizontally: ${JSON.stringify(geometry)}`);
+    return geometry;
+  };
+  const assertUtilityHub = async (target, route, title) => {
     await target.waitForURL("**/#" + route);
     const sidebar = route === "computer" ? "#workflows-sidebar" : "#sidebar";
     await target.locator(`${sidebar} a[href="#${route}"][aria-current="page"]`).waitFor({ state: "attached" });
-    const main = target.locator(".main-coming-soon");
+    const main = target.locator(".main-utility");
     await main.getByRole("heading", { name: title, exact: true }).waitFor();
-    assert.equal((await main.innerText()).trim(), title);
-    assert.ok(await main.evaluate(element => element.scrollWidth <= element.clientWidth));
-    if (route === "more") {
-      assert.ok(await main.evaluate(element => {
-        const bounds = element.getBoundingClientRect();
-        const workspace = element.closest(".workspace").getBoundingClientRect();
-        const toolbar = document.querySelector(".workspace > .topbar");
-        const style = getComputedStyle(toolbar);
-        const mobile = matchMedia("(max-width: 760px)").matches;
-        return Math.abs(bounds.top + scrollY) < 1 && bounds.height >= innerHeight - 1 &&
-          Math.abs(bounds.left - workspace.left) < 1 && Math.abs(bounds.right - workspace.right) < 1 &&
-          style.borderBottomWidth === "0px" &&
-          (mobile ? style.position === "absolute" && toolbar.querySelector("[data-menu-button]") : style.display === "none");
-      }), "More should fill the workspace without the empty toolbar or its divider");
-    }
+    assert.ok(await main.locator(".utility-metric").count() >= 4,
+      route + " should summarize real workspace status");
+    assert.ok(await main.locator(".utility-link").count() >= 6,
+      route + " should link to real feature pages");
+    assert.ok((await main.innerText()).trim().length > title.length + 40,
+      route + " should have real content, not a placeholder");
+    await assertFullbleed(target, route);
   };
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
     ["#computer", "#workflows", "#agent-collaboration", "#schedules", "#triggers", "#run-logs", "#run-audit"]);
   await computerNav.click();
-  await assertComingSoon(page, "computer");
+  await assertUtilityHub(page, "computer", "电脑操作中心");
   await moreNav.click();
-  await assertComingSoon(page, "more");
+  await assertUtilityHub(page, "more", "更多");
 
   await automationSidebar.waitFor({ state: "hidden" });
   await hoverSidebarFrom(automationNav, automationSidebar, "#more");
@@ -900,7 +939,7 @@ try {
   await page.screenshot({ path: path.join(output, "video-studio.png") });
 
   await moreNav.click();
-  await assertComingSoon(page, "more");
+  await assertUtilityHub(page, "more", "更多");
   await hoverSidebarFrom(automationNav, automationSidebar, "#more");
   assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), automationWidth);
   await page.locator("#page-title").hover();
@@ -933,12 +972,12 @@ try {
   });
   await page.screenshot({ path: path.join(output, "home-sidebar-from-usage.png") });
   await moreNav.click();
-  await assertComingSoon(page, "more");
+  await assertUtilityHub(page, "more", "更多");
   await homeSidebar.waitFor({ state: "hidden" });
   await sidebarToggle.click();
   await waitDesktopSidebar(false);
   await hoverHomeFrom("#more");
-  await page.getByRole("heading", { name: "敬请期待", exact: true }).hover();
+  await page.locator("#page-title").hover();
   await homeSidebar.waitFor({ state: "hidden" });
   await sidebarToggle.click();
   await waitDesktopSidebar(true);
@@ -1690,18 +1729,18 @@ try {
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(base + "/#computer");
-    await assertComingSoon(page, "computer");
+    await assertUtilityHub(page, "computer", "电脑操作中心");
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await automationNav.click();
     await page.waitForURL("**/#workflows");
     await computerNav.waitFor();
     assert.ok(await computerNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
     await computerNav.click();
-    await assertComingSoon(page, "computer");
+    await assertUtilityHub(page, "computer", "电脑操作中心");
     await automationSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await moreNav.click();
-    await assertComingSoon(page, "more");
+    await assertUtilityHub(page, "more", "更多");
     assert.equal(await page.locator("#more-sidebar").isVisible(), false);
     assert.equal(await page.locator(".main").evaluate(element => element.inert), false);
     if (width === 320) await page.screenshot({ path: path.join(output, "more-mobile-320.png") });
@@ -1940,12 +1979,64 @@ try {
   await page.screenshot({ path: path.join(output, "data-center-sidebar-dark.png") });
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   await computerNav.click();
-  await assertComingSoon(page, "computer");
+  await assertUtilityHub(page, "computer", "电脑操作中心");
   await page.screenshot({ path: path.join(output, "computer-center-dark.png") });
   await moreNav.click();
-  await assertComingSoon(page, "more");
+  await assertUtilityHub(page, "more", "更多");
   await page.screenshot({ path: path.join(output, "more-dark.png") });
-  const emptySidebarPages = [["models", "模型广场"], ["plugins", "插件"], ["more", "敬请期待"]];
+  // 满屏扫查：主侧栏与全部副侧栏按钮进入的非首页路由逐个断言（深色桌面）。
+  const fullbleedRoutes = [
+    "creation", "chat", "new-chat", "todo", "projects", "prompts",
+    "office", "copywriting", "image-design", "video-generation", "creative-ideas",
+    "models", "workflows", "computer", "agent-collaboration", "schedules",
+    "triggers", "run-logs", "run-audit", "plugins", "data-center", "usage",
+    "knowledge", "more", "tasks", "recycle-bin",
+    "settings", "settings/profile", "settings/security", "settings/appearance",
+    "settings/language", "settings/notifications", "settings/data",
+    "settings/plan", "settings/help", "settings/version",
+  ];
+  const fullbleedFailures = [];
+  const sweepFullbleed = async route => {
+    await page.goto(base + "/#" + route);
+    try {
+      await assertFullbleed(page, route);
+    } catch (error) {
+      fullbleedFailures.push(route + ": " + error.message);
+      await page.screenshot({ path: path.join(output, "fullbleed-fail-" + route.replaceAll("/", "-") + ".png") });
+    }
+  };
+  for (const route of fullbleedRoutes) await sweepFullbleed(route);
+  await page.screenshot({ path: path.join(output, "fullbleed-settings-version-dark.png") });
+  // 首页（#98 优化后）：满屏层不作用于首页路由，不带满屏类名；
+  // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问 / 今日概览」，
+  // 横幅 / 常用功能 / 最近对话 / 待办任务区块保留。
+  await page.goto(base + "/#home");
+  await page.locator(".home-hero").waitFor();
+  assert.equal(await page.locator("#main.main-fullbleed").count(), 0);
+  assert.equal(await page.locator(".workspace-fullbleed").count(), 0);
+  for (const selector of [".home-hero", ".home-shortcuts", "#home-recent-title", "#home-pending-title",
+    ".home-greeting", ".home-quick", ".home-overview"]) {
+    assert.equal(await page.locator(selector).count(), 1, "Home should keep " + selector);
+  }
+  assert.equal(await page.locator("#main").evaluate(element => getComputedStyle(element).maxWidth), "none",
+    "Home main column should stay full-bleed after the home enhancement");
+  // 浅色主题抽查 + 窄屏抽查，之后恢复深色桌面供后续检查。
+  await page.goto(base + "/#settings/appearance");
+  await page.getByRole("button", { name: "浅色", exact: true }).click();
+  await page.waitForFunction(() => document.body.dataset.theme === "light");
+  for (const route of ["models", "more", "computer", "settings/plan"]) await sweepFullbleed(route);
+  await page.screenshot({ path: path.join(output, "fullbleed-more-light.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const route of ["more", "computer", "models", "creation", "settings"]) await sweepFullbleed(route);
+  await page.screenshot({ path: path.join(output, "fullbleed-more-mobile-390.png") });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto(base + "/#settings/appearance");
+  await page.getByRole("button", { name: "深色", exact: true }).click();
+  await page.waitForFunction(() => document.body.dataset.theme === "dark");
+  await page.goto(base + "/#more");
+  await assertUtilityHub(page, "more", "更多");
+  await page.locator("#page-title").hover();
+  const emptySidebarPages = [["models", "模型广场"], ["plugins", "插件"], ["more", "更多"]];
   let currentHash = "#more";
   for (const [index, [id, title]] of emptySidebarPages.entries()) {
     const trigger = page.locator(`#sidebar a[href="#${id}"]`);
@@ -2203,9 +2294,9 @@ try {
     await settingsPage.locator('#sidebar a[href="#workflows"]').hover();
     await settingsPage.getByRole("complementary", { name: "Automation sidebar", exact: true })
       .getByRole("link", { name: "Computer center", exact: true }).click();
-    await assertComingSoon(settingsPage, "computer", "Coming soon");
+    await assertUtilityHub(settingsPage, "computer", "Computer center");
     await settingsPage.locator('#sidebar a[href="#more"]').click();
-    await assertComingSoon(settingsPage, "more", "Coming soon");
+    await assertUtilityHub(settingsPage, "more", "More");
     assert.equal(await settingsPage.locator('#sidebar a[href="#plugins"]').getAttribute("aria-label"), "Plugin extensions");
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
@@ -2260,6 +2351,7 @@ try {
       return result.state?.todos?.some(item => item.title === "首页联调待办已编辑");
     }, undefined, { polling: 150 });
   } finally { await settingsContext.close(); }
+  assert.deepEqual(fullbleedFailures, [], "Full-bleed sweep failures:\n" + fullbleedFailures.join("\n"));
   assert.deepEqual(errors, []);
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
   console.log("Page sidebars passed: global Home, AI Studio, Automation and Data center hover, retained focus and drafts, pinned panel restoration, separate widths, and keyboard and mobile drawer access.");
@@ -2277,6 +2369,9 @@ try {
   console.log("Settings sections passed: grouped navigation, resize persistence, mobile drawer, dedicated pages, shared notification preferences and live account usage.");
   console.log("Plan and quota passed: global sidebar trigger, compact anchored popup, real plan, budget, upgrade, cross-page hover, Escape and narrow layouts.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
+} catch (error) {
+  console.log("::error title=auth-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
+  throw error;
 } finally {
   if (browser) await browser.close();
   if (child.exitCode === null && child.signalCode === null) { const stopped = once(child, "exit"); child.kill(); await stopped; }
