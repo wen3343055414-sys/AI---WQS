@@ -1,3 +1,4 @@
+import { apiUrl } from './api-client.js';
 import { actions, auditNames, bars, blank, btn, card, check, compact, contentTypes, dateTime, esc, flag, go, header, hideSecrets,
   infoRow, inputFilter, latency, logStates, metrics, money, notice, num, options, orderStates, pager, percent, relative, rows,
   selectFilter, statusText, sub, table, tabs, text, tierColors, tiers, today, toggle, toolbar } from './console-ui.js';
@@ -364,10 +365,84 @@ function settings({ data: d, draft: draftState }) {
       setSwitch('channelAlerts', '渠道故障告警', '', draft.settings?.channelAlerts),
       setSwitch('orderAlerts', '大额订单通知', '单笔 > ¥10,000', draft.settings?.orderAlerts),
       setSwitch('riskAlerts', '风控事件推送', '', draft.settings?.riskAlerts),
-    ]) + `<div class="settings-fields"><label>Webhook 地址<input data-alert="webhook" type="url" maxlength="2048" value="${esc(draft.settings?.webhook)}" placeholder="https://"></label>
+    ]) + `<div class="settings-fields"><label>Webhook 地址${draft.settings?.webhookConfigured ? `（已配置 · ${esc(draft.settings.webhookHost)}，留空保留）` : ''}<input data-alert="webhook" type="url" maxlength="2048" value="" placeholder="https://"></label>
+      ${draft.settings?.webhookConfigured ? `<label class="check"><input type="checkbox" data-alert-clear="webhook"${draft.settings.clearWebhook ? ' checked' : ''}>清除已配置的 Webhook 地址</label>` : ''}
       ${small('发送测试消息', 'webhook-test')}</div>`)}</div></div>`;
 }
 
-export const renderers = { overview, users, models, logs, orders, content, marketing, tickets, keys, channels, routing, risk, finance, settings };
+
+const jobStates = { running: ['执行中', 'blue'], success: ['已完成', 'green'], failed: ['失败', 'red'],
+  interrupted: ['已中断', 'amber'], deferred: ['已延期', 'amber'] };
+const jobNames = { start: '启动工作台', stop: '停止工作台', restart: '重启工作台', update: '检查并更新版本',
+  backup: '创建数据库备份', rollback: '回退上一版本', pause: '暂停自动更新', resume: '恢复自动更新' };
+const bytes = value => value == null ? '—' : value >= 1073741824 ? (value / 1073741824).toFixed(2) + ' GB' :
+  value >= 1048576 ? (value / 1048576).toFixed(1) + ' MB' : value >= 1024 ? (value / 1024).toFixed(1) + ' KB' : value + ' B';
+const uptime = seconds => seconds == null ? '—' : seconds >= 86400 ? Math.floor(seconds / 86400) + ' 天 ' + Math.floor(seconds % 86400 / 3600) + ' 小时' :
+  seconds >= 3600 ? Math.floor(seconds / 3600) + ' 小时 ' + Math.floor(seconds % 3600 / 60) + ' 分钟' : Math.max(1, Math.floor(seconds / 60)) + ' 分钟';
+function ops({ data: d, q }) {
+  const health = d.health || {}, config = d.config || {}, audit = d.audit || { rows: [] };
+  const stateFlag = (ok, yes, no) => ok == null ? flag('未知') : flag(ok ? yes : no, ok ? 'green' : 'red');
+  const healthRows = [
+    ['工作台服务', stateFlag(health.application?.healthy, '正常', '异常')],
+    ['Docker', stateFlag(health.dockerAvailable, '可用', '不可用')],
+    ...(health.containers || []).map(item => [`容器 · ${item.service === 'backend' ? '后端' : '前端'}`, flag(item.state === 'running' ? '运行中' : item.state, item.state === 'running' ? 'green' : 'amber')]),
+    ['部署版本', title(health.deployment?.sha ? health.deployment.sha.slice(0, 12) : d.version)],
+    ['管理服务运行', title(uptime(health.admin?.uptimeSeconds))],
+    ['管理服务内存', title(bytes(health.admin?.memoryBytes))],
+    ['工作台数据库', title(bytes(health.databaseBytes))],
+    ['上游渠道', title(`${num(config.channelsEnabled)} 个启用 · ${num(config.channelsFailed)} 故障 · ${num(config.channelsWarning)} 波动`)],
+  ];
+  const configRows = [
+    ['维护模式', config.site ? flag(config.site.maintenance ? '已开启' : '未开启', config.site.maintenance ? 'amber' : 'green') : flag('未知')],
+    ['新用户注册', config.site ? flag(config.site.registration ? '开放' : '关闭', config.site.registration ? 'green' : 'amber') : flag('未知')],
+    ['登录二次验证', flag(config.totp ? '已启用' : '未启用', config.totp ? 'green' : 'amber')],
+    ['Webhook 告警', config.webhookConfigured ? flag('已配置 · ' + config.webhookHost, 'green') : flag('未配置')],
+    ['渠道密钥', title(`${num(config.channelsWithKey)} / ${num(config.channelsTotal)} 个渠道已配置`)],
+  ];
+  const auditRows = (audit.rows || []).map(item => [
+    dateTime(item.time), title(auditNames[item.action] || item.action),
+    flag({ success: '成功', failed: '失败', started: '已开始', deferred: '已延期', interrupted: '已中断' }[item.result] || item.result,
+      item.result === 'success' ? 'green' : item.result === 'failed' ? 'red' : 'amber'),
+    text(item.detail),
+  ]);
+  return header('ops', '服务健康、后台任务、操作审计、管理员会话与数据备份（超级管理员）',
+    btn('↻ 刷新', 'refresh') + go('服务器运维 →', 'settings', { small: true }).replace('href="#settings" data-go="settings"', 'href="/operations"')) +
+    (health.systemError ? notice('服务器状态读取失败：' + health.systemError) : '') +
+    (config.siteError ? notice('站点状态读取失败：' + config.siteError) : '') +
+    `<div class="grid-split stretch section-gap">${card('服务健康', rows(healthRows.map(([label, value]) => infoRow(esc(label), value))))}
+      ${card('配置与安全状态', rows(configRows.map(([label, value]) => infoRow(esc(label), value))),
+        { description: '密钥与 Webhook 只显示配置状态，不回显原文' })}</div>` +
+    card('后台任务', (d.jobs?.length ? rows(d.jobs.map(job => infoRow(
+      `${title(jobNames[job.action] || job.action)}<small class="sub">${dateTime(job.created)} · ${esc(job.message)}</small>`,
+      `<span class="row">${flag(...(jobStates[job.status] || [job.status]))}${['failed', 'interrupted', 'deferred'].includes(job.status)
+        ? small('重试', 'ops-job-retry', job.id) : ''}</span>`))) : blank('暂无后台任务')),
+      { description: '失败、中断或延期的任务可重试；执行中的任务不能安全中断，请等待完成', extra: 'section-gap' }) +
+    table(['时间', '操作', '结果', '详情'], auditRows, {
+      label: '操作审计', empty: '暂无符合条件的审计记录',
+      filters: `<div class="panel-title row spread"><h2>操作审计</h2><div class="row">
+        ${small('登录失败记录', 'ops-audit-login-failures')}${exportButton('导出审计 CSV')}</div></div>` +
+        toolbar([inputFilter('auditQ', '搜索操作 / 详情', q),
+          selectFilter('auditResult', '结果', [['', '全部结果'], ['success', '成功'], ['failed', '失败'], ['started', '已开始'], ['deferred', '已延期'], ['interrupted', '已中断']], q)]),
+      footer: `<div class="footer-row row spread"><span class="sub">共 ${num(audit.total ?? 0)} 条（审计保留最近 1000 条）</span>
+        <div class="row">${btn('上一页', 'ops-audit-page', { id: (audit.page || 1) - 1, disabled: (audit.page || 1) <= 1 })}
+        <span class="sub">第 ${num(audit.page || 1)} / ${num(audit.pages || 1)} 页</span>
+        ${btn('下一页', 'ops-audit-page', { id: (audit.page || 1) + 1, disabled: (audit.page || 1) >= (audit.pages || 1) })}</div></div>`,
+    }) +
+    `<div class="grid-split stretch section-gap">${card('管理员会话',
+      (d.sessions?.length ? rows(d.sessions.map(session => infoRow(
+        `${title(session.name)}<small class="sub">${esc(session.account)} · 登录 ${dateTime(session.startedAt)} · 到期 ${dateTime(session.expiresAt)}</small>`,
+        session.current ? flag('当前会话', 'teal') : small('吊销', 'ops-session-revoke', session.id, 'danger')))) : blank('暂无在线会话')) +
+      `<div class="section-label">${btn('吊销其他全部会话', 'ops-session-revoke-others', { tone: 'danger', disabled: !(d.sessions || []).some(item => !item.current) })}</div>`,
+      { description: '吊销后对应管理员需重新登录' })}
+    ${card('数据备份',
+      (d.backups?.files?.length ? rows(d.backups.files.map(file => infoRow(
+        `${title(file.name)}<small class="sub">${dateTime(file.modifiedAt)} · ${bytes(file.size)}</small>`,
+        `<span class="row"><a class="button small" href="${esc(apiUrl('/api/backups/' + encodeURIComponent(file.name)))}">下载</a>${small('校验', 'ops-backup-verify', file.name)}${small('删除', 'ops-backup-delete', file.name, 'danger')}</span>`)))
+        : blank(d.backups?.error || '暂无备份记录')) +
+      `<div class="section-label">${btn('立即备份', 'backup-start', { disabled: d.jobs?.some(item => item.status === 'running') })}</div>`,
+      { description: '删除至少保留一份；恢复备份请先下载并联系维护流程' })}</div>`;
+}
+
+export const renderers = { overview, users, models, logs, orders, content, marketing, tickets, keys, channels, routing, risk, finance, settings, ops };
 export const pageNotice = data => data.error ? notice(data.error, btn('重试', 'refresh', { small: true })) : '';
 export const describeAudit = auditRow;

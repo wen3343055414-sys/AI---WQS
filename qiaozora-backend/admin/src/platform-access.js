@@ -17,7 +17,7 @@ const compact = buffer => {
 export const memberScopes = ['overview', 'users', 'models', 'logs', 'orders', 'content', 'marketing', 'tickets', 'keys', 'channels', 'routing', 'risk', 'finance'];
 const badAccount = () => new HttpError(400, '请填写有效的管理员账号。');
 const passwordValid = password => typeof password === 'string' && password.length >= 10 && password.length <= 128;
-const owner = { id: 'owner', account: 'admin', name: '管理员', owner: true, scopes: [...memberScopes, 'settings'] };
+const owner = { id: 'owner', account: 'admin', name: '管理员', owner: true, scopes: [...memberScopes, 'settings', 'ops'] };
 
 function totp(secret, step) {
   const time = Buffer.alloc(8);
@@ -115,6 +115,42 @@ export class PlatformAccess {
     const row = this.db.prepare('SELECT * FROM platform_staff WHERE account=? AND hash IS NOT NULL AND enabled=1').get(account);
     const candidate = await this.key(input.password, row?.salt || 'invalid');
     return row && timingSafeEqual(candidate, Buffer.from(row.hash, 'hex')) ? this.public(row) : null;
+  }
+  async changePassword(actor, token, input) {
+    if (!passwordValid(input.password)) throw new HttpError(400, '新密码需要 10–128 个字符。');
+    if (input.password === input.currentPassword) throw new HttpError(400, '新密码不能与当前密码相同。');
+    if (actor.owner) {
+      if (!(await this.store.checkPassword(input.currentPassword))) throw new HttpError(403, '当前密码不正确。');
+      const salt = randomBytes(16).toString('hex'), hash = (await this.key(input.password, salt)).toString('hex');
+      const settings = this.db.prepare('SELECT secret,last_step FROM platform_owner_totp WHERE id=1').get();
+      if (settings.secret) {
+        const step = matchStep(settings.secret, input.code);
+        if (step === null || step <= (settings.last_step ?? -1))
+          throw new HttpError(401, '请输入验证器中当前有效的六位验证码。');
+        this.db.prepare('UPDATE platform_owner_totp SET last_step=? WHERE id=1').run(step);
+      }
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        this.db.prepare('UPDATE owner SET salt=?,hash=? WHERE id=1').run(salt, hash);
+        this.db.prepare('DELETE FROM sessions WHERE hash<>?').run(digest(token));
+        this.store.audit('platform_password_change', 'success', '超级管理员修改管理密码，其他会话已吊销');
+        this.db.exec('COMMIT');
+      } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+      return { ok: true };
+    }
+    const row = this.db.prepare('SELECT * FROM platform_staff WHERE id=? AND hash IS NOT NULL AND enabled=1').get(actor.id);
+    if (!row || !passwordValid(input.currentPassword) ||
+        !timingSafeEqual(await this.key(input.currentPassword, row.salt), Buffer.from(row.hash, 'hex')))
+      throw new HttpError(403, '当前密码不正确。');
+    const salt = randomBytes(16).toString('hex'), hash = (await this.key(input.password, salt)).toString('hex');
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare('UPDATE platform_staff SET salt=?,hash=? WHERE id=?').run(salt, hash, actor.id);
+      this.db.prepare('DELETE FROM platform_staff_sessions WHERE member=? AND hash<>?').run(actor.id, digest(token));
+      this.store.audit('platform_password_change', 'success', actor.name + ' 修改管理密码，其他会话已吊销');
+      this.db.exec('COMMIT');
+    } catch (error) { this.db.exec('ROLLBACK'); throw error; }
+    return { ok: true };
   }
   totpEnabled() { return Boolean(this.db.prepare('SELECT secret FROM platform_owner_totp WHERE id=1').get().secret); }
   totpBegin() {

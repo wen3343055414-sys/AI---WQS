@@ -250,7 +250,7 @@ function riskForm(ctx, existing = null) {
 }
 
 function staffForm(ctx, existing = null) {
-  const editable = Object.entries(pages).filter(([key]) => key !== 'settings');
+  const editable = Object.entries(pages).filter(([key]) => !['settings', 'ops'].includes(key));
   const permissions = `<fieldset class="field-set"><legend>页面权限</legend>${editable.map(([key, [, label]]) => check(key, label, existing?.scopes.includes(key))).join('')}</fieldset>`;
   const controls = existing ? [permissions, check('active', '启用管理员', existing.active)] : [
     field('account', '管理员登录账号'), field('name', '管理员名称'), permissions,
@@ -422,7 +422,7 @@ const operations = {
   'staff-invite': ctx => staffForm(ctx),
   'staff-edit': (ctx, id) => staffForm(ctx, ctx.state.data.staff.find(item => item.id === id)),
   totp,
-  'audit-open': ctx => ctx.modal('全部操作日志', ctx.state.data.audit?.map(describeAudit).join('') || note('暂无操作日志')),
+  'audit-open': ctx => ctx.state.actor.scopes.includes('ops') ? ctx.navigate('ops') : ctx.modal('全部操作日志', ctx.state.data.audit?.map(describeAudit).join('') || note('暂无操作日志')),
   'backup-start': ctx => confirm(ctx, '立即备份', '为工作台数据库创建一致性快照。', async () => {
     const job = await ctx.api('/api/actions', { action: 'backup', confirmation: 'backup' });
     ctx.toast(job.message);
@@ -436,6 +436,35 @@ const operations = {
       (files.length ? files.map(item => `<div class="info-row"><span>${esc(item.name)}<small class="sub">${dateTime(item.modifiedAt)}</small></span>
       <a class="button small" href="${esc(apiUrl('/api/backups/' + encodeURIComponent(item.name)))}">下载</a></div>`).join('') : note(backups?.error || '暂无备份记录')));
   },
+  'ops-job-retry': (ctx, id) => confirm(ctx, '重试后台任务', '重新执行这项失败、中断或延期的任务？', async () => {
+    const result = await write(ctx, 'ops', 'retryJob', { id, confirmation: id });
+    ctx.toast(result.message);
+  }),
+  'ops-session-revoke': (ctx, id) => confirm(ctx, '吊销管理员会话', '吊销后该管理员需要重新登录。', () =>
+    write(ctx, 'ops', 'revokeSession', { id, confirmation: id }), true),
+  'ops-session-revoke-others': ctx => confirm(ctx, '吊销其他全部会话', '除当前会话外，其他管理员会话将全部失效。', async () => {
+    const result = await write(ctx, 'ops', 'revokeOtherSessions', { confirmation: 'revoke-others' });
+    ctx.toast(`已吊销 ${result.removed} 个会话`);
+  }, true),
+  'ops-backup-verify': async (ctx, name) => {
+    const result = await write(ctx, 'ops', 'verifyBackup', { name }, false);
+    ctx.modal('备份校验', note(result.ok ? `完整性校验通过：${name}` : `完整性校验未通过：${result.detail || name}`));
+    await ctx.refresh();
+  },
+  'ops-backup-delete': (ctx, name) => confirm(ctx, '删除备份', `删除备份 ${name}？此操作不可恢复，系统会至少保留一份备份。`, () =>
+    write(ctx, 'ops', 'deleteBackup', { name, confirmation: name }), true),
+  'ops-audit-page': (ctx, page) => { ctx.state.q.auditPage = Number(page); return ctx.refresh(); },
+  'ops-audit-login-failures': ctx => { ctx.state.q = { auditAction: 'login', auditResult: 'failed' }; return ctx.refresh(); },
+  'password-change': ctx => ctx.modal('修改管理密码', fields(
+    field('currentPassword', '当前密码', { type: 'password' }),
+    field('password', '新密码', { type: 'password' }),
+    field('confirmation', '确认新密码', { type: 'password' }),
+    field('code', '二次验证验证码（已启用时填写）', { required: false, length: 6 })),
+  async form => {
+    if (form.password !== form.confirmation) throw new Error('两次新密码输入不一致。');
+    await ctx.api('/api/password', { currentPassword: form.currentPassword, password: form.password, code: form.code || undefined });
+    return () => ctx.toast('管理密码已修改，其他会话已吊销');
+  }, { label: '修改密码' }),
   'webhook-test': ctx => confirm(ctx, '发送测试消息', '向已保存的 Webhook 地址发送一条测试消息。', async () => {
     await write(ctx, 'settings', 'testWebhook', {}, false);
     ctx.toast('Webhook 已接收测试消息');
@@ -526,6 +555,11 @@ export async function exportPage(ctx) {
     records = [['月份', '模型', '调用量', '用户付费收入（元）', '上游成本（元）', '毛利（元）'],
       ...(data.models || []).filter(item => !q.q || (item.name + ' ' + item.provider).toLowerCase().includes(q.q.toLowerCase()))
         .map(item => [data.month, item.name, item.requests, ...[item.income, item.cost, item.profit].map(value => value == null ? '' : (value / 100).toFixed(2))])];
+  } else if (page === 'ops') {
+    const report = await ctx.read('ops', { auditQ: q.auditQ || '', auditResult: q.auditResult || '',
+      auditAction: q.auditAction || '', auditLimit: 1000 });
+    records = [['时间', '操作', '结果', '详情'],
+      ...report.audit.rows.map(row => [dateTime(row.time), auditNames[row.action] || row.action, row.result, row.detail])];
   } else if (Object.hasOwn(exports, page)) {
     const [head, project] = exports[page];
     records = [head];

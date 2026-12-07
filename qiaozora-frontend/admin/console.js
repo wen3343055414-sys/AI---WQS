@@ -318,7 +318,8 @@ function search() {
 function searchResults(term) {
   const key = term.trim().toLowerCase();
   const shortcuts = [['models', '接入模型', 'quick-model'], ['keys', '新建密钥', 'quick-key'],
-    ['overview', '发布公告', 'announce'], ['marketing', '发优惠码', 'quick-coupon'], ['settings', '立即备份', 'search-backup']];
+    ['overview', '发布公告', 'announce'], ['marketing', '发优惠码', 'quick-coupon'], ['settings', '立即备份', 'search-backup'],
+    ['ops', '操作审计', 'quick-ops'], ['ops', '管理员会话', 'quick-ops']];
   const matches = Object.entries(pages).filter(([page, [, label]]) => hasPage(page) && (page.includes(key) || label.toLowerCase().includes(key)));
   const actions = key ? shortcuts.filter(([page, name]) => hasPage(page) && name.includes(key)) : [];
   byId('command-results').innerHTML = matches.map(([page, [, label]]) =>
@@ -327,7 +328,7 @@ function searchResults(term) {
 }
 function profile() {
   modal(state.actor.name, `<p class="sub">${state.actor.owner ? '超级管理员' : '管理员'}</p><div class="row section-label">
-    ${state.actor.owner ? '<a class="button" href="/operations">服务器运维</a>' : ''}${btn('退出登录', 'logout', { tone: 'danger' })}</div>`);
+    ${state.actor.owner ? '<a class="button" href="/operations">服务器运维</a>' : ''}${btn('修改管理密码', 'password-change')}${btn('退出登录', 'logout', { tone: 'danger' })}</div>`);
 }
 function notifications() {
   const { view, broken, failures } = notificationText();
@@ -360,6 +361,7 @@ function applyFilter(key, value, wait = false) {
   clearTimeout(filterTimer);
   state.q[key] = value;
   if (key !== 'page') state.q.page = 1;
+  if (key.startsWith('audit') && key !== 'auditPage') state.q.auditPage = 1;
   state.selected.clear();
   const local = ['models', 'channels', 'marketing'].includes(state.page) || state.page === 'finance' && key === 'q';
   const work = () => local ? render({ keepFocus: true }) : refresh({ keepFocus: true });
@@ -380,6 +382,7 @@ const localActions = {
   'notify-channels': () => navigate('channels'),
   'notify-logs': () => navigate('logs', { status: 'failed' }),
   'search-backup': () => navigate('settings', {}, () => runControl(ctx, 'backup-start')),
+  'quick-ops': () => navigate('ops'),
   logout: () => modal('退出登录', '<p>确定退出管理后台？</p>', async () => { await api('/api/logout', {}); showAuth('login'); }, { label: '退出登录', tone: 'danger' }),
   refresh: async () => { if (dialog.open) dialog.close(); await refresh({ keepFocus: true }); },
   'pause-feed': () => { state.paused = !state.paused; render(); if (!state.paused) return refresh(); },
@@ -424,6 +427,7 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', event => {
   const target = event.target;
+  if (target.dataset.alertClear && state.draft?.settings) state.draft.settings.clearWebhook = target.checked;
   if (target.dataset.filter && target.type !== 'search') applyFilter(target.dataset.filter, target.value);
   if (target.dataset.check) {
     const selection = target.dataset.check === 'all' ? (state.data.rows || []).map(row => String(row.id)) : [target.dataset.check];
@@ -495,7 +499,7 @@ document.addEventListener('keydown', event => {
 setInterval(() => {
   if (!state.actor || document.hidden || dialog.open) return;
   if (state.page === 'overview' || state.page === 'channels' && state.data.probing ||
-      state.page === 'settings' && state.data.jobs?.some(item => item.status === 'running') ||
+      (state.page === 'settings' || state.page === 'ops') && state.data.jobs?.some(item => item.status === 'running') ||
       state.page === 'models' && state.data.probing) {
     void refresh({ silent: true });
   }

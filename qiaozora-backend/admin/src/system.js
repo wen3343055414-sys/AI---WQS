@@ -154,6 +154,35 @@ export class SystemManager {
       throw failure;
     } finally { this.cache = this.taskCache = this.backupCache = null; }
   }
+  async backupTarget(name) {
+    if (!FILE_PATTERN.test(name)) throw new HttpError(400, '备份文件名无效。');
+    const containers = await this.containers();
+    const config = await this.config();
+    const current = await jsonFile(path.join(this.deploymentRoot, 'current.json'), {});
+    const backupData = await this.backups(containers, current);
+    if (!backupData.files.some(file => file.name === name)) throw new HttpError(404, '备份文件不存在。');
+    const backend = containers.find(c => c.service === 'backend');
+    if (!backend) throw new HttpError(404, '未找到数据库所在容器。');
+    return { containers, config, backupData, backend };
+  }
+  async verifyBackup(name) {
+    const { config, backend } = await this.backupTarget(name);
+    if (backend.state !== 'running') throw new HttpError(409, '工作台后端未运行，无法校验备份。');
+    const code = "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('/data/backups/'+process.argv[1],{readOnly:true});const row=db.prepare('PRAGMA integrity_check').get();db.close();console.log(JSON.stringify(row))";
+    const result = await this.run(config.docker, ['--context', config.context, 'exec', backend.id, 'node', '-e', code, name], 60000);
+    const value = JSON.parse(result.stdout);
+    const detail = String(value.integrity_check || value['integrity_check'] || '');
+    return { name, ok: detail === 'ok', detail: detail.slice(0, 200) };
+  }
+  async deleteBackup(name) {
+    const { config, backupData, backend } = await this.backupTarget(name);
+    if (backupData.files.length <= 1) throw new HttpError(409, '至少保留一份备份，不能删除最后一份。');
+    if (backend.state !== 'running') throw new HttpError(409, '工作台后端未运行，无法删除备份。');
+    const code = "const fs=require('node:fs');const file='/data/backups/'+process.argv[1];if(!/^workspace-[A-Za-z0-9-]{10,120}\\.sqlite$/.test(process.argv[1]))process.exit(2);fs.unlinkSync(file)";
+    await this.run(config.docker, ['--context', config.context, 'exec', backend.id, 'node', '-e', code, name], 60000);
+    this.backupCache = null;
+    return { name, deleted: true };
+  }
   async downloadBackup(name) {
     if (!FILE_PATTERN.test(name)) throw new HttpError(400, '备份文件名无效。');
     const containers = await this.containers();
