@@ -1780,92 +1780,9 @@ function modelStatusText() {
   return ["未配置", modelConfig.message || "前往模型广场查看接入状态"];
 }
 function morePage() {
-  const pending = (state.todos || []).filter(task => !task.done).sort(compareTodos);
-  const demoOnly = state.sessions.length - countedSessions().length;
-  const sessionNote = demoOnly ? (language === "en" ? `Saved conversations, excluding ${demoOnly} historical demo` :
-    `已保存的会话（不含 ${demoOnly} 段历史演示）`) : "已保存的会话";
-  const recent = sortedConversations().filter(session => !session.archived).slice(0, 5);
-  const [pluginValue, pluginNote] = pluginStatusText();
-  const [modelValue, modelNote] = modelStatusText();
-  return utilityIntro("更多", "工作台全部功能的入口与当前状态汇总，数字来自本账号的真实工作空间数据。",
-      button("new-chat", t("新对话"), "plus", "btn btn-primary")) +
-    `<div class="utility-hub">
-      <ul class="utility-metrics" aria-label="${t("工作空间状态")}">
-        ${[
-          ["#tasks", "历史对话", "history", countedSessions().length.toLocaleString(language), sessionNote],
-          ["#todo", "待办任务", "list", pending.length.toLocaleString(language), "尚未完成的任务"],
-          ["#projects", "项目", "folder", (state.promptProjects || []).length.toLocaleString(language), "提示词项目"],
-          ["#knowledge", "资料空间", "book", dataCenterMaterialCount(storedDocuments()), "已保存的资料"],
-          ["#models", "当前模型", "orbit", modelValue, modelNote],
-          ["#plugins", "插件扩展", "puzzle", pluginValue, pluginNote],
-        ].map(utilityMetric).join("")}
-      </ul>
-      <div class="utility-groups">
-        ${utilityPanel("创作与对话", "pen", [
-          ["#creation", "AI 创作", "pen", "文案、图像生成与视频脚本"],
-          ["#chat", "AI 对话", "chat", "多模型协作对话"],
-          ["#office", "办公", "briefcase", "文档、表格与演示文件"],
-          ["#copywriting", "文案写作", "pen", ""],
-          ["#image-design", "图像生成", "image", "用已配置的图像模型生成图片"],
-          ["#video-generation", "视频脚本", "video", "撰写分镜与生成提示词"],
-          ["#creative-ideas", "创作灵感", "bulb", ""],
-          ["#prompts", "提示词库", "layers", "保存与复用提示词"],
-          ["#projects", "项目", "folder", "按项目整理提示词"],
-          ["#todo", "任务", "list", "待办与截止日期"],
-        ])}
-        ${utilityPanel("模型与数据", "layers", [
-          ["#models", "模型广场", "orbit", "查看已接入的模型"],
-          ["#usage", "模型用量", "chart", "调用与 Token 统计"],
-          ["#data-center", "数据中心", "layers", "工作空间概览与备份"],
-          ["#knowledge", "资料空间", "book", "文件与对话资料"],
-          ["#tasks", "历史对话", "history", "查找与导出已保存的会话"],
-          ["#recycle-bin", "回收站", "trash", "恢复保留期内的已删除项目"],
-        ])}
-        ${utilityPanel("自动化与扩展", "workflow", [
-          ["#automation", "自动化总览", "workflow", "工作流、定时与触发器汇总"],
-          ["#computer", "电脑操作", "monitor", "连接状态与自动化入口"],
-          ["#agent-collaboration", "可视化多agent协作", "users", ""],
-          ["#schedules", "定时任务", "calendar", ""],
-          ["#triggers", "触发器中心", "bell", ""],
-          ["#run-logs", "执行日志", "list", ""],
-          ["#run-audit", "回放与审计", "history", ""],
-          ["#plugins", "插件扩展", "puzzle", "连接 MCP 工具服务"],
-        ])}
-        ${utilityPanel("账号与设置", "settings", [
-          ["#settings", "设置", "settings", "账号、偏好与数据"],
-          ["#settings/profile", "个人资料", "user", ""],
-          ["#settings/security", "账号安全与登录", "shield", ""],
-          ["#settings/plan", "套餐使用情况", "crown", "套餐与额度"],
-          ["#settings/appearance", "外观", "sun", "浅色、深色、玻璃与系统主题"],
-          ["#settings/language", "语言选择", "languages", ""],
-          ["#settings/notifications", "通知", "bell", ""],
-          ["#settings/data", "数据管理", "layers", "备份与恢复"],
-          ["#settings/help", "使用帮助", "help", ""],
-          ["#settings/version", "版本与更新", "refresh", ""],
-        ])}
-      </div>
-      <div class="utility-groups">
-        <section class="utility-panel" aria-labelledby="more-recent-title">
-          <h2 id="more-recent-title">${icon("history")}${t("最近对话")}</h2>
-          ${recent.length ? `<ul class="utility-rows">${recent.map(session => `<li>
-            <a class="utility-row" href="${conversationHref(session)}">
-              <span><strong>${e(session.title)}</strong></span>
-              <time datetime="${e(session.updatedAt)}">${dateText(session.updatedAt)}</time>
-            </a></li>`).join("")}</ul>`
-            : `<div class="utility-empty">${icon("chat")}<p>${t("暂无对话")}</p>
-              ${button("new-chat", t("新对话"), "plus", "btn btn-tinted")}</div>`}
-        </section>
-        <section class="utility-panel" aria-labelledby="more-todo-title">
-          <h2 id="more-todo-title">${icon("list")}${t("待办任务")}</h2>
-          ${pending.length ? `<ul class="utility-rows">${pending.slice(0, 5).map(task => `<li>
-            <a class="utility-row" href="#todo"><span><strong>${e(task.title)}</strong>
-              ${task.dueDate ? `<small>${e(task.dueDate)}</small>` : ""}</span>
-              <span>${t("查看任务")}</span></a></li>`).join("")}</ul>`
-            : `<div class="utility-empty">${icon("check")}<p>${t("暂无待办任务")}</p>
-              <a class="btn btn-tinted" href="#todo">${icon("plus")}${t("新建任务")}</a></div>`}
-        </section>
-      </div>
-    </div>`;
+  return `<div class="more-coming-soon">
+    <h1 id="page-title" tabindex="-1">${t("敬请期待")}</h1>
+  </div>`;
 }
 function computerPage() {
   const [pluginValue, pluginNote] = pluginStatusText();
@@ -5204,10 +5121,9 @@ window.addEventListener("hashchange", () => {
   projectPromptQuery = "";
   render();
   if (route().page === "models") refreshModelConfig(true);
-  if (["more", "computer"].includes(route().page)) {
-    const hubPage = route().page;
+  if (route().page === "computer") {
     void Promise.allSettled([refreshModelConfig(true), refreshPlugins(true)])
-      .then(() => { if (route().page === hubPage) render(); });
+      .then(() => { if (route().page === "computer") render(); });
   }
   if (["knowledge", "data-center"].includes(route().page)) void refreshMaterials(true);
   if (page === "settings") {
