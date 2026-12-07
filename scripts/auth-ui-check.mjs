@@ -1984,7 +1984,7 @@ try {
     "office", "copywriting", "image-design", "video-generation", "creative-ideas",
     "models", "workflows", "computer", "agent-collaboration", "schedules",
     "triggers", "run-logs", "run-audit", "plugins", "data-center", "usage",
-    "knowledge", "intelligence", "more", "tasks", "recycle-bin",
+    "knowledge", "more", "tasks", "recycle-bin",
     "settings", "settings/profile", "settings/security", "settings/appearance",
     "settings/language", "settings/notifications", "settings/data",
     "settings/plan", "settings/help", "settings/version",

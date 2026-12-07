@@ -59,7 +59,7 @@
 /* 末尾内容区吃满剩余高度，面板不再悬在页面上半部。 */
 .main-fullbleed > :is(
   .settings-grid, .settings-detail, .todo-panel, .material-library,
-  .creation-layout, .data-center-grid, .workspace-studio, .intel-desk,
+  .creation-layout, .data-center-grid, .workspace-studio,
   #model-square-results, #prompt-results, #project-results,
   #document-results, .conversation-list, .plugin-discover,
   .recycle-list, .utility-hub, .empty, .todo-empty
@@ -71,7 +71,6 @@
 .main-fullbleed.main-creation,
 .main-fullbleed.main-data-center,
 .main-fullbleed.main-usage,
-.main-fullbleed.main-intel,
 .main-fullbleed.main-todo,
 .main-fullbleed.main-materials,
 .main-fullbleed.main-chat {
@@ -145,14 +144,12 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 .main-fullbleed .data-center-overview,
-.main-fullbleed .usage-summary,
-.main-fullbleed .intel-metrics {
+.main-fullbleed .usage-summary {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 }
 .main-fullbleed .data-center-grid { align-items: stretch; }
 .main-fullbleed .data-center-panel { height: 100%; }
 .main-fullbleed .usage-insights { align-items: stretch; }
-.main-fullbleed .intel-grid { align-items: stretch; }
 .main-fullbleed .creation-layout { align-items: stretch; }
 .main-fullbleed .creation-form { display: flex; flex-direction: column; }
 .main-fullbleed .creation-form textarea { flex: 1; min-height: 160px; }
@@ -337,8 +334,7 @@ a.utility-row:hover { background: var(--tint); }
   }
   .main-fullbleed .page-intro { flex-wrap: wrap; }
   .main-fullbleed .data-center-overview,
-  .main-fullbleed .usage-summary,
-  .main-fullbleed .intel-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main-fullbleed .usage-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .main-fullbleed .material-items:not([data-view="list"]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

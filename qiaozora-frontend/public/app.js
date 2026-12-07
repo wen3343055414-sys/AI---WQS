@@ -1808,7 +1808,6 @@ function morePage() {
           ["#usage", "模型用量", "chart", "调用与 Token 统计"],
           ["#data-center", "数据中心", "layers", "工作空间概览与备份"],
           ["#knowledge", "资料空间", "book", "文件与对话资料"],
-          ["#intelligence", "信息收集与分析", "globe", "资讯收集与简报"],
           ["#tasks", "历史对话", "history", "查找与导出已保存的会话"],
           ["#recycle-bin", "回收站", "trash", "恢复保留期内的已删除项目"],
         ])}
