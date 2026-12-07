@@ -24,9 +24,11 @@ function readRemembered() {
   } catch { return null; }
 }
 export class AuthDialog {
-  constructor({ request, onAuthenticated }) {
+  constructor({ request, onAuthenticated, onSubmitStart, onSubmitFailed }) {
     this.request = request;
     this.onAuthenticated = onAuthenticated;
+    this.onSubmitStart = onSubmitStart;
+    this.onSubmitFailed = onSubmitFailed;
     this.cancellable = false;
     const remembered = readRemembered();
     this.method = remembered?.method || "account";
@@ -53,6 +55,7 @@ export class AuthDialog {
       }
       if (["register", "login", "recover"].includes(action)) {
         this.capture();
+    this.onSubmitStart?.();
         this.registration = action === "register";
         this.recovery = action === "recover";
         this.render();
@@ -205,6 +208,7 @@ export class AuthDialog {
       button.textContent = "60s 后重试";
       this.error("");
     } catch (error) {
+      this.onSubmitFailed?.();
       this.error(this.friendly(error));
       if (button.isConnected) button.disabled = false;
     }
