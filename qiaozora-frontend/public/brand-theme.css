@@ -236,3 +236,13 @@ body:not([data-theme="dark"]) .product-icon:not(.atlas-brand-icon):not(.atlas-co
 .theme-choice[data-id="dark"] .theme-preview::before {
   background: url("./qiaozora.png") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
 }
+
+/* 副侧栏分组标题颜色跟随主题：去掉白色胶囊衬底与阴影，
+   保留放大加粗，左缘与下方导航图标同列。 */
+.page-sidebar-group-title {
+  padding: 6px 0 7px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+}
