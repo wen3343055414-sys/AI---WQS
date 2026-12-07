@@ -2396,7 +2396,8 @@ function chatSessionActions(session, { room = false, inRow = true } = {}) {
     button("pin-session", t(session.pinned ? "取消置顶" : "置顶会话"), "pin", "btn btn-quiet", target),
     ...(room ? [button("room-favorite", t(session.favorite ? "取消收藏" : "收藏会话"), "star", "btn btn-quiet", target),
       button("room-archive", t(session.archived ? "恢复会话" : "归档会话"), "folder", "btn btn-quiet", target)] : []),
-    button("delete-session", t("删除会话"), "trash", "btn btn-quiet menu-danger", target));
+    button("delete-session", t("删除会话"), "trash", "btn btn-quiet menu-danger", target))
+    .replace("<summary ", '<summary aria-haspopup="menu" aria-expanded="false" ');
 }
 function roomTranscript(session) {
   return MessageList(session, { ...chatMemberTools(), userName: accountView.displayName || t("你") }, chatWelcome(chatSetup(session).mode));
@@ -4434,6 +4435,7 @@ app.addEventListener("toggle", event => {
   const detail = event.target;
   if (!detail.isConnected) return;
   if (detail.matches(".new-chat-list-entry > .row-actions, .room-session-entry > .row-actions")) {
+    detail.querySelector(":scope > summary")?.setAttribute("aria-expanded", String(detail.open));
     fitConversationActions(detail);
     return;
   }
