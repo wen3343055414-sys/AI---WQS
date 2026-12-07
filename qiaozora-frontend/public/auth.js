@@ -24,9 +24,11 @@ function readRemembered() {
   } catch { return null; }
 }
 export class AuthDialog {
-  constructor({ request, onAuthenticated }) {
+  constructor({ request, onAuthenticated, onSubmitStart, onSubmitFailed }) {
     this.request = request;
     this.onAuthenticated = onAuthenticated;
+    this.onSubmitStart = onSubmitStart;
+    this.onSubmitFailed = onSubmitFailed;
     this.cancellable = false;
     const remembered = readRemembered();
     this.method = remembered?.method || "account";
@@ -220,6 +222,7 @@ export class AuthDialog {
       return;
     }
     this.capture();
+    this.onSubmitStart?.();
     const registration = this.registration;
     const method = this.method;
     const payload = registration ? { account: data.account.trim(), email: data.email.trim(), password: data.password }
@@ -246,6 +249,7 @@ export class AuthDialog {
       this.registrationDrafts = {};
       form.reset();
     } catch (error) {
+      this.onSubmitFailed?.();
       this.error(this.friendly(error));
       if (!registration && error.status === 401 && form.isConnected) form.elements.password?.focus();
     } finally {

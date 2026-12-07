@@ -16,14 +16,13 @@
 }
 #workflow-board {
   container-type: inline-size;
-  --flow-cyan: #247b98;
-  --flow-cyan-bg: #e5f6fa;
+  --flow-cyan: var(--cyan-accent);
+  --flow-cyan-bg: var(--cyan-bg);
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
 }
-body[data-theme="dark"] #workflow-board { --flow-cyan: #78d2ec; --flow-cyan-bg: #20374a; }
 .flow-sheet {
   display: flex;
   flex: 1;

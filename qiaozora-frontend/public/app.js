@@ -4413,7 +4413,13 @@ function previewPageSidebar(event) {
     else if (threadsSidebar && !threadsZone) scheduleThreadsPreview();
   }
   const page = hoveredPageSidebar(to);
-  if (page === hoveredPageSidebar(from)) return;
+  if (page === hoveredPageSidebar(from)) {
+    // 重渲染替换鼠标下的触发器时 pointerover 仍是同区域，但先前排的展开
+    // 定时器可能已被清掉；同区域且未展开时重排，避免侧栏悬停不出现。
+    if (!leaving && page && page !== pageSidebarPreview && page !== pageSidebarPinned &&
+        app.querySelector(`#${page}-sidebar`)) scheduleSidebarPreview(page, true);
+    return;
+  }
   clearTimeout(pageSidebarTimer);
   if (page && page === pageSidebarPreview) return;
   if (page && page !== pageSidebarPinned && app.querySelector(`#${page}-sidebar`)) {
