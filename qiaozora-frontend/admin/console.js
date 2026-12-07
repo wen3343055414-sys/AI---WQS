@@ -16,6 +16,12 @@ const invitation = () => /^#activate=([a-f0-9]{64})$/.exec(location.hash)?.[1] |
 let theme;
 try { theme = localStorage.getItem('qiaozora-admin-theme'); } catch { /* Use light when storage is unavailable. */ }
 document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+// 标签页图标跟随管理端主题：浅色用浅色版，深色用原深色版。
+const syncAdminFavicon = () => {
+  const link = document.querySelector('link[rel~="icon"]');
+  if (link) link.href = document.documentElement.dataset.theme === 'dark' ? '/favicon.svg' : '/qiaozora-light.svg';
+};
+syncAdminFavicon();
 
 function sidebar(open) {
   if (mobile.matches) consoleNode.classList.toggle('sidebar-open', open);
@@ -375,6 +381,7 @@ const localActions = {
   theme: () => {
     const name = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = name;
+    syncAdminFavicon();
     try { localStorage.setItem('qiaozora-admin-theme', name); } catch { /* Theme is still applied for this visit. */ }
     shell();
   },

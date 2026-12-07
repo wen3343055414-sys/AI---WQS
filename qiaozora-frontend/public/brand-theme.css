@@ -161,3 +161,21 @@ body[data-theme="dark"] #workflow-board {
 .usage-legend span + span::before { background: #a597ff; }
 .usage-chart:has([data-usage-series="calls"]) .usage-legend span::before { background: var(--cyan-accent); }
 .usage-chart:has([data-usage-series="calls"]) .usage-legend span + span::before { background: var(--pink); }
+
+/* 品牌图标跟随界面主题：浅色主题显示浅色版图标（qiaozora-light.svg，
+   白→星光白底、同一套青蓝紫品红圆环），深色主题保持原深色图标。
+   「系统」由 applyTheme 解析进 body[data-theme]，自动跟随实际深 / 浅。
+   官网 atlas 与登录弹窗是始终深色的表面，其图标保持深色版，
+   与所在界面的实际主题一致。 */
+body:not([data-theme="dark"]) .product-icon:not(.atlas-brand-icon):not(.atlas-core-icon):not(.auth-logo) {
+  content: url("./qiaozora-light.svg");
+}
+
+/* 外观设置预览卡：浅色卡显示浅色图标、深色卡显示深色图标，
+   位置对应侧栏顶部的品牌图标；系统卡为深浅拼图，不放图标。 */
+.theme-choice[data-id="light"] .theme-preview::before {
+  background: url("./qiaozora-light.svg") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
+}
+.theme-choice[data-id="dark"] .theme-preview::before {
+  background: url("./qiaozora.png") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
+}
