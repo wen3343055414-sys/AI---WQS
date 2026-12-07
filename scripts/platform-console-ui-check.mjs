@@ -41,7 +41,7 @@ try {
     assert.equal(await page.locator('#main .notice').count(), 0);
   }
   await page.getByRole('heading', { name: '数据概览', exact: true, level: 1 }).waitFor();
-  assert.equal(await sidebar.locator('a').count(), 14);
+  assert.equal(await sidebar.locator('a').count(), 15);
   await navigate('users', '用户管理');
   await page.getByRole('button', { name: '+ 新增用户' }).click();
   const dialog = page.getByRole('dialog');
@@ -204,6 +204,20 @@ try {
   await page.getByRole('status').filter({ hasText: '系统设置已保存' }).waitFor();
   assert.equal((await client('/api/status')).data.platform.tagline, '平台工作台联调');
   await page.screenshot({ path: path.join(output, 'console-settings.png'), fullPage: true });
+  await navigate('ops', '运维与安全');
+  await page.getByRole('heading', { name: '服务健康', exact: true }).waitFor();
+  await page.getByRole('heading', { name: '操作审计', exact: true }).waitFor();
+  await page.getByRole('heading', { name: '管理员会话', exact: true }).waitFor();
+  await page.getByText('当前会话', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '登录失败记录', exact: true }).click();
+  await page.getByRole('cell', { name: '暂无符合条件的审计记录' }).waitFor();
+  await page.getByRole('button', { name: '↻ 刷新', exact: true }).click();
+  await page.screenshot({ path: path.join(output, 'console-ops.png'), fullPage: true });
+  await page.locator('.profile').click();
+  await dialog.getByRole('button', { name: '修改管理密码', exact: true }).click();
+  await dialog.getByRole('heading', { name: '修改管理密码', exact: true }).waitFor();
+  await dialog.getByLabel('当前密码', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Control+k');
   await dialog.getByRole('searchbox').fill('数据概览');
   await dialog.getByRole('button', { name: '数据概览', exact: true }).click();
@@ -228,7 +242,7 @@ try {
   await page.keyboard.press('Escape');
   assert.ok(adminRequests.some(url => url.includes('/api/v1/console/users')));
   assert.deepEqual(errors, []);
-  console.log('宙桥后台 14 个页面、服务商接入、工作台调用和移动导航验证通过。');
+  console.log('宙桥后台 15 个页面、服务商接入、工作台调用和移动导航验证通过。');
 } finally {
   await browser?.close();
   if (workbenchFrontend) await new Promise(resolve => { workbenchFrontend.close(resolve); workbenchFrontend.closeAllConnections(); });

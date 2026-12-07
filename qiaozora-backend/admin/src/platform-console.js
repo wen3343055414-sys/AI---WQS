@@ -99,18 +99,26 @@ export class PlatformConsole {
     const row = this.db.prepare('SELECT data,revision FROM console_alert_settings WHERE id=1').get();
     return { ...alertDefaults, ...JSON.parse(row.data), revision: row.revision };
   }
+  publicAlerts() {
+    const { webhook, ...rest } = this.alerts();
+    let webhookHost = '';
+    try { webhookHost = webhook ? new URL(webhook).host : ''; } catch { webhookHost = ''; }
+    // The stored address often embeds a secret token; never echo it back.
+    return { ...rest, webhook: '', webhookConfigured: Boolean(webhook), webhookHost };
+  }
   async readSystem() {
     try { return await this.manager.overview(); }
     catch { return null; }
   }
-  async read(section, q) {
+  async read(section, q, token) {
+    if (section === 'ops') return this.readOps(q, token);
     if (section === 'models') return this.models.modelCatalog();
     if (section === 'channels') return this.models.channels();
     if (section === 'routing') return this.models.routing();
     if (section === 'settings') {
       const [source, system] = await Promise.allSettled([this.workbench.request(section), this.readSystem()]);
       return { ...(source.status === 'fulfilled' ? source.value : { error: source.reason.message }),
-        settings: this.alerts(), totp: this.access.totpEnabled(), staff: this.access.members(),
+        settings: this.publicAlerts(), totp: this.access.totpEnabled(), staff: this.access.members(),
         audit: this.store.audits(), backups: system.value?.backups, jobs: this.store.jobs() };
     }
     if (section === 'overview') {
@@ -129,6 +137,7 @@ export class PlatformConsole {
   }
   async write(section, input, actor, token) {
     const { action } = input;
+    if (section === 'ops') return this.writeOps(input, actor, token);
     if (section === 'models') {
       if (action === 'edit') return this.models.edit(input.id, input);
       if (action === 'add') return this.models.add(input);
@@ -176,6 +185,93 @@ export class PlatformConsole {
     }
     throw new HttpError(404, '后台操作不存在。');
   }
+  async readOps(q, token) {
+    const [system, site] = await Promise.allSettled([this.readSystem(), this.workbench.request('settings')]);
+    const overview = system.status === 'fulfilled' ? system.value : null;
+    const channels = this.models.channels().providers;
+    const alerts = this.publicAlerts();
+    const members = new Map(this.access.members().map(member => [member.id, member]));
+    const audit = this.store.auditSearch({
+      q: q.get('auditQ') || '', result: q.get('auditResult') || '', action: q.get('auditAction') || '',
+      page: q.get('auditPage') || 1, limit: q.get('auditLimit') || 20,
+    });
+    return {
+      version: this.version,
+      health: {
+        application: overview?.application || null,
+        dockerAvailable: overview?.docker?.available ?? null,
+        dockerError: overview?.docker?.error || null,
+        containers: (overview?.containers || []).map(({ service, state, status, image }) => ({ service, state, status, image })),
+        deployment: overview?.deployment?.sha ? { sha: overview.deployment.sha, branch: overview.branch } : null,
+        admin: overview?.admin ? { uptimeSeconds: overview.admin.uptimeSeconds, memoryBytes: overview.admin.memoryBytes, revision: overview.admin.revision } : null,
+        host: overview?.host || null,
+        databaseBytes: overview?.backups?.databaseBytes ?? null,
+        scheduler: overview?.scheduler || null,
+        systemError: system.status === 'rejected' ? system.reason.message : overview ? null : '服务器状态暂不可用。',
+      },
+      config: {
+        site: site.status === 'fulfilled' ? { maintenance: site.value.site?.maintenance ?? null, registration: site.value.site?.registration ?? null } : null,
+        siteError: site.status === 'rejected' ? site.reason.message : null,
+        totp: this.access.totpEnabled(),
+        webhookConfigured: alerts.webhookConfigured, webhookHost: alerts.webhookHost,
+        channelsTotal: channels.length,
+        channelsWithKey: channels.filter(item => item.hasApiKey).length,
+        channelsEnabled: channels.filter(item => item.enabled).length,
+        channelsFailed: channels.filter(item => item.status === 'failed').length,
+        channelsWarning: channels.filter(item => item.status === 'warning').length,
+      },
+      jobs: this.store.jobs(20),
+      audit,
+      sessions: this.store.sessionRows(token).map(session => ({
+        ...session,
+        name: session.member === null ? '管理员（超级管理员）' : members.get(session.member)?.name || '已停用管理员',
+        account: session.member === null ? 'admin' : members.get(session.member)?.account || '',
+      })),
+      backups: overview?.backups || { files: [], error: '服务器状态暂不可用。' },
+    };
+  }
+  async writeOps(input, actor, token) {
+    const { action } = input;
+    if (action === 'retryJob') {
+      const job = this.store.job(input.id);
+      if (!job) throw new HttpError(404, '任务不存在。');
+      if (!['failed', 'interrupted', 'deferred'].includes(job.status))
+        throw new HttpError(409, '只有失败、中断或延期的任务可以重试。');
+      if (input.confirmation !== job.id) throw new HttpError(400, '请在确认窗口确认重试。');
+      const id = this.store.createJob(job.action);
+      this.store.audit('platform_ops_job_retry', 'started', actor.name + ' 重试任务 ' + job.action);
+      Promise.resolve().then(() => this.manager.action(job.action))
+        .then(result => this.store.finishJob(id, result.status === 'deferred' ? 'deferred' : 'success', result.message, result.output))
+        .catch(error => this.store.finishJob(id, 'failed', error.message, error.output));
+      return { id, message: '已重新开始执行。' };
+    }
+    if (action === 'revokeSession') {
+      if (input.confirmation !== input.id) throw new HttpError(400, '请在确认窗口确认吊销。');
+      const result = this.store.revokeSession(input.id, token);
+      this.store.audit('platform_ops_session_revoke', 'success', actor.name + ' 吊销管理员会话 ' + input.id);
+      return result;
+    }
+    if (action === 'revokeOtherSessions') {
+      if (input.confirmation !== 'revoke-others') throw new HttpError(400, '请在确认窗口确认吊销。');
+      const result = this.store.revokeOtherSessions(token);
+      this.store.audit('platform_ops_session_revoke', 'success', actor.name + ' 吊销其他全部会话，共 ' + result.removed + ' 个');
+      return result;
+    }
+    if (action === 'verifyBackup') {
+      if (typeof this.manager.verifyBackup !== 'function') throw new HttpError(503, '当前部署不支持备份校验。');
+      const result = await this.manager.verifyBackup(input.name);
+      this.store.audit('platform_ops_backup_verify', result.ok ? 'success' : 'failed', input.name + ' · ' + result.detail);
+      return result;
+    }
+    if (action === 'deleteBackup') {
+      if (input.confirmation !== input.name) throw new HttpError(400, '请在确认窗口确认删除。');
+      if (typeof this.manager.deleteBackup !== 'function') throw new HttpError(503, '当前部署不支持删除备份。');
+      const result = await this.manager.deleteBackup(input.name);
+      this.store.audit('platform_ops_backup_delete', 'success', actor.name + ' 删除备份 ' + input.name);
+      return result;
+    }
+    throw new HttpError(404, '后台操作不存在。');
+  }
   async saveSettings(input) {
     const current = this.alerts(), next = {};
     if (this.saving || !input.settings || current.revision !== input.settings.revision) throw new HttpError(409, '设置已变化，请刷新后重试。');
@@ -183,13 +279,15 @@ export class PlatformConsole {
       if (typeof input.settings[key] !== 'boolean') throw new HttpError(400, '告警设置无效。');
       next[key] = input.settings[key];
     }
-    next.webhook = parseWebhook(input.settings.webhook)?.href || '';
+    const supplied = typeof input.settings.webhook === 'string' ? input.settings.webhook.trim() : '';
+    next.webhook = input.settings.clearWebhook === true ? '' :
+      supplied ? parseWebhook(supplied).href : current.webhook;
     this.saving = true;
     try {
       if (input.site) await this.workbench.request('settings', null, { ...input.site, action: 'save' });
       this.db.prepare('UPDATE console_alert_settings SET data=?,revision=revision+1 WHERE id=1').run(JSON.stringify(next));
       this.store.audit('platform_settings_save', 'success', '保存系统设置');
-      return this.alerts();
+      return this.publicAlerts();
     } finally {
       this.saving = false;
     }

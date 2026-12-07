@@ -190,10 +190,12 @@ export function createAdminServer({ root = ROOT, settings, store = new AdminStor
           response.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`);
           return send(200, { ok: true });
         }
+        if (pathname === '/api/password' && request.method === 'POST')
+          return send(200, await access.changePassword(actor, token, await body(request)));
         const consoleSection = /^\/api\/console\/([a-z]+)$/.exec(pathname)?.[1];
         if (consoleSection) {
           if (!actor.scopes.includes(consoleSection)) throw new HttpError(403, '当前管理员没有这个页面的权限。');
-          if (request.method === 'GET') return send(200, await platform.read(consoleSection, url.searchParams));
+          if (request.method === 'GET') return send(200, await platform.read(consoleSection, url.searchParams, token));
           if (request.method === 'POST') return send(200, await platform.write(consoleSection, await body(request, 30000), actor, token));
           throw new HttpError(405, '不支持此请求方法。');
         }

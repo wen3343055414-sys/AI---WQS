@@ -81,6 +81,47 @@ export class AdminStore {
     this.db.exec('DELETE FROM audit WHERE id NOT IN (SELECT id FROM audit ORDER BY id DESC LIMIT 1000)');
   }
   audits() { return this.db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 40').all(); }
+  auditSearch({ q = '', result = '', action = '', page = 1, limit = 20 } = {}) {
+    const term = String(q).slice(0, 200), size = Math.min(1000, Math.max(1, Number(limit) || 20));
+    const current = Math.max(1, Number(page) || 1);
+    const where = `WHERE (?='' OR instr(lower(action),lower(?)) OR instr(lower(detail),lower(?)) OR instr(lower(result),lower(?)))
+      AND (?='' OR result=?) AND (?='' OR action=?)`;
+    const args = [term, term, term, term, result, result, action, action];
+    const total = this.db.prepare(`SELECT COUNT(*) AS n FROM audit ${where}`).get(...args).n;
+    const rows = this.db.prepare(`SELECT * FROM audit ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .all(...args, size, (current - 1) * size);
+    return { rows, total, page: current, pages: Math.max(1, Math.ceil(total / size)), limit: size };
+  }
+  sessionRows(currentToken) {
+    const now = Date.now(), current = currentToken ? digest(currentToken) : '';
+    const ownerRows = this.db.prepare('SELECT hash,expires FROM sessions WHERE expires>?').all(now)
+      .map(row => ({ ...row, member: null }));
+    const staffRows = this.db.prepare('SELECT hash,expires,member FROM platform_staff_sessions WHERE expires>?').all(now);
+    return [...ownerRows, ...staffRows].map(row => ({
+      id: row.hash.slice(0, 16), member: row.member, current: row.hash === current,
+      // Sessions have a fixed 8-hour lifetime, so the start time is exact.
+      startedAt: new Date(row.expires - 8 * 3600_000).toISOString(),
+      expiresAt: new Date(row.expires).toISOString(),
+    })).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  }
+  revokeSession(id, currentToken) {
+    if (!/^[a-f0-9]{16}$/.test(id || '')) throw new HttpError(400, '会话标识无效。');
+    if (currentToken && digest(currentToken).startsWith(id)) throw new HttpError(409, '不能吊销当前会话，请使用退出登录。');
+    const matches = ['sessions', 'platform_staff_sessions']
+      .flatMap(table => this.db.prepare(`SELECT hash FROM ${table} WHERE substr(hash,1,16)=?`).all(id).map(row => [table, row.hash]));
+    if (!matches.length) throw new HttpError(404, '会话不存在或已过期。');
+    if (matches.length > 1) throw new HttpError(409, '会话标识不唯一，请刷新后重试。');
+    const [[table, hash]] = matches;
+    this.db.prepare(`DELETE FROM ${table} WHERE hash=?`).run(hash);
+    return { id };
+  }
+  revokeOtherSessions(currentToken) {
+    const current = digest(currentToken || '');
+    const removed = this.db.prepare('DELETE FROM sessions WHERE hash<>?').run(current).changes +
+      this.db.prepare('DELETE FROM platform_staff_sessions WHERE hash<>?').run(current).changes;
+    return { removed: Number(removed) };
+  }
+  job(id) { return this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id) || null; }
   createJob(action) {
     if (this.db.prepare("SELECT 1 FROM jobs WHERE status='running'").get()) throw new HttpError(409, '已有操作正在执行，请等待完成。');
     const id = randomBytes(12).toString('hex');
@@ -94,6 +135,6 @@ export class AdminStore {
     this.db.prepare('UPDATE jobs SET status=?, finished=?, message=?, output=? WHERE id=?').run(status, timestamp(), message, String(output).slice(-24000), id);
     this.audit(job.action, status, message);
   }
-  jobs() { return this.db.prepare('SELECT * FROM jobs ORDER BY created DESC LIMIT 12').all(); }
+  jobs(limit = 12) { return this.db.prepare('SELECT * FROM jobs ORDER BY created DESC LIMIT ?').all(Math.min(100, Math.max(1, limit))); }
   close() { this.db.close(); }
 }

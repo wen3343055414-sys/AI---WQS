@@ -1,13 +1,13 @@
 export const pages = {
   overview: ['▦', '数据概览'], users: ['◉', '用户管理'], models: ['⊙', '模型管理'], logs: ['≡', 'API 调用日志'],
   orders: ['▭', '订单与套餐'], content: ['✦', '内容管理'], marketing: ['🎁', '营销中心'], tickets: ['✉', '工单客服'],
-  keys: ['🔑', 'API 密钥管理'], channels: ['⇄', '上游渠道监控'], routing: ['↝', '智能路由'], risk: ['♧', '风控中心'],
+  keys: ['🔑', 'API 密钥管理'], channels: ['⇄', '上游渠道监控'], routing: ['↝', '智能路由'], risk: ['♧', '风控中心'], ops: ['⛨', '运维与安全'],
   finance: ['¥', '财务统计'], settings: ['⚙︎', '系统设置'],
 };
 export const groups = [
   ['总览', ['overview']],
   ['运营管理', ['users', 'models', 'logs', 'orders', 'content', 'marketing', 'tickets']],
-  ['开发者与运维', ['keys', 'channels', 'routing', 'risk']],
+  ['开发者与运维', ['keys', 'channels', 'routing', 'risk', 'ops']],
   ['财务与系统', ['finance', 'settings']],
 ];
 export function navItem(key, active, count) {
@@ -144,4 +144,7 @@ export const auditNames = { setup: '初始化管理后台', login: '管理员登
   platform_users_block: '调整用户状态', platform_users_create: '新增用户', platform_users_access: '调整额度',
   platform_marketing_publish: '新建推送', platform_marketing_coupon: '新建优惠码', platform_risk_rule: '更新风控规则',
   platform_risk_review: '复核风控事件', platform_risk_blacklist: '更新黑名单', platform_webhook_test: '发送测试消息',
+  platform_password_change: '修改管理密码', platform_ops_job_retry: '重试后台任务',
+  platform_ops_session_revoke: '吊销管理员会话', platform_ops_backup_verify: '校验备份完整性',
+  platform_ops_backup_delete: '删除备份', platform_staff_accept: '管理员接受邀请',
 };
