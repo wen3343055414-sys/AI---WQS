@@ -820,7 +820,10 @@ try {
   const assertFullbleed = async (target, route) => {
     await target.waitForFunction(expected => {
       const main = document.querySelector("#main.main-fullbleed");
-      return main?.dataset.route === expected;
+      if (main?.dataset.route !== expected) return false;
+      // 等布局就绪再量几何：枢纽页异步刷新会重渲染，量到零尺寸是时序偶发而非布局问题。
+      const bounds = main.getBoundingClientRect();
+      return bounds.width > 100 && bounds.height > 100;
     }, route.split("/")[0]);
     const geometry = await target.locator("#main").evaluate(element => {
       const bounds = element.getBoundingClientRect();
