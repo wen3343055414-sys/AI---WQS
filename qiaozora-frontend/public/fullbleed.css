@@ -48,7 +48,8 @@
   scrollbar-width: thin;
 }
 .main-fullbleed > * {
-  flex: none;
+  /* 只禁止收缩以便主区内部滚动；各页原有的 flex-grow（如对话区）保持不变。 */
+  flex-shrink: 0;
   min-width: 0;
 }
 .main-fullbleed > .sync-banner {

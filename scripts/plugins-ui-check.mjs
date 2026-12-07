@@ -575,8 +575,9 @@ try {
   const inspector = board.locator('#flow-node-settings');
   await page.waitForFunction(() => {
     const editor = document.querySelector('.flow-sheet').getBoundingClientRect();
-    const top = document.querySelector('.topbar').getBoundingClientRect();
-    return Math.abs(editor.left - top.left) < 2 && Math.abs(editor.right - innerWidth) < 2 &&
+    const workspace = document.querySelector('.workspace').getBoundingClientRect();
+    return Math.abs(editor.left - workspace.left) < 2 && Math.abs(editor.top - workspace.top) < 2 &&
+      Math.abs(editor.right - innerWidth) < 2 &&
       Math.abs(editor.bottom - innerHeight) < 2;
   });
   const canvasWidth = (await canvas.boundingBox()).width;
