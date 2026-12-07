@@ -4581,6 +4581,8 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("#new-chat-list a") ||
       (threadsSidebar?.mode === "keyboard" && !threadsHoverZone(event.target) && !dialog.contains(event.target))) closeNewChatList();
   const target = event.target.closest("[data-action]");
+  const rowSummary = event.target.closest(".row-actions > summary");
+  if (rowSummary) rowSummary.setAttribute("aria-expanded", String(!rowSummary.parentElement.open));
   if (!event.target.closest("#chat-mention-menu, #message-input, [data-action='chat-open-mention']")) updateMentionMenu(undefined);
   if (event.target.closest(".chat-session-list a") && chatPanel) setChatPanel("", false);
   document.querySelectorAll(".row-actions[open]").forEach(menu => {
