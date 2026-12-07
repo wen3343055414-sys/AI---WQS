@@ -2732,7 +2732,6 @@ function workspaceNavItem([id, label, name], page, primary = false, sidebar = ""
 }
 
 function workspaceSidebar(page) {
-  const home = page === "home";
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
       <button type="button" class="brand brand-toggle" data-action="toggle-sidebar" data-menu-button
@@ -2746,7 +2745,6 @@ function workspaceSidebar(page) {
     </nav>
     <div class="sidebar-bottom">${planQuota.sidebarButton()}<div class="sidebar-settings-wrap">
       ${workspaceNavItem(nav.find(([id]) => id === "settings"), page, true)}
-      ${home ? homeControls.sidebarProfile() : ""}
     </div></div>
   </aside>`;
 }
@@ -4422,7 +4420,10 @@ function previewPageSidebar(event) {
   }
   const page = hoveredPageSidebar(to);
   if (page === hoveredPageSidebar(from)) {
-    if (page && page !== pageSidebarPreview && page !== pageSidebarPinned) scheduleSidebarPreview(page, true);
+    // 重渲染替换鼠标下的触发器时 pointerover 仍是同区域，但先前排的展开
+    // 定时器可能已被清掉；同区域且未展开时重排，避免侧栏悬停不出现。
+    if (!leaving && page && page !== pageSidebarPreview && page !== pageSidebarPinned &&
+        app.querySelector(`#${page}-sidebar`)) scheduleSidebarPreview(page, true);
     return;
   }
   clearTimeout(pageSidebarTimer);
