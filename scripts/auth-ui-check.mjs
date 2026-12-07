@@ -859,8 +859,9 @@ try {
   await dataCenter.getByRole("button", { name: "工作空间备份", exact: true }).click();
   assert.equal(JSON.parse(await readFile(await (await dataDownload).path(), "utf8")).sessions.length, 2);
   await page.screenshot({ path: path.join(output, "data-center-desktop.png") });
-  // 非首页满屏：主区填满侧栏右侧剩余视口（宽到右缘、高到底缘），无横向溢出，
-  // 且不再出现「敬请期待」空页。桌面顶栏隐藏，窄屏顶栏保留菜单按钮占 62px。
+  // 非首页满屏：主区填满侧栏右侧剩余视口（宽到右缘、高到底缘），无横向溢出；
+  // 除用户明确要求只显示大字「敬请期待」的「更多」页外，不出现敬请期待空页。
+  // 桌面顶栏隐藏，窄屏顶栏保留菜单按钮占 62px。
   const assertFullbleed = async (target, route) => {
     // 在等待函数内原子地量几何：枢纽页异步刷新会重渲染换 DOM，
     // 分开等待与测量会量到重渲染瞬间的零尺寸（时序偶发，非布局问题）。
@@ -892,7 +893,10 @@ try {
           workspaceLeft: 0, workspaceRight: 0, innerWidth: 0, innerHeight: 0,
           scrollWidth: 0, clientWidth: 0, documentScrollWidth: 0, comingSoon: false };
     }
-    assert.equal(geometry.comingSoon, false, route + " must not be a coming-soon page");
+    assert.equal(geometry.comingSoon, route.split("/")[0] === "more",
+      route + (route.split("/")[0] === "more"
+        ? " should be the user-requested coming-soon page"
+        : " must not be a coming-soon page"));
     assert.ok(Math.abs(geometry.right - geometry.innerWidth) <= 1,
       `${route} main should reach the right edge: ${JSON.stringify(geometry)}`);
     assert.ok(Math.abs(geometry.bottom - geometry.innerHeight) <= 1,
@@ -920,6 +924,38 @@ try {
       route + " should have real content, not a placeholder");
     await assertFullbleed(target, route);
   };
+  // 「更多」主区域按用户要求全部删除，只剩居中大字「敬请期待」：无卡片/入口/按钮残留。
+  const assertMoreComingSoon = async (target, text = "敬请期待") => {
+    await target.waitForURL("**/#more");
+    await target.locator('#sidebar a[href="#more"][aria-current="page"]')
+      .waitFor({ state: "attached" });
+    const main = target.locator(".main-utility");
+    const heading = main.getByRole("heading", { name: text, exact: true });
+    await heading.waitFor();
+    // 只查敬请期待容器本身：主区顶部可能有全局同步横幅，不属于本页内容。
+    const comingSoon = main.locator(".more-coming-soon");
+    assert.equal((await comingSoon.innerText()).trim(), text,
+      "more main should contain only the coming-soon text");
+    assert.equal(await main.locator(".utility-metric, .utility-link, .utility-panel").count(), 0,
+      "more main should not keep hub cards or links");
+    assert.equal(await comingSoon.locator("button, a").count(), 0,
+      "more coming-soon should not contain buttons or links");
+    const geometry = await heading.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const mainBounds = element.closest(".main").getBoundingClientRect();
+      return {
+        fontSize: parseFloat(getComputedStyle(element).fontSize),
+        centerDx: Math.abs(bounds.left + bounds.width / 2 - (mainBounds.left + mainBounds.width / 2)),
+        centerDy: Math.abs(bounds.top + bounds.height / 2 - (mainBounds.top + mainBounds.height / 2)),
+        mainHeight: mainBounds.height,
+      };
+    });
+    assert.ok(geometry.fontSize >= 40,
+      "more coming-soon text should be large: " + JSON.stringify(geometry));
+    assert.ok(geometry.centerDx <= 2 && geometry.centerDy <= geometry.mainHeight * .15,
+      "more coming-soon text should be centered: " + JSON.stringify(geometry));
+    await assertFullbleed(target, "more");
+  };
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   await assertSidebarGroupTitle("automation", "自动化");
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
@@ -927,7 +963,7 @@ try {
   await computerNav.click();
   await assertUtilityHub(page, "computer", "电脑操作");
   await moreNav.click();
-  await assertUtilityHub(page, "more", "更多");
+  await assertMoreComingSoon(page);
 
   // 办公工作台：无 AI 办公入口，旧 #office/assistant 链接回落办公文件页。
   await page.goto(base + "/#office/assistant");
@@ -946,7 +982,7 @@ try {
   await page.getByRole("button", { name: "列表视图", exact: true }).click();
   assert.equal(await page.getByRole("button", { name: "列表视图", exact: true }).getAttribute("aria-pressed"), "true");
   await page.goto(base + "/#more");
-  await page.getByRole("heading", { name: "更多", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "敬请期待", exact: true }).waitFor();
 
   await automationSidebar.waitFor({ state: "hidden" });
   await hoverSidebarFrom(automationNav, automationSidebar, "#more");
@@ -1028,7 +1064,7 @@ try {
   await page.screenshot({ path: path.join(output, "video-studio.png") });
 
   await moreNav.click();
-  await assertUtilityHub(page, "more", "更多");
+  await assertMoreComingSoon(page);
   await hoverSidebarFrom(automationNav, automationSidebar, "#more");
   assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), automationWidth);
   await page.locator("#page-title").hover();
@@ -1061,7 +1097,7 @@ try {
   });
   await page.screenshot({ path: path.join(output, "home-sidebar-from-usage.png") });
   await moreNav.click();
-  await assertUtilityHub(page, "more", "更多");
+  await assertMoreComingSoon(page);
   await homeSidebar.waitFor({ state: "hidden" });
   await sidebarToggle.click();
   await waitDesktopSidebar(false);
@@ -1841,7 +1877,7 @@ try {
     await automationSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await moreNav.click();
-    await assertUtilityHub(page, "more", "更多");
+    await assertMoreComingSoon(page);
     assert.equal(await page.locator("#more-sidebar").isVisible(), false);
     assert.equal(await page.locator(".main").evaluate(element => element.inert), false);
     if (width === 320) await page.screenshot({ path: path.join(output, "more-mobile-320.png") });
@@ -2082,7 +2118,7 @@ try {
   await assertUtilityHub(page, "computer", "电脑操作");
   await page.screenshot({ path: path.join(output, "computer-center-dark.png") });
   await moreNav.click();
-  await assertUtilityHub(page, "more", "更多");
+  await assertMoreComingSoon(page);
   await page.screenshot({ path: path.join(output, "more-dark.png") });
   // 满屏扫查：主侧栏与全部副侧栏按钮进入的非首页路由逐个断言（深色桌面）。
   const fullbleedRoutes = [
@@ -2159,9 +2195,9 @@ try {
   await page.getByRole("button", { name: "深色", exact: true }).click();
   await page.waitForFunction(() => document.body.dataset.theme === "dark");
   await page.goto(base + "/#more");
-  await assertUtilityHub(page, "more", "更多");
+  await assertMoreComingSoon(page);
   await page.locator("#page-title").hover();
-  const emptySidebarPages = [["models", "模型广场", "模型"], ["plugins", "插件", "插件"], ["more", "更多", "更多"]];
+  const emptySidebarPages = [["models", "模型广场", "模型"], ["plugins", "插件", "插件"], ["more", "敬请期待", "更多"]];
   let currentHash = "#more";
   for (const [index, [id, title, group]] of emptySidebarPages.entries()) {
     const trigger = page.locator(`#sidebar a[href="#${id}"]`);
@@ -2486,7 +2522,7 @@ try {
       .getByRole("link", { name: "Computer", exact: true }).click();
     await assertUtilityHub(settingsPage, "computer", "Computer");
     await settingsPage.locator('#sidebar a[href="#more"]').click();
-    await assertUtilityHub(settingsPage, "more", "More");
+    await assertMoreComingSoon(settingsPage, "Coming soon");
     assert.equal(await settingsPage.locator('#sidebar a[href="#plugins"]').getAttribute("aria-label"), "Plugin extensions");
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
