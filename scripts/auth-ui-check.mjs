@@ -2106,6 +2106,17 @@ try {
   };
   await selectTheme("深色");
   assert.equal(await themeChoices.locator('[aria-pressed="true"] .icon').evaluate(icon => getComputedStyle(icon).backgroundImage), siteAccent);
+  // 深色主题为黑灰系：body 近黑炭灰底、导航选中柔和灰底 + 白色指示条，无蓝色调。
+  const darkThemeStyle = await page.evaluate(() => {
+    const body = getComputedStyle(document.body);
+    const active = getComputedStyle(document.querySelector("#sidebar a.nav-link.active"));
+    return { bg: body.backgroundColor, text: body.color, navBg: active.backgroundColor, navShadow: active.boxShadow };
+  });
+  assert.equal(darkThemeStyle.bg, "rgb(20, 20, 20)", "Dark theme background is near-black gray");
+  assert.equal(darkThemeStyle.text, "rgb(242, 242, 242)", "Dark theme text is near-white");
+  assert.equal(darkThemeStyle.navBg, "rgb(44, 44, 44)", "Dark theme active nav uses soft gray tint");
+  assert.match(darkThemeStyle.navShadow, /rgb\(242, 242, 242\)/,
+    "Dark theme active nav indicator bar is white, not cyan");
   await dataCenterNav.click();
   await dataCenterTitle.hover();
   await dataCenterSidebar.waitFor({ state: "hidden" });
