@@ -1,11 +1,13 @@
 import { apiFetch, apiUrl } from "./api-client.js";
 import { setUiLanguage, t } from "./locale.js";
+import { syncProductFavicon } from "./brand.js";
 
 const params = new URLSearchParams(location.search);
 const id = params.get("id") || "";
 const language = params.get("lang") === "en" ? "en" : "zh-CN";
 const theme = params.get("theme") === "dark" ? "dark" : "light";
 document.body.dataset.theme = theme;
+syncProductFavicon(theme);
 document.documentElement.lang = language;
 setUiLanguage(language);
 for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);

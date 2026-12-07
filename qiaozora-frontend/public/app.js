@@ -43,7 +43,7 @@ import {
 import { WorkspaceSync } from "./sync.js";
 import { activeWorkspace, documentKind, restoreError, restoreRecycleItem, takeRecycleItem, visibleRecycleItems } from "./recycle-bin-core.js";
 import { RecycleBinView } from "./recycle-bin.js";
-import { PRODUCT_NAME, productIcon, productWordmark } from "./brand.js";
+import { PRODUCT_NAME, productIcon, productWordmark, syncProductFavicon } from "./brand.js";
 import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
@@ -849,6 +849,7 @@ function applyTheme() {
         ? "dark"
         : "light"
       : state.settings.theme;
+  syncProductFavicon(document.body.dataset.theme);
 }
 const dateOptions = { month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai" };
 const shortDate = new Intl.DateTimeFormat("zh-CN", dateOptions);
@@ -2792,7 +2793,7 @@ function render() {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
   const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", office: " main-office", computer: " main-utility", more: " main-utility" }[page] || "";
-  // 首页冻结：只有非首页路由带满屏类名，首页与首页副侧栏外观不变。
+  // 满屏层只作用于非首页路由：首页不带满屏类名，首页增强层（home-enhance）不受影响。
   const fullbleed = page !== "home";
   applyTheme();
   setUiLanguage(state.settings.language);

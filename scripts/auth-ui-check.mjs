@@ -2001,16 +2001,19 @@ try {
   };
   for (const route of fullbleedRoutes) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-settings-version-dark.png") });
-  // 首页冻结：不带满屏类名，横幅 / 常用功能 / 最近对话 / 待办任务区块不变。
+  // 首页（#98 优化后）：满屏层不作用于首页路由，不带满屏类名；
+  // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问 / 今日概览」，
+  // 横幅 / 常用功能 / 最近对话 / 待办任务区块保留。
   await page.goto(base + "/#home");
   await page.locator(".home-hero").waitFor();
   assert.equal(await page.locator("#main.main-fullbleed").count(), 0);
   assert.equal(await page.locator(".workspace-fullbleed").count(), 0);
-  for (const selector of [".home-hero", ".home-shortcuts", "#home-recent-title", "#home-pending-title"]) {
+  for (const selector of [".home-hero", ".home-shortcuts", "#home-recent-title", "#home-pending-title",
+    ".home-greeting", ".home-quick", ".home-overview"]) {
     assert.equal(await page.locator(selector).count(), 1, "Home should keep " + selector);
   }
-  assert.equal(await page.locator("#main").evaluate(element => getComputedStyle(element).maxWidth), "1420px",
-    "Home main column should keep its original width");
+  assert.equal(await page.locator("#main").evaluate(element => getComputedStyle(element).maxWidth), "none",
+    "Home main column should stay full-bleed after the home enhancement");
   // 浅色主题抽查 + 窄屏抽查，之后恢复深色桌面供后续检查。
   await page.goto(base + "/#settings/appearance");
   await page.getByRole("button", { name: "浅色", exact: true }).click();
