@@ -119,6 +119,7 @@ try {
     await form.getByRole('button', { name: '新建会话', exact: true }).click();
     await root.getByRole('heading', { name: title, exact: true }).waitFor();
     assert.equal(await root.locator('.chat-mode-switch, .chat-starters').count(), 0);
+    assert.equal(await root.locator('.chat-quick-prompts .chat-starter').count(), 4);
     assert.equal(await root.locator('.chat-header .row-actions').count(), mode === 'collaborate' ? 1 : 0);
     assert.equal(await composer.locator('select, [data-action="attach"], [data-action="plugin-picker"], [data-action="room-option"]').count(), 0);
   };
