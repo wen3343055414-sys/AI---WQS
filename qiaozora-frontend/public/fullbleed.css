@@ -62,7 +62,7 @@
   .creation-layout, .data-center-grid, .workspace-studio,
   #model-square-results, #prompt-results, #project-results,
   #document-results, .conversation-list, .plugin-discover,
-  .recycle-list, .utility-hub, .empty, .todo-empty
+  .recycle-list, .utility-hub, .more-coming-soon, .empty, .todo-empty
 ) {
   flex: 1 0 auto;
 }
@@ -178,6 +178,28 @@
 
 /* ---------- 更多 / 电脑操作枢纽页 ---------- */
 .main-fullbleed.main-utility { padding-block-start: clamp(18px, 2.4vw, 34px); }
+/* 「更多」主区域按用户要求只剩大字「敬请期待」：满屏居中，品牌渐变字。 */
+.more-coming-soon {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  text-align: center;
+}
+.more-coming-soon h1 {
+  margin: 0;
+  max-width: 100%;
+  padding-inline: 12px;
+  font-size: clamp(48px, 10vw, 96px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: .12em;
+  overflow-wrap: anywhere;
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 10px 34px color-mix(in srgb, var(--brand-violet) 38%, transparent));
+}
 .utility-intro { margin-bottom: 18px; }
 .utility-intro > div { min-width: 0; }
 .utility-intro > .btn { flex: none; }
