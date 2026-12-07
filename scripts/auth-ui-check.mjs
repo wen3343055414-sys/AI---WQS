@@ -1978,6 +1978,7 @@ try {
   await moreNav.click();
   await assertUtilityHub(page, "more", "更多");
   await page.screenshot({ path: path.join(output, "more-dark.png") });
+  await new Promise(resolve => setTimeout(resolve, 20000)); // stage pre-sweep
   // 满屏扫查：主侧栏与全部副侧栏按钮进入的非首页路由逐个断言（深色桌面）。
   const fullbleedRoutes = [
     "creation", "chat", "new-chat", "todo", "projects", "prompts",
@@ -2027,7 +2028,6 @@ try {
   await page.goto(base + "/#more");
   await assertUtilityHub(page, "more", "更多");
   await page.locator("#page-title").hover();
-  await new Promise(resolve => setTimeout(resolve, 7000)); // stage A
   const emptySidebarPages = [["models", "模型广场"], ["plugins", "插件"], ["more", "更多"]];
   let currentHash = "#more";
   for (const [index, [id, title]] of emptySidebarPages.entries()) {
@@ -2101,7 +2101,6 @@ try {
   await page.keyboard.press("Escape");
   await settingsSidebar.waitFor({ state: "hidden" });
   await page.goto(base + "/#more");
-  await new Promise(resolve => setTimeout(resolve, 11000)); // stage B
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
   await openCreationLink(projectsLink);
   await page.locator(".prompt-project-card").first().waitFor();
@@ -2194,7 +2193,6 @@ try {
   await resizeHandle.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1440, height: 960 });
   await waitDesktopSidebar(true, 335);
-  await new Promise(resolve => setTimeout(resolve, 13000)); // stage C
 
   await selectTheme("浅色");
   await homeNav.hover();
@@ -2291,7 +2289,6 @@ try {
     await assertUtilityHub(settingsPage, "computer", "Computer center");
     await settingsPage.locator('#sidebar a[href="#more"]').click();
     await assertUtilityHub(settingsPage, "more", "More");
-    await new Promise(resolve => setTimeout(resolve, 17000)); // stage D
     assert.equal(await settingsPage.locator('#sidebar a[href="#plugins"]').getAttribute("aria-label"), "Plugin extensions");
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
