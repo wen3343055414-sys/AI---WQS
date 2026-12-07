@@ -763,3 +763,5 @@
   .main-settings :is(.btn, .account-setting, .settings-link-row, .theme-choice,
     .settings-overview-link):hover { transform: none; }
 }
+.main-settings .settings-inbox .home-notice-list li + li { border-top: 0; }
+.main-settings .settings-grid .settings-version .setting-row { flex: 1; align-items: center; }
