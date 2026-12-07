@@ -85,8 +85,8 @@
 }
 .main-fullbleed .settings-detail-panels > .settings-card { height: 100%; }
 .main-fullbleed .settings-grid {
+  /* 设置总览是命名区域两列布局，原样铺满即可，不用 auto-fit 增列。 */
   align-content: start;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
 }
 .main-fullbleed .workspace-studio {
   width: 100%;
@@ -121,9 +121,6 @@
 .main-fullbleed .chat-center .chat-transcript,
 .main-fullbleed .chat-center .room-composer {
   max-width: min(1180px, 100%);
-}
-.main-fullbleed .chat-transcript {
-  max-width: min(1080px, 100%);
 }
 
 /* ---------- 内容网格随宽度伸展，宽屏多列 ---------- */
@@ -185,6 +182,8 @@
 /* ---------- 更多 / 电脑操作中心枢纽页 ---------- */
 .main-fullbleed.main-utility { padding-block-start: clamp(18px, 2.4vw, 34px); }
 .utility-intro { margin-bottom: 18px; }
+.utility-intro > div { min-width: 0; }
+.utility-intro > .btn { flex: none; }
 .utility-intro p { color: var(--muted); font-size: 13px; margin-top: 6px; max-width: 72ch; }
 .utility-hub {
   display: grid;
@@ -337,6 +336,12 @@ a.utility-row:hover { background: var(--tint); }
     padding: 0;
   }
   .main-fullbleed .page-intro { flex-wrap: wrap; }
+  .main-fullbleed .data-center-overview,
+  .main-fullbleed .usage-summary,
+  .main-fullbleed .intel-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main-fullbleed .material-items:not([data-view="list"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .utility-groups { grid-template-columns: minmax(0, 1fr); }
   .server-access { width: calc(100vw - 20px); }
 }

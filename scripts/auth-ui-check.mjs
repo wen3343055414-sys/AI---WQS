@@ -1989,10 +1989,17 @@ try {
     "settings/language", "settings/notifications", "settings/data",
     "settings/plan", "settings/help", "settings/version",
   ];
-  for (const route of fullbleedRoutes) {
+  const fullbleedFailures = [];
+  const sweepFullbleed = async route => {
     await page.goto(base + "/#" + route);
-    await assertFullbleed(page, route);
-  }
+    try {
+      await assertFullbleed(page, route);
+    } catch (error) {
+      fullbleedFailures.push(route + ": " + error.message);
+      await page.screenshot({ path: path.join(output, "fullbleed-fail-" + route.replaceAll("/", "-") + ".png") });
+    }
+  };
+  for (const route of fullbleedRoutes) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-settings-version-dark.png") });
   // 首页冻结：不带满屏类名，横幅 / 常用功能 / 最近对话 / 待办任务区块不变。
   await page.goto(base + "/#home");
@@ -2008,16 +2015,10 @@ try {
   await page.goto(base + "/#settings/appearance");
   await page.getByRole("button", { name: "浅色", exact: true }).click();
   await page.waitForFunction(() => document.body.dataset.theme === "light");
-  for (const route of ["models", "more", "computer", "settings/plan"]) {
-    await page.goto(base + "/#" + route);
-    await assertFullbleed(page, route);
-  }
+  for (const route of ["models", "more", "computer", "settings/plan"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-light.png") });
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const route of ["more", "computer", "models", "creation", "settings"]) {
-    await page.goto(base + "/#" + route);
-    await assertFullbleed(page, route);
-  }
+  for (const route of ["more", "computer", "models", "creation", "settings"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-mobile-390.png") });
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto(base + "/#settings/appearance");
@@ -2341,6 +2342,7 @@ try {
       return result.state?.todos?.some(item => item.title === "首页联调待办已编辑");
     }, undefined, { polling: 150 });
   } finally { await settingsContext.close(); }
+  assert.deepEqual(fullbleedFailures, [], "Full-bleed sweep failures:\n" + fullbleedFailures.join("\n"));
   assert.deepEqual(errors, []);
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
   console.log("Page sidebars passed: global Home, AI Studio, Automation and Data center hover, retained focus and drafts, pinned panel restoration, separate widths, and keyboard and mobile drawer access.");
