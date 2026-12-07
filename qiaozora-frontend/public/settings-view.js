@@ -99,8 +99,8 @@ export class SettingsView {
   }
 
   backupActions() {
-    return this.button("export-all", t("数据备份"), "download", "btn btn-tinted") +
-      this.button("import-backup", t("数据上传"), "upload");
+    return this.button("export-all", t("工作空间备份"), "download", "btn btn-tinted") +
+      this.button("import-backup", t("恢复工作空间备份"), "upload");
   }
 
   dataOverview() {
@@ -127,7 +127,7 @@ export class SettingsView {
         ${this.icon(icon)}<span><strong>${t(label)}</strong><small>${t(description)}</small></span>${this.icon("chevron")}</a>`).join("")}</div>
     </section><section class="settings-card" aria-labelledby="backup-settings-title">
       <h2 id="backup-settings-title">${this.icon("download")}${t("备份与恢复")}</h2>
-      <p>${t("下载工作空间的 JSON 备份，或上传备份并确认恢复。")}</p>
+      <p>${t("下载工作空间的 JSON 备份，或上传备份并确认恢复。备份不含回收站、账号、套餐、订单、用量、插件凭据、办公文件和资料原文件。")}</p>
       <div class="settings-actions">${this.backupActions()}</div>${backupInput}
     </section>`;
   }
@@ -158,7 +158,7 @@ export class SettingsView {
     if (!panel || panel.dataset.state === "loading" || (panel.dataset.state && !retry)) return;
     const sync = this.getSync();
     if (!sync?.authenticated) {
-      if (sync?.mode === "local") panel.innerHTML = `<p class="settings-status">${t("登录后可以查看工作台套餐。")}</p>`;
+      panel.innerHTML = `<p class="settings-status">${t("登录后可以查看工作台套餐。")}</p>`;
       return;
     }
     const cycle = sync.authCycle;
@@ -197,6 +197,7 @@ export class SettingsView {
       ["发起新对话", "选择模型并发送消息。工作台会自动保存会话，方便稍后继续。", "new-chat", "新对话"],
       ["连接模型", "在模型广场查看已接入的模型，并通过接入设置管理服务商。", "models", "模型广场"],
       ["管理任务与资料", "在任务中记录待办，在资料空间查找对话生成的文件。", "knowledge", "资料空间"],
+      ["查看模型用量", "在模型用量查看调用次数、Token、成功率与请求明细。", "usage", "模型用量"],
     ];
     return `<section class="settings-card" aria-labelledby="settings-guide-title">
       <h2 id="settings-guide-title">${this.icon("book")}${t("快速入门")}</h2>

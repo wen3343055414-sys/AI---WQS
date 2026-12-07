@@ -41,14 +41,26 @@ function iconGlyph(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name] || ""}</svg>`;
 }
 
-function askHome(text) {
+let pendingHomeQuestion = "";
+
+function askHome(text, form) {
   const start = app.querySelector('.home-hero [data-action="new-chat"]');
-  if (!start) return;
+  const feedback = form?.querySelector(".home-quick-feedback");
+  if (!start) {
+    if (feedback) {
+      feedback.textContent = "未能打开新对话，问题已保留在输入框中，请重试。";
+      feedback.hidden = false;
+    }
+    form?.elements.quick.focus();
+    return;
+  }
+  pendingHomeQuestion = text;
   start.click();
   let tries = 0;
   const fill = () => {
     const input = document.querySelector("#message-input");
     if (input) {
+      pendingHomeQuestion = "";
       input.value = text;
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus();
@@ -56,6 +68,7 @@ function askHome(text) {
       return;
     }
     if (++tries < 40) setTimeout(fill, 100);
+    else if (pendingHomeQuestion === text) location.hash = "#home";
   };
   fill();
 }
@@ -76,13 +89,21 @@ function enhanceHero(hero) {
   form.innerHTML = `
     <input type="text" name="quick" maxlength="20000" autocomplete="off"
       placeholder="直接提问，Enter 发送到新对话…" aria-label="快捷提问">
-    <button type="submit" class="home-quick-send">发送</button>`;
+    <button type="submit" class="home-quick-send">发送</button>
+    <p class="home-quick-feedback" role="status" hidden></p>`;
   form.addEventListener("submit", event => {
     event.preventDefault();
     const text = form.elements.quick.value.trim();
-    if (text) askHome(text);
+    if (text) askHome(text, form);
   });
   content.append(form);
+  if (pendingHomeQuestion) {
+    form.elements.quick.value = pendingHomeQuestion;
+    const feedback = form.querySelector(".home-quick-feedback");
+    feedback.textContent = "未能打开新对话，问题已保留在输入框中，请重试。";
+    feedback.hidden = false;
+    pendingHomeQuestion = "";
+  }
   const chipRow = document.createElement("div");
   chipRow.className = "home-chips";
   for (const [label, prefix] of chips) {
@@ -102,13 +123,17 @@ function enhanceHero(hero) {
 
 function enhanceOverview(main) {
   if (main.querySelector(".home-overview")) return;
-  const recentRows = main.querySelectorAll("#home-recent-title")?.length
-    ? main.querySelectorAll(".home-columns .home-panel:first-child .home-row").length : 0;
-  const pendingRows = main.querySelectorAll(".home-columns .home-panel:last-child .home-row").length;
-  const overdue = main.querySelectorAll(".home-task-date.is-overdue").length;
+  const columns = main.querySelector(".home-columns");
+  const total = name => {
+    const value = Number(columns?.dataset[name]);
+    return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  };
+  const conversationTotal = total("homeConversationTotal");
+  const pendingTotal = total("homePendingTotal");
+  const overdue = total("homeOverdueTotal");
   const stats = [
-    ["chat", "blue", recentRows, "最近对话", "#tasks"],
-    ["list", "green", pendingRows, overdue ? `待办任务 · ${overdue} 已逾期` : "待办任务", "#todo"],
+    ["chat", "blue", conversationTotal, "未归档真实对话", "#tasks"],
+    ["list", "green", pendingTotal, overdue ? `待办任务 · ${overdue} 已逾期` : "待办任务", "#todo"],
     ["orbit", "purple", "广场", "模型广场", "#models"],
     ["chart", "cyan", "用量", "模型用量与额度", "#usage"],
   ];

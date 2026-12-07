@@ -6,7 +6,6 @@ import {
   readState,
   saveState,
   validateState,
-  recordExchange,
   beginChat,
   chatMessages,
   saveTodo,
@@ -17,6 +16,7 @@ import {
   removePromptProject,
   setPromptProjectPrompts,
 } from "../public/core.js";
+import { recordLegacyDemoExchange as recordExchange } from "../../tests/legacy-history-fixture.js";
 
 const memory = () => {
   const entries = new Map();
@@ -32,8 +32,9 @@ test("初始状态不冒充真实任务，各工作空间互不共享引用", ()
   assert.ok(validateState(one));
   assert.equal(one.tasks.length, 0);
   assert.equal(one.sessions.length, 0);
-  one.prompts[0].favorite = false;
-  assert.equal(two.prompts[0].favorite, true);
+  assert.equal(one.prompts[0].favorite, false);
+  one.prompts[0].favorite = true;
+  assert.equal(two.prompts[0].favorite, false);
 });
 
 test("旧工作空间可创建项目，删除项目时保留共享提示词和其他归属", () => {
@@ -74,7 +75,7 @@ test("项目拒绝同名记录和失效的提示词引用", () => {
   assert.equal(validateState(state), false);
 });
 
-test("多轮会话关联演示任务，删除会话时同步清理记录", () => {
+test("历史演示记录仍可读取，删除会话时同步清理记录", () => {
   const state = createInitialState();
   const id = recordExchange(state, "", "写一份工作周报", "办公");
   assert.equal(recordExchange(state, id, "增加下周计划"), id);

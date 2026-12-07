@@ -64,9 +64,10 @@ function shell() {
   consoleNode.querySelector('.top-actions [data-go="settings"]').hidden = !hasPage('settings');
   consoleNode.querySelector('.brand').setAttribute('href', '#' + (hasPage('overview') ? 'overview' : state.actor.scopes[0]));
   consoleNode.querySelector('.brand').dataset.go = hasPage('overview') ? 'overview' : state.actor.scopes[0];
-  consoleNode.querySelector('.bell').classList.toggle('unread', Boolean(broken.length || failures || view.notifications?.length));
+  consoleNode.querySelector('.bell').classList.toggle('unread', Boolean(broken.length || failures));
+  const healthy = view.channels?.filter(item => item.status === 'success').length || 0;
   const status = broken.length ? `<strong>部分渠道异常</strong> · ${esc(broken.map(item => item.name).join('、'))}` :
-    view.channels?.some(item => item.status === 'success') ? '<strong class="ok">渠道运行正常</strong>' : '';
+    healthy ? `<strong class="ok">${healthy} 个渠道正常</strong>` : '';
   const version = view.version && view.version !== 'local' ? view.version.slice(0, 12) : '';
   byId('sidebar-status').innerHTML = status + (version ? `<small>版本 ${esc(version)}</small>` : '') +
     (view.backup ? `<small>上次备份 ${dateTime(view.backup.modifiedAt)}</small>` : '');
@@ -348,6 +349,21 @@ function windowMenu() {
   modal('更多操作', `<div class="row">${btn('刷新当前页面', 'refresh')}${state.actor.owner ? '<a class="button" href="/operations">服务器运维</a>' : ''}
     ${btn('退出登录', 'logout')}</div>`);
 }
+function draftDirty() {
+  if (!state.draft) return false;
+  if (state.page === 'routing') return Boolean(state.data.policy &&
+    JSON.stringify(state.draft) !== JSON.stringify(state.data.policy));
+  if (state.page === 'settings') return Boolean(state.data.settings &&
+    JSON.stringify(state.draft) !== JSON.stringify({ site: state.data.site, settings: state.data.settings }));
+  return false;
+}
+function paintDraftState() {
+  const target = main.querySelector('[data-draft-state]');
+  if (!target) return;
+  const dirty = draftDirty();
+  target.textContent = dirty ? '有未保存修改' : '已保存';
+  target.className = 'tag ' + (dirty ? 'amber' : 'green');
+}
 function updateDraft(changes, redraw = true) {
   if (!state.draft) return;
   Object.assign(state.draft, changes);
@@ -422,19 +438,20 @@ document.addEventListener('input', event => {
   const target = event.target;
   if (target.id === 'command-search') searchResults(target.value);
   if (target.type === 'search' && target.dataset.filter) applyFilter(target.dataset.filter, target.value, true);
-  if (target.dataset.site && state.draft?.site) state.draft.site[target.dataset.site] = target.value;
-  if (target.dataset.alert && state.draft?.settings) state.draft.settings[target.dataset.alert] = target.value;
+  if (target.dataset.site && state.draft?.site) { state.draft.site[target.dataset.site] = target.value; paintDraftState(); }
+  if (target.dataset.alert && state.draft?.settings) { state.draft.settings[target.dataset.alert] = target.value; paintDraftState(); }
   if (target.dataset.weight != null && state.draft?.weights) {
     const weights = [...state.draft.weights];
     weights[Number(target.dataset.weight)] = Number(target.value);
     updateDraft({ weights }, false);
     const total = weights.reduce((a, b) => a + b, 0);
     for (const label of main.querySelectorAll('[data-weight-label]')) label.textContent = (total ? Math.round(weights[Number(label.dataset.weightLabel)] / total * 100) : 0) + '%';
+    paintDraftState();
   }
 });
 document.addEventListener('change', event => {
   const target = event.target;
-  if (target.dataset.alertClear && state.draft?.settings) state.draft.settings.clearWebhook = target.checked;
+  if (target.dataset.alertClear && state.draft?.settings) { state.draft.settings.clearWebhook = target.checked; paintDraftState(); }
   if (target.dataset.filter && target.type !== 'search') applyFilter(target.dataset.filter, target.value);
   if (target.dataset.check) {
     const selection = target.dataset.check === 'all' ? (state.data.rows || []).map(row => String(row.id)) : [target.dataset.check];
@@ -444,7 +461,7 @@ document.addEventListener('change', event => {
     }
     render({ keepFocus: true });
   }
-  if (target.dataset.chain != null && state.draft?.chain) state.draft.chain[Number(target.dataset.chain)] = target.value;
+  if (target.dataset.chain != null && state.draft?.chain) { state.draft.chain[Number(target.dataset.chain)] = target.value; paintDraftState(); }
   if (target.dataset.sim) {
     state.simulation[target.dataset.sim] = target.value;
     retrySimulation();

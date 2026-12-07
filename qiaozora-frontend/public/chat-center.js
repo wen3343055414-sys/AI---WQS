@@ -106,11 +106,11 @@ export function ChatHeader({ title, mode, panel, memberExpanded, members, avatar
 
 export function AgentMemberCard({ member, step, mode, avatar, iconButton, button }) {
   const status = step?.status || (member.ready ? "ready" : "offline");
-  const text = statusLabels[status] || (status === "ready" ? "可用" : "未连接");
+  const text = statusLabels[status] || member.statusLabel || (status === "ready" ? "已配置" : "未配置");
   return `<li class="room-member-card">
     <div class="room-member-identity">${avatar(member.name, member.provider, member.modelKey, member.version || member.name)}
       <div class="chat-member-copy"><strong title="${e(member.name)}">${e(member.name)}</strong>
-        <small title="${e(member.provider)}">${e(member.provider || (member.ready ? "默认服务" : "未连接模型"))}</small></div>
+        <small title="${e(member.provider)}">${e(member.provider || (member.ready ? "默认服务" : member.statusLabel || "未配置"))}</small></div>
       ${iconButton("chat-member-history", "查看 " + member.name + " 的执行记录", "history", `data-id="${e(member.modelKey || "")}"`)}
     </div>
     ${member.version ? `<span class="room-model-version" title="${e(member.version)}">${e(member.version)}</span>` : ""}
@@ -131,7 +131,7 @@ export function AgentMemberPanel({ members, mode, run, progress, avatar, button,
 }
 
 export function AgentMemberCards({ members, mode, run, avatar, button, iconButton, count = members.filter(member => member.ready).length }) {
-  return `<div class="chat-panel-title"><h2>${t("成员")}${members.length ? `<span>${count}/${members.length} 可用</span>` : ""}</h2><div>
+  return `<div class="chat-panel-title"><h2>${t("成员")}${members.length ? `<span>${count}/${members.length} 已配置</span>` : ""}</h2><div>
       ${iconButton("chat-team", mode === "single" ? "选择模型" : "添加成员", "plus")}
       ${button("chat-close-panel", "", "close", "icon-button chat-members-close", 'aria-label="关闭成员" title="关闭成员"')}</div></div>
     ${members.length ? `<ul class="chat-member-list room-member-list">${members.map(member => {

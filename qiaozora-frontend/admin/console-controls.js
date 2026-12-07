@@ -338,7 +338,7 @@ const operations = {
   'content-create': ctx => ctx.modal('新建内容', fields(field('title', '内容标题'), field('kind', '类型', { choices: contentTypes, value: contentTypes[0] }),
     field('author', '作者', { required: false }), field('body', '内容', { lines: 5 })), form => write(ctx, 'content', 'create', form), { label: '提交审核' }),
   'content-detail': (ctx, id) => detailAction(ctx, '内容详情', 'content', 'detail', id, row =>
-    details([['内容', row.title], ['类型', row.kind], ['作者', row.author], ['状态', row.state], ['使用 / 浏览', row.views], ['审核意见', row.note]]) +
+    details([['内容', row.title], ['类型', row.kind], ['作者', row.author], ['状态', row.state], ['浏览', row.views], ['审核意见', row.note]]) +
     `<div class="section-label">${note(row.body)}</div>`),
   'content-approve': (ctx, id) => write(ctx, 'content', 'review', { ids: [id], operation: 'approve' }),
   'content-batch': ctx => confirm(ctx, '批量通过', `通过已选的 ${ctx.state.selected.size} 条待审核内容？`,
@@ -403,7 +403,7 @@ const operations = {
     return write(ctx, 'risk', 'rule', { ...rule, active: !rule.active });
   },
   'risk-seen': ctx => write(ctx, 'risk', 'review', { operation: 'seen' }),
-  'risk-block': (ctx, id) => confirm(ctx, '拦截 / 拉黑', '拦截并将事件对象加入黑名单？',
+  'risk-block': (ctx, id) => confirm(ctx, '拦截 / 拉黑', '拦截并将事件对象加入黑名单？若事件对象是用户账号，将同时封禁该账号并注销其全部登录会话。',
     () => write(ctx, 'risk', 'review', { id, operation: 'block' }), true),
   'risk-allow': (ctx, id) => write(ctx, 'risk', 'review', { id, operation: 'allow' }),
   'risk-unblock': (ctx, id) => confirm(ctx, '移出黑名单', '恢复该对象的访问权限？',
@@ -473,6 +473,7 @@ const operations = {
 
 export async function runControl(ctx, action, id) {
   if (Object.hasOwn(operations, action)) await operations[action](ctx, id);
+  else ctx.toast('此操作不可用，请刷新页面后重试。');
 }
 export async function handleReply(ctx, id, body) {
   await write(ctx, 'tickets', 'update', { id, operation: 'reply', body });
@@ -539,7 +540,7 @@ const exports = {
     row => [dateTime(row.started, 'time'), row.id, row.account, row.model, row.tokens, latency(row.latency), statusText(row)[0]]],
   orders: [['订单号', '用户', '商品', '金额（元）', '支付方式', '下单时间', '状态'],
     row => [row.id, row.account, row.product, row.amount / 100, row.method, dateTime(row.created), orderStates[row.status]?.[0]]],
-  content: [['内容', '类型', '作者', '提交时间', '使用 / 浏览', '状态'],
+  content: [['内容', '类型', '作者', '提交时间', '浏览', '状态'],
     row => [row.title, row.kind, row.author, dateTime(row.created), row.views, row.state]],
   tickets: [['工单号', '标题', '用户', '分类', '优先级', '状态', '创建时间'],
     row => [row.id, row.subject, row.account, row.kind, row.priority, row.state, dateTime(row.created)]],

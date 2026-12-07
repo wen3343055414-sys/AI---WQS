@@ -12,7 +12,7 @@ const symbols = {
   arrow: '<path d="M4 12h16m-6-6 6 6-6 6"/>',
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbols[name]}</svg>`;
-const methods = [["account", "账号密码"], ["sms", "手机验证码"], ["email", "邮箱密码"]];
+const allMethods = [["account", "账号密码"], ["sms", "手机验证码"], ["email", "邮箱密码"]];
 
 const rememberedKey = "zhizuotai.auth.preferences.v1";
 function readRemembered() {
@@ -33,7 +33,6 @@ export class AuthDialog {
     const remembered = readRemembered();
     this.method = remembered?.method || "account";
     this.registration = false;
-    this.recovery = false;
     this.remember = Boolean(remembered);
     this.drafts = remembered ? { account: remembered.account, email: remembered.email } : {};
     this.registrationDrafts = {};
@@ -53,10 +52,9 @@ export class AuthDialog {
         this.switchMethod(target.dataset.method);
         this.element.querySelector(`[aria-selected="true"]`)?.focus();
       }
-      if (["register", "login", "recover"].includes(action)) {
+      if (["register", "login"].includes(action)) {
         this.capture();
         this.registration = action === "register";
-        this.recovery = action === "recover";
         this.render();
         this.element.querySelector("input, .auth-recovery-back, [aria-selected='true']")?.focus();
       }
@@ -74,19 +72,23 @@ export class AuthDialog {
     this.element.addEventListener("keydown", event => {
       if (this.busy || !event.target.matches('[role="tab"]') || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
-      const index = methods.findIndex(([key]) => key === this.method);
-      const offset = event.key === "ArrowRight" ? 1 : methods.length - 1;
-      const next = event.key === "Home" ? 0 : event.key === "End" ? methods.length - 1 : (index + offset) % methods.length;
-      this.switchMethod(methods[next][0]);
+      const index = this.methods.findIndex(([key]) => key === this.method);
+      const offset = event.key === "ArrowRight" ? 1 : this.methods.length - 1;
+      const next = event.key === "Home" ? 0 : event.key === "End" ? this.methods.length - 1 : (index + offset) % this.methods.length;
+      this.switchMethod(this.methods[next][0]);
       this.element.querySelector('[aria-selected="true"]')?.focus();
     });
     document.body.append(this.element);
   }
+  get methods() {
+    // Only offer sign-in methods the server actually supports.
+    return allMethods.filter(([key]) => key !== "sms" || this.smsEnabled);
+  }
   open({ register = false, legacyAccount = "", smsEnabled = false, cancellable = false } = {}) {
     this.cancellable = cancellable;
     this.registration = register;
-    this.recovery = false;
     this.smsEnabled = smsEnabled;
+    if (!smsEnabled && this.method === "sms") this.method = "account";
     if (this.drafts.account === undefined && legacyAccount) this.drafts.account = legacyAccount;
     this.render();
     if (!this.element.open) this.element.showModal();
@@ -124,7 +126,7 @@ export class AuthDialog {
     if (form.elements.remember) this.remember = form.elements.remember.checked;
   }
   switchMethod(method) {
-    if (!methods.some(([key]) => key === method)) return;
+    if (!this.methods.some(([key]) => key === method)) return;
     this.capture();
     this.method = method;
     this.render();
@@ -143,13 +145,6 @@ export class AuthDialog {
     </section>`;
   }
   render() {
-    if (this.recovery) {
-      this.element.innerHTML = this.frame(`<header class="auth-heading"><h1 id="auth-title">找回密码</h1></header>
-        <div class="auth-recovery-card">${icon("lock")}<h2>自助找回暂未开放</h2><p>请联系工作台管理员重置密码。</p></div>
-        <button type="button" class="auth-submit auth-recovery-back" data-auth="login"><span>返回登录</span>${icon("arrow")}</button>
-        <p class="auth-switch">没有账号？ <button type="button" class="auth-text-link" data-auth="register">去注册</button></p>`, "recovery");
-      return;
-    }
     const register = this.registration;
     const password = () => this.field("password", "密码", register ? "至少 10 个字符" : "", "password", "lock");
     let fields;
@@ -166,21 +161,15 @@ export class AuthDialog {
         : this.field("account", "账号", "", "text", "user") + password();
     }
     const heading = `<header class="auth-heading"><h1 id="auth-title">${register ? "创建你的账号" : "登录"}</h1></header>`;
-    const tabs = register ? "" : `<div class="auth-tabs" role="tablist" aria-label="登录方式">${methods.map(([key, label]) => `<button type="button" role="tab" id="auth-tab-${key}" aria-controls="auth-form" aria-selected="${this.method === key}" tabindex="${this.method === key ? 0 : -1}" data-auth="method" data-method="${key}">${label}</button>`).join("")}</div>`;
+    const tabs = register ? "" : `<div class="auth-tabs" role="tablist" aria-label="登录方式">${this.methods.map(([key, label]) => `<button type="button" role="tab" id="auth-tab-${key}" aria-controls="auth-form" aria-selected="${this.method === key}" tabindex="${this.method === key ? 0 : -1}" data-auth="method" data-method="${key}">${label}</button>`).join("")}</div>`;
     const options = register || this.method === "sms" ? ""
-      : `<div class="auth-login-options"><label class="auth-remember" for="auth-remember"><input id="auth-remember" name="remember" type="checkbox" ${this.remember ? "checked" : ""} />记住账号</label><button type="button" class="auth-text-link" data-auth="recover">忘记密码？</button></div>`;
+      : `<div class="auth-login-options"><label class="auth-remember" for="auth-remember"><input id="auth-remember" name="remember" type="checkbox" ${this.remember ? "checked" : ""} />记住账号</label><span class="auth-field-hint">忘记密码请联系管理员重置</span></div>`;
     const form = `<form class="auth-form" id="auth-form" ${register ? 'aria-label="注册账号"' : `role="tabpanel" aria-labelledby="auth-tab-${this.method}"`}>
       <div class="auth-fields">${fields}</div>${options}<p class="server-auth-error" id="auth-error" role="alert" aria-live="polite"></p>
       <button type="submit" class="auth-submit"><span>${register ? "注册并登录" : "登录"}</span>${icon("arrow")}</button>
     </form>`;
     const switcher = `<p class="auth-switch">${register ? "已有账号？" : "没有账号？"} <button type="button" class="auth-text-link" data-auth="${register ? "login" : "register"}">${register ? "去登录" : "去注册"}</button></p>`;
-    const smsUnavailable = !register && this.method === "sms" && !this.smsEnabled;
-    const panel = smsUnavailable
-      ? `<section id="auth-form" role="tabpanel" aria-labelledby="auth-tab-sms" class="auth-method-panel">
-          <p>手机验证码登录暂未开通。</p>
-          <button type="button" class="auth-text-link" data-auth="method" data-method="account">使用账号密码</button>
-        </section>`
-      : form;
+    const panel = form;
     this.element.innerHTML = this.frame(heading + tabs + panel + switcher, register ? "register" : this.method);
     this.element.querySelector("form")?.addEventListener("submit", event => this.submit(event));
   }

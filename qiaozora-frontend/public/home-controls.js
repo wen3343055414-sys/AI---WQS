@@ -2,7 +2,6 @@ import { escapeHtml as e } from "./core.js";
 import { language, t } from "./locale.js";
 import { usageDate } from "./usage-core.js";
 
-const spaces = { personal: "个人空间", team: "创作团队空间" };
 const storagePrefix = "qiaozora.home.preferences.v1.";
 const number = value => Number(value).toLocaleString(language);
 const price = cents => new Intl.NumberFormat(language, { style: "currency", currency: "CNY" }).format(cents / 100);
@@ -36,7 +35,7 @@ export class HomeControls {
   }
   clear() {
     this.scope = "";
-    this.prefs = { space: "personal", budget: null, read: [], muted: [] };
+    this.prefs = { budget: null, read: [], muted: [] };
     this.usage = null;
     this.checkedAt = 0;
     this.request = null;
@@ -46,14 +45,13 @@ export class HomeControls {
   }
   preferences() {
     const sync = this.getSync();
-    const scope = sync?.authenticated ? sync.identity : sync?.mode === "local" ? "browser" : "";
+    const scope = sync?.authenticated ? sync.identity : "";
     if (scope === this.scope) return this.prefs;
     this.clear();
     this.scope = scope;
     if (!scope) return this.prefs;
     try {
       const saved = JSON.parse(localStorage.getItem(storagePrefix + scope));
-      if (Object.hasOwn(spaces, saved?.space)) this.prefs.space = saved.space;
       if (validBudget(saved?.budget)) this.prefs.budget = saved.budget;
       if (Array.isArray(saved?.read)) this.prefs.read = saved.read.filter(id => typeof id === "string").slice(0, 100);
       if (Array.isArray(saved?.muted)) this.prefs.muted = Object.keys(noticeKinds).filter(kind => saved.muted.includes(kind));
@@ -66,8 +64,7 @@ export class HomeControls {
       try { localStorage.setItem(storagePrefix + this.scope, JSON.stringify(this.prefs)); } catch { /* Tab state still applies. */ }
     }
   }
-  get space() { return this.preferences().space; }
-  get spaceLabel() { return t(spaces[this.space]); }
+  get spaceLabel() { return t("个人空间"); }
   avatar() {
     const { name, image } = this.getProfile();
     return image ? `<img src="${e(image)}" alt="" width="40" height="40">` : e(Array.from(name)[0] || "我");
@@ -75,14 +72,9 @@ export class HomeControls {
   header() {
     const search = t("搜索模型、对话、智能体、模板…");
     const profile = this.getProfile();
-    return `<div class="home-toolbar" data-home-toolbar="${this.space}">
+    return `<div class="home-toolbar" data-home-toolbar>
       <div class="home-toolbar-actions home-toolbar-leading">
-        <details class="home-dropdown home-space" name="home-toolbar-menu" data-home-menu>
-          <summary class="home-tool" aria-label="${t("切换空间")}"><span class="home-space-dot"></span><strong>${this.spaceLabel}</strong>${this.icon("down")}</summary>
-          <div class="home-menu home-space-menu">${Object.entries(spaces).map(([id, name]) =>
-            `<button type="button" class="home-menu-item" data-home-space="${id}" aria-pressed="${id === this.space}">${t(name)}
-              ${id === this.space ? this.icon("check") : ""}</button>`).join("")}</div>
-        </details>
+        <span class="home-tool home-space-label"><span class="home-space-dot"></span><strong>${this.spaceLabel}</strong></span>
         <button type="button" class="home-tool home-toolbar-search" data-action="open-search" aria-label="${search}">
           ${this.icon("search")}<span>${search}</span><kbd aria-hidden="true">${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></button>
       </div>
@@ -108,7 +100,7 @@ export class HomeControls {
     const used = this.usage?.month === usageDate().slice(0, 7) ? this.usage.count : null;
     const text = used == null ? "—" : number(used);
     const quota = budget ? `${text} / ${number(budget)}` : text;
-    const label = showUsage ? (budget ? "本月用量 / 预算" : "本月已用") : "本月额度";
+    const label = budget ? "本月用量 / 本机预算" : "本月已用";
     return `<div class="home-quota-label"><span>${t(label)}</span><strong>${quota} <small>Token</small></strong></div>
       ${budget && used != null ? `<progress class="home-quota-progress" max="${budget}" value="${Math.min(used, budget)}" aria-label="${t("月度预算使用进度")}"></progress>` :
         `<div class="home-quota-track"></div><small class="home-quota-caption">${t(budget ? "暂无用量数据" : "未设置预算")}</small>`}`;
@@ -171,8 +163,6 @@ export class HomeControls {
     }
   }
   refresh() {
-    const toolbar = this.app.querySelector("[data-home-toolbar]");
-    if (toolbar && toolbar.dataset.homeToolbar !== this.space) { this.render(); return; }
     this.paintNotices();
     this.refreshQuota();
   }
@@ -222,11 +212,19 @@ export class HomeControls {
     return request;
   }
   openPlanDialog() {
+    if (!this.getSync()?.authenticated) {
+      this.openDialog(t("升级套餐"), `<div class="dialog-body home-plan-dialog">
+        <p class="home-plan-status" role="status">${t("登录后可以查看并升级套餐。")}</p>
+        <div class="dialog-actions"><button class="btn btn-primary" type="button" data-home-plan-close>${t("知道了")}</button></div>
+      </div>`, "home-plan-modal");
+      this.dialog.querySelector("[data-home-plan-close]")?.addEventListener("click", () => this.closeDialog());
+      return;
+    }
     this.openDialog(t("升级套餐"), `<div class="dialog-body home-plan-dialog">
       <section data-home-plans aria-live="polite"><p class="home-plan-status">${t("正在读取套餐…")}</p></section>
       <form class="home-budget-form" data-home-budget-form>
-      <h3>${t("本月用量预算")}</h3>
-      <p class="home-plan-status">${t("此预算用于本浏览器的 Token 用量跟踪。")}</p>
+      <h3>${t("本机月度预算")}</h3>
+      <p class="home-plan-status">${t("此预算只保存在当前浏览器，用于 Token 用量跟踪，不会同步到账号。")}</p>
       <div class="home-budget-summary" data-home-budget-summary>${this.quota()}</div>
       <label>${t("月度 Token 预算")}<input class="input" type="number" name="budget" min="1" step="1" max="${Number.MAX_SAFE_INTEGER}"
         value="${this.preferences().budget || ""}" placeholder="${t("留空清除预算")}"></label>
@@ -247,7 +245,7 @@ export class HomeControls {
       this.save({ budget });
       this.paintQuota();
       this.closeDialog();
-      this.toast(t("月度预算已保存"));
+      this.toast(t(budget === null ? "本机月度预算已清除" : "本机月度预算已保存"));
     });
   }
   async loadPlans(panel) {
@@ -265,16 +263,20 @@ export class HomeControls {
       panel.innerHTML = `<h3>${t("可用套餐")}</h3>
         <form data-home-plan-form>
           <div class="home-plan-options">${plans.map(plan => {
-            const status = plan.id === "free" ? t("基础套餐") : pending.has(plan.name) ? t("已有待处理订单") : "";
+            const status = plan.current ? t("当前套餐") : pending.has(plan.name) ? t("已有待处理订单") :
+              plan.id === "free" ? t("基础套餐") : "";
             const tag = status ? "div" : "label";
+            const quota = plan.effectiveQuota == null ? t("不限") : number(plan.effectiveQuota) +
+              (plan.quotaSource === "free-policy" ? `（${t("免费版单日策略")}）` :
+                plan.quotaSource === "account" ? `（${t("账号单独限额")}）` : "");
             return `<${tag} class="home-plan-option">
               ${status ? "" : `<input type="radio" name="planId" value="${e(plan.id)}" required>`}
-              <span><strong>${e(plan.name)}</strong><small>${t("每日调用额度")} · ${plan.quota ? number(plan.quota) : t("不限")}</small>
+              <span><strong>${e(plan.name)}</strong><small>${t("每日调用额度")} · ${quota}</small>
               ${plan.description ? `<small>${e(plan.description)}</small>` : ""}</span>
               <span class="home-plan-value"><strong>${price(plan.amount)}</strong>${status ? `<small>${status}</small>` : ""}</span>
             </${tag}>`;
           }).join("") || `<p class="home-plan-status">${t("暂无已启用的套餐")}</p>`}</div>
-          ${plans.some(plan => plan.id !== "free" && !pending.has(plan.name)) ? `<div class="home-plan-order">
+          ${plans.some(plan => !plan.current && plan.id !== "free" && !pending.has(plan.name)) ? `<div class="home-plan-order">
             <p class="home-plan-status">${t("提交后由工作台管理员确认订单。")}</p>
             <button type="submit" class="btn btn-primary">${t("提交升级订单")}</button></div>` : ""}
           <p class="dialog-error" role="alert"></p>
@@ -306,12 +308,6 @@ export class HomeControls {
   click(event) {
     for (const menu of this.app.querySelectorAll("[data-home-menu][open]")) {
       if (!menu.contains(event.target) || event.target.closest(".home-menu-item")) menu.open = false;
-    }
-    const space = event.target.closest("[data-home-space]")?.dataset.homeSpace;
-    if (Object.hasOwn(spaces, space)) {
-      this.save({ space });
-      this.render();
-      this.app.querySelector(".home-space summary")?.focus({ preventScroll: true });
     }
     const notice = event.target.closest("[data-home-notice]")?.dataset.homeNotice;
     const all = event.target.closest("[data-home-read-all]");

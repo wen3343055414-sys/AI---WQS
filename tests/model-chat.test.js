@@ -7,9 +7,10 @@ import { createServer } from 'node:http';
 import { WorkspaceStore } from '../qiaozora-backend/src/store.js';
 import { ModelClient } from '../qiaozora-backend/src/model-client.js';
 import {
-  createInitialState, recordExchange, beginChat, finishChat, chatMessages, validateState,
+  createInitialState, beginChat, finishChat, chatMessages, validateState,
   beginChatPlan, chatPlanMessages, pendingChatSteps, finishChatPlanStep, failChatPlanStep, retryChatPlanStep,
 } from '../qiaozora-frontend/public/core.js';
+import { recordLegacyDemoExchange as recordExchange } from './legacy-history-fixture.js';
 
 test('real replies persist alongside old demo history, without treating demos as model context', () => {
   const state = createInitialState();
