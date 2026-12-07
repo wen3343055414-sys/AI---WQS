@@ -701,7 +701,7 @@ export class PublicHome {
   }
 
   keydown(event) {
-    if (this.root.hidden) return;
+    if (this.root.hidden || document.querySelector("dialog[open]")) return;
     const palette = this.root.querySelector(".atlas-palette");
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
