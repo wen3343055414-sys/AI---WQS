@@ -1749,13 +1749,19 @@ dialog::backdrop {
   align-items: center;
   padding-inline: 24px;
 }
+/* 分组标题：放大黑字 + 白色到淡紫胶囊衬底，深色底上也清晰；
+   胶囊左缘与下方导航图标同列，标题区高度与分隔线不变。 */
 .page-sidebar-group-title {
   margin: 0;
-  color: color-mix(in srgb, var(--primary) 55%, var(--muted));
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: .14em;
-  line-height: 1.3;
+  padding: 6px 16px 7px;
+  border-radius: 999px;
+  background: linear-gradient(115deg, var(--light-surface) 0%, color-mix(in srgb, var(--brand-pink) 38%, var(--light-surface)) 100%);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--brand-violet) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--light-surface) 90%, transparent);
+  color: #000;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 .sidebar-disclosure { display: flex; margin-inline-start: auto; color: var(--sidebar-label); }
