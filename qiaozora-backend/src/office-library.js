@@ -99,11 +99,16 @@ export class OfficeLibrary {
     if (!row) throw new HttpError(404, "office_missing", "办公文件不存在。");
     return row;
   }
-  checkQuota(userId, extra, adding = false) {
+  usage(userId) {
     const files = this.db.prepare("SELECT count(*) AS count,coalesce(sum(length(data)),0) AS bytes FROM office_files WHERE user_id=?").get(userId);
     const history = this.db.prepare(`SELECT coalesce(sum(length(r.data)),0) AS bytes FROM office_revisions r
       JOIN office_files f ON f.id=r.file_id WHERE f.user_id=?`).get(userId);
-    if (adding && files.count >= FILE_COUNT_LIMIT || files.bytes + history.bytes + extra > ACCOUNT_LIMIT) {
+    return { files: files.count, bytes: files.bytes + history.bytes,
+      maxFiles: FILE_COUNT_LIMIT, maxBytes: ACCOUNT_LIMIT };
+  }
+  checkQuota(userId, extra, adding = false) {
+    const usage = this.usage(userId);
+    if (adding && usage.files >= FILE_COUNT_LIMIT || usage.bytes + extra > ACCOUNT_LIMIT) {
       throw new HttpError(409, "office_quota", "办公空间已达 500 个文件或 512 MB 上限。");
     }
   }
