@@ -341,15 +341,22 @@ try {
       const first = panel.querySelector(".page-sidebar-nav .nav-link");
       const bounds = element.getBoundingClientRect();
       const style = getComputedStyle(element);
+      // 主题前景色：深色星白、浅色深色，解析 --text 变量后与标题计算色比对。
+      const probe = document.createElement("span");
+      probe.style.color = "var(--text)";
+      document.body.append(probe);
+      const themeText = getComputedStyle(probe).color;
+      probe.remove();
       return element.tagName === "H2" && bounds.width > 0 && bounds.height > 0 &&
         bounds.top >= panelBounds.top && Math.abs(bounds.left - panelBounds.left - 24) < 1 &&
         (!nav || bounds.bottom <= nav.getBoundingClientRect().top) &&
         (!first || bounds.bottom <= first.getBoundingClientRect().top) &&
-        // 分组标题放大黑字 + 浅色胶囊衬底：深浅主题与窄屏抽屉都清晰可见。
-        parseFloat(style.fontSize) >= 16 && style.color === "rgb(0, 0, 0)" &&
-        style.backgroundImage.includes("linear-gradient") &&
-        parseFloat(style.borderTopLeftRadius) >= 16;
-    }, kind), `${kind} sidebar group title "${name}" should sit above the navigation items as large black text on a light capsule`);
+        // 分组标题颜色跟随主题：18px 加粗、透明底无阴影，不回退白色胶囊黑字。
+        parseFloat(style.fontSize) === 18 && parseInt(style.fontWeight, 10) >= 700 &&
+        style.color === themeText &&
+        style.backgroundColor === "rgba(0, 0, 0, 0)" && style.backgroundImage === "none" &&
+        style.boxShadow === "none" && parseFloat(style.borderTopLeftRadius) === 0;
+    }, kind), `${kind} sidebar group title "${name}" should sit above the navigation items as 18px bold theme-colored text with no capsule background`);
   };
   const assertCreationGroupTitle = () => assertSidebarGroupTitle("creation", "创作");
   const creationNewChat = creationSidebar.getByRole("button", { name: "新对话", exact: true });
