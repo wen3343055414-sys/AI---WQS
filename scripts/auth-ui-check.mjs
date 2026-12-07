@@ -330,6 +330,22 @@ try {
   const navigationHrefs = ["#home", "#creation", "#models", "#workflows", "#plugins", "#data-center", "#more"];
   const creationNav = page.locator('#sidebar nav a[href="#creation"]');
   const creationSidebar = page.locator("#creation-sidebar");
+  const assertSidebarGroupTitle = async (kind, name) => {
+    const title = page.locator(`#${kind}-sidebar`).getByRole("heading", { name, exact: true });
+    await title.waitFor();
+    assert.ok(await title.evaluate((element, kind) => {
+      const panel = element.closest(`#${kind}-sidebar`);
+      const panelBounds = panel.getBoundingClientRect();
+      const nav = panel.querySelector(".page-sidebar-nav");
+      const first = panel.querySelector(".page-sidebar-nav .nav-link");
+      const bounds = element.getBoundingClientRect();
+      return element.tagName === "H2" && bounds.width > 0 && bounds.height > 0 &&
+        bounds.top >= panelBounds.top && Math.abs(bounds.left - panelBounds.left - 24) < 1 &&
+        (!nav || bounds.bottom <= nav.getBoundingClientRect().top) &&
+        (!first || bounds.bottom <= first.getBoundingClientRect().top);
+    }, kind), `${kind} sidebar group title "${name}" should sit above the navigation items`);
+  };
+  const assertCreationGroupTitle = () => assertSidebarGroupTitle("creation", "创作");
   const creationNewChat = creationSidebar.getByRole("button", { name: "新对话", exact: true });
   const aiChatEntry = creationSidebar.getByRole("link", { name: "AI 对话", exact: true });
   const creationTasks = creationSidebar.getByRole("link", { name: "任务", exact: true });
@@ -638,6 +654,8 @@ try {
   const sidebarSearchScopes = sidebarSearchDialog.getByRole("group", { name: "搜索范围", exact: true });
   const sidebarTitle = homeSidebarHeading.locator(".home-sidebar-title");
   assert.equal(await sidebarTitle.textContent(), "宙桥 QIAOZORA");
+  assert.equal(await homeSidebar.locator(".page-sidebar-group-title").count(), 0,
+    "Home sidebar keeps its product heading instead of a group title");
   assert.equal(await sidebarTitle.locator("img, svg").count(), 0);
   assert.equal(await homeSidebarHeading.getByRole("link").count(), 0);
   assert.ok(await homeSidebarHeading.evaluate(header => {
@@ -794,6 +812,7 @@ try {
   assert.equal(await trendBars.count(), 30);
   assert.equal(await dataCenter.getByRole("button", { name: "最近 30 天", exact: true }).getAttribute("aria-pressed"), "true");
   await hoverSidebarFrom(dataCenterNav, dataCenterSidebar, "#data-center");
+  await assertSidebarGroupTitle("data-center", "数据");
   assert.deepEqual(await dataCenterSidebar.locator("nav .nav-link").evaluateAll(navigationItems), ["#usage"]);
   await assertSidebarAdjoins(dataCenterSidebar);
   const dataCenterWidth = await dragPageSidebar(dataCenterResize, 38);
@@ -877,6 +896,7 @@ try {
     await assertFullbleed(target, route);
   };
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
+  await assertSidebarGroupTitle("workflows", "自动化");
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
     ["#computer", "#workflows", "#agent-collaboration", "#schedules", "#triggers", "#run-logs", "#run-audit"]);
   await computerNav.click();
@@ -991,6 +1011,7 @@ try {
   await homeSidebar.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.querySelector(".creation-hero img")?.naturalWidth === 1200);
   await creationSidebar.waitFor();
+  await assertCreationGroupTitle();
   assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator('#sidebar a:is([href="#chat"], [href="#projects"])').count(), 0);
   assert.deepEqual(await creationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
@@ -1520,7 +1541,7 @@ try {
   assert.ok(await page.getByRole("heading", { name: "原有工作空间记录", exact: true }).isVisible());
 
   await page.locator('#sidebar a[href="#plugins"]').click();
-  await page.getByRole("heading", { name: "插件", exact: true }).waitFor();
+  await page.locator("#main").getByRole("heading", { name: "插件", exact: true }).waitFor();
   assert.equal(await page.locator(".plugin-catalog-card").count(), 2);
   await page.getByRole("heading", { name: "连接插件", exact: true }).waitFor();
   assert.equal(await page.getByText("内置工具", { exact: true }).count(), 0);
@@ -1734,6 +1755,7 @@ try {
     await automationNav.click();
     await page.waitForURL("**/#workflows");
     await computerNav.waitFor();
+    await assertSidebarGroupTitle("workflows", "自动化");
     assert.ok(await computerNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
     await computerNav.click();
     await assertUtilityHub(page, "computer", "电脑操作中心");
@@ -1747,6 +1769,7 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await creationNav.click();
     await creationSidebar.waitFor();
+    await assertCreationGroupTitle();
     assert.ok(await creationNewChat.evaluate(button => document.activeElement === button && document.querySelector(".main").inert));
     assert.ok(await creationSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
     if (width === 320) await page.screenshot({ path: path.join(output, "creation-sidebar-mobile-320.png") });
@@ -1760,6 +1783,7 @@ try {
     await dataCenterNav.click();
     await page.waitForURL("**/#data-center");
     await modelUsageNav.waitFor();
+    await assertSidebarGroupTitle("data-center", "数据");
     assert.ok(await modelUsageNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
     assert.ok(await dataCenterSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
     if (width === 320) await page.screenshot({ path: path.join(output, "data-center-sidebar-mobile.png") });
@@ -1936,7 +1960,7 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await page.waitForFunction(() => document.querySelector("#sidebar").getBoundingClientRect().left >= -0.5);
     await page.locator('#sidebar a[href="#plugins"]').click();
-    await page.getByRole("heading", { name: "插件", exact: true }).waitFor();
+    await page.locator("#main").getByRole("heading", { name: "插件", exact: true }).waitFor();
     assert.equal(await page.locator(".plugin-catalog-card").count(), 2);
     assert.ok(await page.locator(".main").evaluate(element => element.scrollWidth <= element.clientWidth), "Plugins must fit mobile width");
     await page.screenshot({ path: path.join(output, "features-plugins-mobile-" + width + ".png") });
@@ -2026,6 +2050,19 @@ try {
   await page.waitForFunction(() => document.body.dataset.theme === "light");
   for (const route of ["models", "more", "computer", "settings/plan"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-light.png") });
+  await page.goto(base + "/#creation");
+  await creationNav.hover();
+  await creationSidebar.waitFor();
+  await assertCreationGroupTitle();
+  await page.screenshot({ path: path.join(output, "creation-sidebar-light.png") });
+  await page.getByRole("heading", { name: "AI 创作", exact: true }).hover();
+  await creationSidebar.waitFor({ state: "hidden" });
+  await page.locator('#sidebar a[href="#models"]').hover();
+  await page.locator("#models-sidebar").waitFor();
+  await assertSidebarGroupTitle("models", "模型");
+  await page.screenshot({ path: path.join(output, "models-sidebar-light.png") });
+  await page.getByRole("heading", { name: "AI 创作", exact: true }).hover();
+  await page.locator("#models-sidebar").waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["more", "computer", "models", "creation", "settings"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-mobile-390.png") });
@@ -2036,14 +2073,15 @@ try {
   await page.goto(base + "/#more");
   await assertUtilityHub(page, "more", "更多");
   await page.locator("#page-title").hover();
-  const emptySidebarPages = [["models", "模型广场"], ["plugins", "插件"], ["more", "更多"]];
+  const emptySidebarPages = [["models", "模型广场", "模型"], ["plugins", "插件", "插件"], ["more", "更多", "更多"]];
   let currentHash = "#more";
-  for (const [index, [id, title]] of emptySidebarPages.entries()) {
+  for (const [index, [id, title, group]] of emptySidebarPages.entries()) {
     const trigger = page.locator(`#sidebar a[href="#${id}"]`);
     const panel = page.locator(`#${id}-sidebar`);
     const handle = panel.getByRole("separator");
     await hoverSidebarFrom(trigger, panel, currentHash);
-    assert.equal((await panel.innerText()).trim(), "");
+    await assertSidebarGroupTitle(id, group);
+    assert.equal((await panel.innerText()).trim(), group);
     assert.equal(await panel.locator("nav, a, button").count(), 0);
     assert.ok(await panel.evaluate(element => {
       const bounds = element.getBoundingClientRect();
@@ -2056,7 +2094,7 @@ try {
 
     await trigger.click();
     currentHash = "#" + id;
-    const heading = page.getByRole("heading", { name: title, exact: true });
+    const heading = page.locator("#main").getByRole("heading", { name: title, exact: true });
     await heading.waitFor();
     await hoverSidebarFrom(trigger, panel, currentHash);
     assert.equal(await handle.getAttribute("aria-valuenow"), String(width));
@@ -2069,6 +2107,7 @@ try {
   const settingsTrigger = page.locator('#sidebar a[href="#settings"]');
   const settingsSidebar = page.locator("#settings-sidebar");
   await hoverSidebarFrom(settingsTrigger, settingsSidebar, "#more");
+  await assertSidebarGroupTitle("settings", "设置");
   assert.deepEqual(await settingsSidebar.locator(".settings-nav-group h2").allTextContents(), ["账号", "偏好设置", "数据与用量", "帮助与更新"]);
   assert.equal(await settingsSidebar.locator("[data-settings-section]").count(), 10);
   await settingsTrigger.press("Enter");
