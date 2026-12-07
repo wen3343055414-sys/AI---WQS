@@ -1727,12 +1727,7 @@ try {
   assert.equal(returnedFeatures.state.todos.length, 2);
   assert.equal((await (await context.request.get(base + "/api/plugins")).json()).connections.length, 0);
   await page.setViewportSize({ width: 1024, height: 900 });
-  await page.goto(base + "/#intelligence");
-  assert.equal(await page.getByText("我的工作空间", { exact: true }).count(), 0);
-  assert.ok(await page.locator(".intel-grid").evaluate(element => {
-    const sections = Array.from(element.children, section => section.getBoundingClientRect());
-    return sections.length === 2 && sections[0].top === sections[1].top && sections[0].right < sections[1].left;
-  }), "The intelligence feed and analysis should share the tablet layout");
+  await page.goto(base + "/#settings");
   assert.ok(await page.locator("#sidebar").evaluate(element => {
     const link = element.querySelector('a[href="#settings"]').getBoundingClientRect();
     const menu = element.getBoundingClientRect();

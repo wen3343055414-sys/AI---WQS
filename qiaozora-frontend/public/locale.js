@@ -181,7 +181,6 @@ const english = {
   "历史对话": "Chat history",
   "新对话": "New chat",
   "提示词库": "Prompt library",
-  "信息收集与分析": "Intelligence",
   "设置": "Settings",
   "设置总览": "Settings overview",
   "设置分类": "Settings sections",
