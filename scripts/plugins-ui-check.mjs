@@ -699,6 +699,7 @@ try {
     await pageForFailure.evaluate(() => document.querySelectorAll('[data-plugin-secret]').forEach(input => { input.value = ''; }));
     await pageForFailure.screenshot({ path: path.join(output, 'plugins-failure.png'), fullPage: true });
   }
+  console.log("::error title=plugins-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
   throw error;
 } finally {
   if (browser) await browser.close();

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, mkdir, rm, readFile, appendFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -2361,10 +2361,7 @@ try {
   console.log("Plan and quota passed: global sidebar trigger, compact anchored popup, real plan, budget, upgrade, cross-page hover, Escape and narrow layouts.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } catch (error) {
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    await appendFile(process.env.GITHUB_STEP_SUMMARY,
-      "## auth-ui-check failure\n\n```\n" + String(error?.stack || error).slice(0, 6000) + "\n```\n").catch(() => {});
-  }
+  console.log("::error title=auth-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
   throw error;
 } finally {
   if (browser) await browser.close();

@@ -482,6 +482,7 @@ try {
     }))));
     await page.screenshot({ path: path.join(output, 'chat-center-failure.png'), fullPage: true });
   }
+  console.log("::error title=chat-center-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
   throw error;
 } finally {
   await browser?.close();

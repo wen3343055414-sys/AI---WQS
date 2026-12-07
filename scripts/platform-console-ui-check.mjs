@@ -243,6 +243,9 @@ try {
   assert.ok(adminRequests.some(url => url.includes('/api/v1/console/users')));
   assert.deepEqual(errors, []);
   console.log('宙桥后台 15 个页面、服务商接入、工作台调用和移动导航验证通过。');
+} catch (error) {
+  console.log("::error title=platform-console-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
+  throw error;
 } finally {
   await browser?.close();
   if (workbenchFrontend) await new Promise(resolve => { workbenchFrontend.close(resolve); workbenchFrontend.closeAllConnections(); });
