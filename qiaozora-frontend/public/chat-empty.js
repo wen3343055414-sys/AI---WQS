@@ -63,7 +63,7 @@ function enhance() {
     sub.textContent = subtitle(welcome);
     heading.after(sub);
     const group = document.createElement("div");
-    group.className = "chat-starters";
+    group.className = "chat-quick-prompts";
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", en() ? "Quick prompts" : "快捷提问");
     for (const [name, tone, label, prompt, labelEn, promptEn] of copy.starters) {
