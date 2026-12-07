@@ -345,3 +345,130 @@
   text-underline-offset: .2em;
 }
 .atlas-footer .atlas-support[hidden] { display: none; }
+
+/* 官网完善：公告、概览、对比、能力、提示词、开发者、FAQ 与页脚导航 */
+.atlas-announcement {
+  max-width: 44rem; margin: 16px auto 0; padding: 10px 14px;
+  border: 1px solid #44608b; border-radius: 10px; background: #13223acc;
+  color: #d7e6ff; font-size: 13px; line-height: 1.6;
+}
+.atlas .atlas-stats {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  max-width: 880px; margin: 28px auto 0; padding: 0; list-style: none;
+}
+.atlas-stats li {
+  display: grid; gap: 3px; padding: 14px 10px; min-width: 0;
+  border: 1px solid #31435f; border-radius: 12px; background: #101a2ccc;
+}
+.atlas-stats strong { font-size: clamp(20px, 2.4vw, 30px); line-height: 1.1; }
+.atlas-stats span { color: var(--atlas-muted); font-size: 11px; letter-spacing: .06em; }
+.atlas-directory-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.atlas-compare-jump, .atlas-capability-tabs button, .atlas-prompt-filters button {
+  min-height: 34px; padding: 6px 12px; border: 1px solid #354665; border-radius: 7px;
+  color: #deebff; background: #182238; font-size: 12px; white-space: nowrap; cursor: pointer;
+}
+.atlas-compare-jump:hover, .atlas-capability-tabs button:hover, .atlas-prompt-filters button:hover { border-color: #8badf3; }
+.atlas-capability-tabs button[aria-pressed="true"], .atlas-prompt-filters button[aria-pressed="true"] {
+  color: #b9e8ff; border-color: #6aafe183; background: #234566;
+}
+.atlas-compare-status, .atlas-prompt-status { min-height: 20px; margin-top: 10px; color: #ffcf9a; font-size: 12px; }
+.atlas-prompt-status { color: #9fe8c9; }
+.atlas-compare-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin-top: 8px; }
+.atlas-compare-card, .atlas-prompt-card, .atlas-developer-cards article, .atlas-config-example {
+  min-width: 0; padding: 18px; border: 1px solid var(--atlas-line); border-radius: 13px;
+  background: linear-gradient(145deg, #18223a, #101828 87%);
+}
+.atlas-compare-card { border-top: 3px solid var(--ring); display: grid; align-content: start; gap: 10px; }
+.atlas-compare-head { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.atlas-compare-head > div { display: grid; gap: 3px; min-width: 0; }
+.atlas-compare-head strong { font-size: 16px; overflow-wrap: anywhere; }
+.atlas-compare-head small, .atlas-compare-orbit { color: var(--atlas-muted); font-size: 11px; }
+.atlas-compare-orbit { color: var(--ring); font-weight: 680; }
+.atlas-compare-card > p:last-of-type, .atlas-prompt-card p, .atlas-developer-cards p, .atlas-config-example > p {
+  color: var(--atlas-muted); font-size: 13px; line-height: 1.7;
+}
+.atlas-compare-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.atlas-compare-actions .atlas-button, .atlas-prompt-card .atlas-button, .atlas-config-head .atlas-button {
+  min-height: 34px; padding-inline: 11px; font-size: 12px !important;
+}
+.atlas-capability-tabs, .atlas-prompt-filters { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 22px; }
+.atlas-capability-panel {
+  display: grid; grid-template-columns: minmax(240px, .85fr) minmax(0, 1.6fr); gap: 22px;
+  margin-top: 12px; padding: 22px; border: 1px solid var(--atlas-line); border-radius: 14px;
+  background: linear-gradient(145deg, #16223c, #101828 88%);
+}
+.atlas-capability-copy h3 { font-size: 19px; }
+.atlas-capability-copy p { margin-top: 9px; color: var(--atlas-muted); font-size: 13px; line-height: 1.75; }
+.atlas-capability-copy ul { margin-top: 14px; padding-left: 18px; color: #cfe0f7; font-size: 13px; line-height: 2; }
+.atlas-capability-models { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; align-content: start; }
+.atlas-capability-model {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px; text-align: left;
+  border: 1px solid var(--atlas-line); border-radius: 11px; background: #101827; color: var(--atlas-text); cursor: pointer;
+}
+.atlas-capability-model:hover { border-color: var(--ring); background: #162440; }
+.atlas-capability-model .atlas-model-icon { width: 36px; height: 36px; }
+.atlas-capability-model > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.atlas-capability-model strong { font-size: 13px; overflow-wrap: anywhere; }
+.atlas-capability-model small { color: var(--atlas-muted); font-size: 10px; overflow-wrap: anywhere; }
+.atlas-workspace { padding-bottom: 0; }
+.atlas-use-cases article:nth-child(4) .atlas-use-icon { background: #264266; color: #b5dcff; }
+.atlas-use-cases article:nth-child(5) .atlas-use-icon { background: #363163; color: #c8bcff; }
+.atlas-use-cases article:nth-child(6) .atlas-use-icon { background: #1a4860; color: #94e1ee; }
+.atlas-prompt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 11px; margin-top: 8px; }
+.atlas-prompt-card { display: grid; align-content: start; gap: 11px; }
+.atlas-prompt-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.atlas-prompt-head h3, .atlas-developer-cards h3, .atlas-config-head h3 { font-size: 15px; }
+.atlas-prompt-head span {
+  flex: none; padding: 3px 8px; border-radius: 999px; background: #234566; color: #b9e8ff; font-size: 11px;
+}
+.atlas-prompt-card .atlas-button { justify-self: start; margin-top: auto; }
+.atlas-developer-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, .85fr); gap: 11px; margin-top: 22px; }
+.atlas-developer-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+.atlas-developer-cards p { margin-top: 8px; }
+.atlas-config-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.atlas-config-example pre {
+  margin: 14px 0; padding: 14px; overflow-x: auto; border: 1px solid #31435f; border-radius: 10px;
+  background: #0a1120; color: #c9e4ff; font-size: 12px; line-height: 1.7;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.atlas-faq { padding-bottom: 65px; }
+.atlas-faq-list { display: grid; gap: 9px; margin-top: 22px; }
+.atlas-faq-list details {
+  border: 1px solid var(--atlas-line); border-radius: 12px; background: #101827; padding: 0 18px;
+}
+.atlas-faq-list summary {
+  padding: 16px 0; cursor: pointer; font-size: 14px; font-weight: 680; list-style-position: outside;
+}
+.atlas-faq-list details p { padding: 0 0 17px; color: var(--atlas-muted); font-size: 13px; line-height: 1.75; }
+.atlas-footer { flex-wrap: wrap; padding-block: 22px; row-gap: 16px; }
+.atlas-footer-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.atlas-footer-nav a:hover { color: var(--atlas-text); }
+.atlas-footer-meta { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.orbit-detail { flex-wrap: wrap; }
+
+@media (max-width: 1100px) {
+  .atlas-capability-panel, .atlas-developer-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 980px) {
+  .atlas-header-inner { flex-wrap: wrap; padding-block: 10px; row-gap: 6px; }
+  .atlas-nav {
+    order: 3; width: 100%; overflow-x: auto; padding-bottom: 4px;
+    gap: 20px; scrollbar-width: none;
+  }
+  .atlas-nav::-webkit-scrollbar { display: none; }
+  .atlas-main > section, .atlas-main { scroll-margin-top: 128px; }
+  .atlas-compare-grid { grid-template-columns: 1fr; }
+  .atlas-developer-cards { grid-template-columns: 1fr; }
+}
+@media (max-width: 740px) {
+  .atlas-nav { display: flex; }
+  .atlas .atlas-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .atlas-capability-panel { padding: 16px; }
+  .atlas-capability-models { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .atlas-prompt-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .atlas-capability-models { grid-template-columns: 1fr; }
+  .atlas-directory-meta { gap: 8px; }
+  .atlas-footer { align-items: flex-start; flex-direction: column; }
+}
