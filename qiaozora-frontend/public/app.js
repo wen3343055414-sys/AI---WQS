@@ -5190,8 +5190,13 @@ window.addEventListener("hashchange", () => {
     window.scrollTo(0, 0);
   }
   if (!mobile.matches && hoverAvailable.matches) {
-    const trigger = app.querySelector(`${pageSidebarTriggerSelector}:hover`);
-    if (trigger) scheduleSidebarPreview(hoveredPageSidebar(trigger), true);
+    // render() replaces the sidebar DOM; :hover may not match the new trigger
+    // until the next frame, so re-check then instead of losing the preview.
+    requestAnimationFrame(() => {
+      if (route().page !== page) return;
+      const trigger = app.querySelector(`${pageSidebarTriggerSelector}:hover`);
+      if (trigger) scheduleSidebarPreview(hoveredPageSidebar(trigger), true);
+    });
   }
   if (pageSidebarPinned && (page !== "settings" || mobile.matches)) focusPageSidebar(pageSidebarPinned);
   else document.querySelector("#prompt-project-title, #page-title")?.focus({ preventScroll: true });
