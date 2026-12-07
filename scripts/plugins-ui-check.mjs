@@ -516,6 +516,8 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('#sidebar').getByRole('link', { name: '自动化', exact: true }).click();
+  await page.getByRole('heading', { name: '自动化总览', exact: true }).waitFor();
+  await page.locator('.automation-entry[href="#workflows"]').click();
   const board = page.locator('#workflow-board');
   assert.equal(await board.locator('h1.visually-hidden').textContent(), '智能工作流');
   await board.getByRole('button', { name: '新建工作流', exact: true }).click();

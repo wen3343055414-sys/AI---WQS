@@ -136,6 +136,7 @@ const english = {
   "模型广场": "Model catalog",
   "智能工作流": "Workflows",
   "自动化": "Automation",
+  "自动化总览": "Automation overview",
   "资料空间": "Materials",
   "插件": "Plugins",
   "插件扩展": "Plugin extensions",
