@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomBytes } from "node:crypto";
-import { recordExchange } from "../qiaozora-frontend/public/core.js";
+import { recordLegacyDemoExchange as recordExchange } from "../tests/legacy-history-fixture.js";
 import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH ? pathToFileURL(process.env.PLAYWRIGHT_MODULE_PATH).href : "playwright");
@@ -195,15 +195,16 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await portal.getByRole("button", { name: /播放/ }).waitFor();
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const demoContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const offlineContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
-    const demo = await demoContext.newPage();
-    await demo.route("**/api/status", route => route.fulfill({ status: 404, body: "{}" }));
-    await demo.goto(base);
-    await demo.locator(".atlas-hero").getByRole("button", { name: /打开工作台演示/ }).click();
-    await demo.locator(".main-home").waitFor();
-    assert.equal(await demo.locator("#public-home").isVisible(), false);
-  } finally { await demoContext.close(); }
+    const offline = await offlineContext.newPage();
+    await offline.route("**/api/status", route => route.fulfill({ status: 404, body: "{}" }));
+    await offline.goto(base + "/#home");
+    await offline.locator(".atlas-hero").getByRole("button", { name: /重试连接/ }).waitFor();
+    assert.equal(await offline.locator("#public-home").isVisible(), true);
+    assert.equal(await offline.evaluate(() => document.body.classList.contains("server-locked")), true);
+    assert.equal(await offline.getByRole("button", { name: /演示/ }).count(), 0);
+  } finally { await offlineContext.close(); }
   await page.locator("#public-register").click();
   await modal.getByRole("heading", { name: "创建你的账号", exact: true }).waitFor();
   await modal.getByRole("button", { name: "返回首页", exact: true }).click();
@@ -215,17 +216,12 @@ try {
   await page.keyboard.press("Control+k");
   assert.equal(await page.locator("#dialog[open]").count(), 0);
   assert.doesNotMatch(await modal.innerText(), /本机|服务器|数据库/);
-  assert.equal(await page.getByRole("tab").count(), 3);
+  assert.equal(await page.getByRole("tab").count(), 2);
   assert.equal(await page.locator("#auth-account").inputValue(), "admin");
   await page.screenshot({ path: path.join(output, "login-account-desktop.png") });
   assert.equal(await page.locator(".auth-social").count(), 0);
-  await page.getByRole("button", { name: "忘记密码？", exact: true }).click();
-  await page.getByRole("heading", { name: "找回密码", exact: true }).waitFor();
-  await page.getByRole("heading", { name: "自助找回暂未开放", exact: true }).waitFor();
-  assert.equal(await page.locator('input[type="password"]').count(), 0);
-  await page.screenshot({ path: path.join(output, "recovery-desktop.png") });
-  await page.getByRole("button", { name: "返回登录", exact: true }).click();
-  await page.locator("#auth-account").waitFor();
+  assert.equal(await page.getByRole("button", { name: "忘记密码？", exact: true }).count(), 0);
+  await page.getByText("忘记密码请联系管理员重置", { exact: true }).waitFor();
   assert.equal(await page.locator("#auth-account").inputValue(), "admin");
   await page.locator("#auth-password").fill("visibility-test");
   await page.getByRole("button", { name: "显示密码", exact: true }).click();
@@ -234,13 +230,8 @@ try {
   assert.equal(await page.locator("#auth-password").getAttribute("type"), "password");
   await page.getByRole("tab", { name: "账号密码", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
-  assert.equal(await page.getByRole("tab", { name: "手机验证码", exact: true }).getAttribute("aria-selected"), "true");
-  await page.screenshot({ path: path.join(output, "login-phone-desktop.png") });
-  assert.equal(await page.locator("#auth-phone").count(), 0);
-  await page.getByText("手机验证码登录暂未开通。", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "使用账号密码", exact: true }).click();
-  await page.locator("#auth-account").waitFor();
-  await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
+  assert.equal(await page.getByRole("tab", { name: "邮箱密码", exact: true }).getAttribute("aria-selected"), "true");
+  assert.equal(await page.getByRole("tab", { name: "手机验证码", exact: true }).count(), 0);
   await page.screenshot({ path: path.join(output, "login-email-desktop.png") });
   await page.getByRole("button", { name: "去注册", exact: true }).click();
   await page.getByRole("heading", { name: "创建你的账号", exact: true }).waitFor();
@@ -319,6 +310,16 @@ try {
     assert.equal(await page.locator("[data-menu-button]").count(), 1);
     assert.equal(await page.locator(".topbar [data-menu-button]").count(), 0);
     assert.equal(await page.locator("#sidebar .sidebar-header > *").count(), 1);
+    // The sidebar expands with a transition after navigation; wait for the
+    // logo geometry to settle before asserting containment.
+    await page.waitForFunction(() => {
+      const element = document.querySelector("#sidebar .sidebar-header > [data-menu-button]");
+      const logo = element?.querySelector("img.brand-mark")?.getBoundingClientRect();
+      const bounds = element?.getBoundingClientRect();
+      const sidebar = element?.closest("#sidebar")?.getBoundingClientRect();
+      return logo?.width > 0 && logo.left >= bounds.left && logo.right <= bounds.right &&
+        bounds.left >= sidebar.left && bounds.right <= sidebar.right;
+    });
     assert.ok(await toggle.evaluate(element => {
       const bounds = element.getBoundingClientRect();
       const logo = element.querySelector("img.brand-mark")?.getBoundingClientRect();
@@ -726,16 +727,8 @@ try {
   await page.keyboard.press("Escape");
   assert.ok(await homeSearch.evaluate(element => element === document.activeElement));
   const homeToolbar = page.locator("[data-home-toolbar]");
-  const spacePicker = homeToolbar.locator(".home-space summary");
-  assert.match(await spacePicker.innerText(), /个人空间/);
-  await spacePicker.click();
-  await homeToolbar.getByRole("button", { name: "创作团队空间", exact: true }).click();
-  await home.getByRole("heading", { name: "团队项目", exact: true }).waitFor();
-  await home.getByRole("heading", { name: "协作会话", exact: true }).waitFor();
-  await page.reload({ waitUntil: "networkidle" });
-  await home.getByRole("heading", { name: "团队项目", exact: true }).waitFor();
-  await spacePicker.click();
-  await homeToolbar.getByRole("button", { name: "个人空间", exact: true }).click();
+  assert.match(await homeToolbar.locator(".home-space-label").innerText(), /个人空间/);
+  assert.equal(await homeToolbar.getByRole("button", { name: /团队空间|切换空间/ }).count(), 0);
   await recent.waitFor();
   const toolbarSearch = homeToolbar.getByRole("button", { name: "搜索模型、对话、智能体、模板…", exact: true });
   await toolbarSearch.click();
@@ -824,7 +817,8 @@ try {
   const dataCenterTitle = dataCenter.getByRole("heading", { name: "数据中心", exact: true });
   await dataCenterNav.click();
   await dataCenterTitle.waitFor();
-  assert.equal(await dataCenter.locator('a[href="#tasks"] strong').textContent(), "2");
+  // Seeded sessions are historical demo exchanges; real conversation totals exclude them.
+  assert.equal(await dataCenter.locator('a[href="#tasks"] strong').textContent(), "0");
   const trendBars = dataCenter.locator(".data-center-bars li");
   assert.equal(await trendBars.count(), 7);
   await dataCenter.getByRole("button", { name: "最近 30 天", exact: true }).click();
@@ -850,7 +844,7 @@ try {
   await dataCenterTitle.hover();
   await homeSidebar.waitFor({ state: "hidden" });
   const dataDownload = page.waitForEvent("download");
-  await dataCenter.getByRole("button", { name: "数据备份", exact: true }).click();
+  await dataCenter.getByRole("button", { name: "工作空间备份", exact: true }).click();
   assert.equal(JSON.parse(await readFile(await (await dataDownload).path(), "utf8")).sessions.length, 2);
   await page.screenshot({ path: path.join(output, "data-center-desktop.png") });
   // 非首页满屏：主区填满侧栏右侧剩余视口（宽到右缘、高到底缘），无横向溢出，
@@ -965,15 +959,17 @@ try {
   await automationOverview.locator('.automation-entry[href="#workflows"]').click();
   await page.waitForURL("**/#workflows");
   const workflowBoard = page.locator("#workflow-board");
-  await workflowBoard.locator(".flow-node").first().waitFor();
+  // No workflows yet: a real empty state with a creation entry, not a preview graph.
+  await workflowBoard.getByText("还没有工作流", { exact: true }).waitFor();
   const nodeCount = await workflowBoard.locator(".flow-node").count();
+  assert.equal(nodeCount, 0);
   await hoverSidebarFrom(automationNav, automationSidebar, "#workflows");
   await assertSidebarAdjoins(automationSidebar);
   const automationWidth = await dragPageSidebar(automationResize, 42);
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.automation.sidebar.width.v1")), String(automationWidth));
   assert.equal(await workflowBoard.locator(".flow-node").count(), nodeCount);
   await page.screenshot({ path: path.join(output, "automation-sidebar-desktop.png") });
-  await workflowBoard.locator(".flow-viewport").hover();
+  await workflowBoard.locator(".flow-empty-state").hover();
   await automationSidebar.waitFor({ state: "hidden" });
   assert.equal(await automationNav.getAttribute("aria-expanded"), "false");
 
@@ -1013,7 +1009,7 @@ try {
   await page.waitForURL("**/#automation");
   await automationOverview.getByRole("heading", { name: "自动化总览", exact: true }).waitFor();
   await page.goto(base + "/#video-generation");
-  await page.getByRole("heading", { name: "视频生成", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "视频脚本", exact: true }).waitFor();
   await page.getByRole("button", { name: /30 秒产品短片/ }).click();
   await page.getByLabel("视频时长").selectOption("15 秒");
   assert.match(await page.locator("[data-studio-preview]").innerText(), /视频时长：15 秒/);
@@ -1281,7 +1277,7 @@ try {
   const dataSettings = page.locator(".data-settings");
   await dataSettings.getByRole("heading", { name: "数据管理", exact: true }).waitFor();
   assert.deepEqual(await dataSettings.locator(".settings-actions > :is(a, button)").allTextContents(),
-    ["历史对话", "资料空间", "数据备份", "数据上传"]);
+    ["历史对话", "资料空间", "工作空间备份", "恢复工作空间备份"]);
   await page.screenshot({ path: path.join(output, "settings-data-management-desktop.png") });
   await dataSettings.getByRole("link", { name: "资料空间", exact: true }).click();
   await page.getByRole("heading", { name: "资料空间", exact: true }).waitFor();
@@ -1766,17 +1762,17 @@ try {
   const disclosureText = await disclosure.locator(".account-delete-disclosure :is(p, li)").allTextContents();
   assert.deepEqual(disclosureText, [
     "您确定要注销当前账号吗？", "注销账号后，请注意以下事项：",
-    "账号信息： 您的个人资料及账号信息将按照平台注销规则处理。",
-    "数据记录： 历史对话、创作作品、项目配置及相关数据可能无法恢复。",
-    "会员权益： 尚未使用的会员权益、账户余额及相关服务可能受到影响。",
-    "账号访问： 注销完成后，您将无法再使用当前账号登录平台。",
+    "账号与登录： 删除账号、个人资料、全部登录会话和登录记录，注销后无法再使用当前账号登录。",
+    "工作空间与文件： 删除对话、提示词、项目、任务、工作流等工作空间数据，以及资料、办公文件、回收站项目、自动化规则和工作流运行记录。",
+    "服务记录： 删除模型用量、插件连接与凭据、插件调用记录、API 密钥和当前套餐状态；当前套餐随账号删除而终止。",
+    "保留记录： 历史订单和工单会解除账号关联后保留，已有备份文件不会被删除；保留订单记录不代表套餐权益继续有效。",
     "请谨慎操作，注销完成后将无法撤销。",
   ]);
-  await disclosure.getByRole("button", { name: "[暂不注销]", exact: true }).click();
+  await disclosure.getByRole("button", { name: "暂不注销", exact: true }).click();
   await disclosure.waitFor({ state: "hidden" });
   assert.equal((await status()).authenticated, true);
   await deleteAccount.click();
-  await disclosure.getByRole("button", { name: "[确认注销]", exact: true }).click();
+  await disclosure.getByRole("button", { name: "确认注销", exact: true }).click();
   await editor.getByLabel("当前密码").fill(newPassword);
   await editor.getByLabel("输入「注销」确认").fill("注销");
   await editor.getByRole("button", { name: "确认注销", exact: true }).click();
@@ -2386,7 +2382,7 @@ try {
   await logout();
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const method of ["账号密码", "手机验证码", "邮箱密码"]) {
+    for (const method of ["账号密码", "邮箱密码"]) {
       await page.getByRole("tab", { name: method, exact: true }).click();
       assert.ok(await modal.evaluate(element => element.scrollWidth <= element.clientWidth && element.getBoundingClientRect().width <= innerWidth), "Login must fit width " + width);
     }
@@ -2409,7 +2405,7 @@ try {
     await settingsPage.waitForFunction(() => !document.body.classList.contains("server-locked"));
     const languagePicker = settingsPage.locator("#interface-language");
     const backupDownload = settingsPage.waitForEvent("download");
-    await settingsPage.getByRole("button", { name: "数据备份", exact: true }).click();
+    await settingsPage.getByRole("button", { name: "工作空间备份", exact: true }).click();
     const backup = JSON.parse(await readFile(await (await backupDownload).path(), "utf8"));
     assert.ok(backup.prompts.some(prompt => prompt.title === "原有工作空间记录"));
     delete backup.settings.language;

@@ -257,6 +257,17 @@
   color: var(--muted);
   pointer-events: none;
 }
+.flow-empty-state {
+  position: static;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+  flex: 1;
+  padding: 48px 20px;
+  pointer-events: auto;
+}
+.flow-empty-state p { margin: 0; max-width: 420px; }
 .flow-inspector-top { justify-content: space-between; }
 .flow-inspector-top .icon-button { width: 30px; height: 30px; }
 .flow-inspector-top .icon-button:hover { color: var(--danger); }

@@ -116,11 +116,17 @@ test('platform console connects real workspace records, policy, live calls and s
   assert.equal(fixture.providerCalls(), 1);
   const planUsage = async () => accepted(await user('/api/v1/platform/plan-usage'));
   const freeUsage = await planUsage();
-  assert.deepEqual(freeUsage.plan, { name: '免费版', tier: '免费版' });
+  assert.deepEqual(freeUsage.plan, { id: 'free', name: '免费版', tier: '免费版' });
   assert.deepEqual(freeUsage.day, { date: new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10), calls: 1, limit: null });
   accepted(await send(admin, 'users', 'access', { id: account.id, quota: 9, planId: 'free' }));
   accepted(await send(admin, 'risk', 'rule', { id: 'free', kind: '免费版单日调用', threshold: 5, active: true }));
   assert.equal((await planUsage()).day.limit, 5);
+  const freeCatalog = accepted(await user('/api/platform/plans'));
+  const freePlan = freeCatalog.find(plan => plan.id === 'free');
+  assert.equal(freePlan.current, true);
+  assert.equal(freePlan.effectiveQuota, 5);
+  assert.equal(freePlan.quotaSource, 'free-policy');
+  assert.equal('members' in freePlan, false);
   accepted(await send(admin, 'users', 'access', { id: account.id, quota: null, planId: 'free' }));
   accepted(await send(admin, 'risk', 'rule', { id: 'free', kind: '免费版单日调用', threshold: 5, active: false }));
   const logs = accepted(await read(admin, 'logs'));
@@ -141,6 +147,11 @@ test('platform console connects real workspace records, policy, live calls and s
   assert.equal(accepted(await user('/api/platform/tickets?id=' + ticket.id)).messages.at(-1).body, '额度已经核对。');
 
   const plan = accepted(await send(admin, 'orders', 'plan', { name: '联调套餐', tier: '专业版', amount: 5900, quota: 100, active: true }));
+  const unlimitedPlan = accepted(await send(admin, 'orders', 'plan', { name: '不限套餐', tier: '专业版', amount: 9900, quota: 0, active: true }));
+  const planCatalog = accepted(await user('/api/platform/plans'));
+  assert.equal(planCatalog.find(item => item.id === plan.id).current, false);
+  assert.equal(planCatalog.find(item => item.id === unlimitedPlan.id).effectiveQuota, null);
+  assert.equal(planCatalog.find(item => item.id === unlimitedPlan.id).quotaSource, 'unlimited');
   accepted(await send(admin, 'risk', 'rule', { id: 'payment', kind: '大额充值复核', threshold: 5000, active: true }));
   const coupon = accepted(await send(admin, 'marketing', 'coupon', { code: 'JOIN10', name: '新用户 9 折', discount: 10, maxUses: 1 }));
   accepted(await send(admin, 'marketing', 'campaign', { name: '首次注册', kind: '新人', couponId: coupon.id }));
@@ -152,7 +163,8 @@ test('platform console connects real workspace records, policy, live calls and s
   accepted(await send(admin, 'risk', 'review', { id: review.id, operation: 'allow' }));
   accepted(await send(admin, 'orders', 'transition', { id: order.id, operation: 'payment', reference: 'local-payment-1' }));
   const paidUsage = await planUsage();
-  assert.deepEqual(paidUsage.plan, { name: '联调套餐', tier: '专业版' });
+  assert.deepEqual(paidUsage.plan, { id: plan.id, name: '联调套餐', tier: '专业版' });
+  assert.equal(accepted(await user('/api/platform/plans')).find(item => item.id === plan.id).current, true);
   assert.equal(paidUsage.day.limit, 100);
   assert.equal(accepted(await read(admin, 'finance')).net, 5310);
   accepted(await user('/api/platform/order-status', { id: order.id, action: 'refund' }));

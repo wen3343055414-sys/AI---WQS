@@ -134,7 +134,7 @@ function homeMarkup() {
     <section id="model-directory" class="atlas-section" aria-labelledby="directory-title">
       <div class="atlas-section-heading">
         <div><h2 id="directory-title" tabindex="-1">模型目录</h2>
-          <p>按类别浏览，或搜索模型与服务商。</p></div>
+          <p>全球模型家族目录，不代表已接入本工作空间。登录后在模型广场查看当前可用的模型。</p></div>
         <label class="atlas-search">
           <span class="atlas-search-icon" aria-hidden="true"></span>
           <span class="atlas-visually-hidden">搜索模型与服务商</span>
@@ -145,7 +145,7 @@ function homeMarkup() {
         <div class="atlas-filters" role="group" aria-label="模型分类">
           <button type="button" data-orbit-filter="all" aria-pressed="true">全部</button>
           ${MODEL_ORBITS.map(orbit => `<button type="button" data-orbit-filter="${orbit.id}" aria-pressed="false">${orbit.label}</button>`).join("")}
-          <button type="button" data-orbit-filter="favorites" aria-pressed="false">我的收藏 <span data-favorite-count>0</span></button>
+          <button type="button" data-orbit-filter="favorites" aria-pressed="false">本机收藏 <span data-favorite-count>0</span></button>
         </div>
         <div class="atlas-directory-meta">
           <p class="atlas-result-count" role="status"></p>
@@ -161,7 +161,7 @@ function homeMarkup() {
         </div>
       </div>
       <div class="atlas-recent" hidden>
-        <span class="atlas-recent-label">最近查看</span>
+        <span class="atlas-recent-label">本机最近查看</span>
         <div class="atlas-recent-list"></div>
         <button type="button" class="atlas-recent-clear" data-recent-clear>清除</button>
       </div>
@@ -321,10 +321,9 @@ function starField() {
 }
 
 export class PublicHome {
-  constructor(root, { login, enterDemo, retry }) {
+  constructor(root, { login, retry }) {
     this.root = root;
     this.login = login;
-    this.enterDemo = enterDemo;
     this.retry = retry;
     this.reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
     this.running = !this.reduceMotion.matches;
@@ -439,11 +438,11 @@ export class PublicHome {
     if (!this.scene) this.mount();
     this.applySite();
     for (const control of this.root.querySelectorAll('[data-portal="enter"]')) {
-      control.innerHTML = (mode === "demo" ? "打开工作台演示" : mode === "offline" ? "重试连接" : setupRequired && this.site?.registration !== false ? "创建账号" : "进入工作台") + " " + arrow;
+      control.innerHTML = (mode === "offline" ? "重试连接" : setupRequired && this.site?.registration !== false ? "创建账号" : "进入工作台") + " " + arrow;
     }
     const status = this.root.querySelector(".atlas-connection");
     status.hidden = mode !== "offline";
-    status.textContent = mode === "offline" ? "工作台连接暂不可用，你仍可以浏览模型目录。" : "";
+    status.textContent = mode === "offline" ? "工作台服务暂不可用，无法登录或进入工作台。你仍可以浏览模型家族目录，恢复后点「重试连接」。" : "";
     this.root.hidden = false;
     document.title = `${this.site?.name || PRODUCT_NAME} · 全球 AI 模型生态`;
     this.measure();
@@ -578,8 +577,7 @@ export class PublicHome {
       this.draw();
       this.queueFrame();
     } else if (portal) {
-      if (this.mode === "demo") this.enterDemo();
-      else if (this.mode === "offline") this.retry();
+      if (this.mode === "offline") this.retry();
       else this.login(this.site?.registration !== false && !this.authenticated && (portal === "register" || this.setupRequired),
         portal === "login" && this.authenticated);
     }

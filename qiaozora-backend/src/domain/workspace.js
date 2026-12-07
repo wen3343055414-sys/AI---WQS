@@ -44,7 +44,7 @@ const prompts = [
     description: "把零散的工作记录，整理成有重点、有进展的周报。",
     content:
       "你是一位善于梳理信息的工作助理。请根据我的工作记录，整理一份简洁的周报。\n\n请分为：本周完成、关键成果、遇到的问题、下周计划。保留具体数据，不要编造工作成果；信息不足时指出需要补充的内容。\n\n我的工作记录：",
-    favorite: true,
+    favorite: false,
   },
   {
     id: "prompt-copy",
@@ -54,7 +54,7 @@ const prompts = [
     description: "找到用户关心的价值，写出自然、有说服力的产品介绍。",
     content:
       "你是一位产品文案编辑。请为以下产品写 3 个不同角度的介绍，分别突出使用场景、用户收益和独特价值。避免夸大承诺与空泛形容词。\n\n产品：\n目标用户：\n主要功能：\n语气与字数：",
-    favorite: true,
+    favorite: false,
   },
   {
     id: "prompt-learn",
@@ -64,7 +64,7 @@ const prompts = [
     description: "从一个生活中的例子开始，循序渐进理解新知识。",
     content:
       "请像一位耐心的老师，解释下面的概念。先用一句话概括，再给出一个生活中的类比，最后说明原理、常见误区和一个练习题。根据我的基础调整深度。\n\n概念：\n我的基础：",
-    favorite: true,
+    favorite: false,
   },
   {
     id: "prompt-article",

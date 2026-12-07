@@ -4,8 +4,8 @@ import { t } from "./locale.js";
 export const creativePages = [
   ["office", "办公", "briefcase"],
   ["copywriting", "文案写作", "pen"],
-  ["image-design", "图像设计", "image"],
-  ["video-generation", "视频生成", "video"],
+  ["image-design", "图像提示词", "image"],
+  ["video-generation", "视频脚本", "video"],
   ["creative-ideas", "创作灵感", "bulb"],
 ];
 
@@ -27,7 +27,7 @@ const studios = {
   },
   "image-design": {
     tone: "mint", category: "写作",
-    description: "为海报、产品图和插画建立图像草案，明确比例、风格、光线与排除项。",
+    description: "为海报、产品图和插画撰写图像提示词，明确比例、风格、光线与排除项；这里不直接生成图片。",
     brief: "描述主体、场景、构图和画面用途。需要文字留白时请写明位置。",
     fields: [["ratio", "画幅比例", ["1:1", "4:5", "3:2", "9:16", "16:9"]],
       ["style", "视觉风格", ["写实摄影", "电影质感", "产品渲染", "扁平插画", "水彩手绘"]],
@@ -43,7 +43,7 @@ const studios = {
   },
   "video-generation": {
     tone: "cyan", category: "写作",
-    description: "规划从开场到结尾的视频分镜，统一画幅、镜头走向、声音和字幕。",
+    description: "规划从开场到结尾的视频脚本与分镜，统一画幅、镜头走向、声音和字幕；这里不直接生成视频。",
     brief: "描述视频主题、主角与发生的事件。补充发布平台、镜头要求或已有素材。",
     fields: [["duration", "视频时长", ["15 秒", "30 秒", "60 秒", "90 秒"]], ["ratio", "画幅比例", ["9:16", "16:9", "1:1"]],
       ["camera", "镜头风格", ["自然纪实", "电影运镜", "固定机位", "快节奏剪辑", "动画分镜"]],

@@ -166,7 +166,7 @@ try {
   await dialog.getByLabel('问题内容').fill('这条工单来自浏览器联调。');
   await dialog.getByRole('button', { name: '创建工单', exact: true }).click();
   await page.getByRole('textbox', { name: '回复内容' }).fill('已核对，额度为 42 次 / 日。');
-  await page.getByRole('button', { name: '发送回复' }).click();
+  await page.getByRole('button', { name: '保存站内回复' }).click();
   await page.locator('.bubble.admin').getByText('已核对，额度为 42 次 / 日。').waitFor();
   await page.screenshot({ path: path.join(output, 'console-tickets.png') });
 
@@ -193,7 +193,7 @@ try {
   await page.getByRole('button', { name: '成本优先', exact: true }).click();
   await page.getByRole('switch', { name: '启用智能路由', exact: true }).click();
   await page.getByRole('button', { name: '保存策略', exact: true }).click();
-  await page.getByRole('button', { name: '▶ 模拟一次请求' }).click();
+  await page.getByRole('button', { name: '▶ 试算路由' }).click();
   await page.getByText('本机测试模型', { exact: true }).last().waitFor();
   await page.screenshot({ path: path.join(output, 'console-routing.png') });
   await navigate('risk', '风控中心');

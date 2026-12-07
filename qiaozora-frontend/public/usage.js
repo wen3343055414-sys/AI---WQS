@@ -82,33 +82,35 @@ export class ModelUsageView {
   }
   content() {
     const data = this.data, filters = this.filters, date = usageDate();
+    const authenticated = Boolean(this.getSync()?.authenticated);
+    const gate = authenticated ? "" : 'disabled title="登录后查看实际用量"';
     const range = usageWindow(filters.period, filters.date);
     const rangeLabel = range ? range.firstDate === range.lastDate ? range.firstDate : range.firstDate + " 至 " + range.lastDate : "";
     return this.heading("模型用量", `<div class="usage-actions">
-      ${this.button("refresh", t("刷新"), "refresh", "btn", this.request ? "disabled" : "")}
-      ${this.button("export", t("导出统计"), "download", "btn btn-primary", data?.total.requests ? "" : "disabled")}
+      ${this.button("refresh", t("刷新"), "refresh", "btn", this.request || !authenticated ? "disabled" : "")}
+      ${this.button("export", t("导出统计"), "download", "btn btn-primary", authenticated && data?.total.requests ? "" : "disabled")}
     </div>`) + `<div class="usage-toolbar">
       <div class="segmented usage-period" role="group" aria-label="${t("统计周期")}">${Object.entries(USAGE_PERIODS).map(([key, name]) =>
-        this.button("period", t(name), "", filters.period === key ? "active" : "", `data-value="${key}" aria-pressed="${filters.period === key}"`)).join("")}</div>
+        this.button("period", t(name), "", filters.period === key ? "active" : "", `data-value="${key}" aria-pressed="${filters.period === key}" ${gate}`)).join("")}</div>
       <div class="usage-calendar">
-        ${this.button("previous", "", "chevron", "icon-button usage-previous", `aria-label="${t("上一周期")}" title="${t("上一周期")}"`)}
-        <input class="input" type="date" id="usage-date" aria-label="${t("统计日期")}" data-usage-filter="date" value="${e(filters.date)}" max="${date}">
-        ${this.button("next", "", "chevron", "icon-button", `aria-label="${t("下一周期")}" title="${t("下一周期")}" ` + (!range || range.nextDate > date ? "disabled" : ""))}
-        ${this.button("current", t("本期"), "", "btn btn-quiet", filters.date === date ? "disabled" : "")}
+        ${this.button("previous", "", "chevron", "icon-button usage-previous", `aria-label="${t("上一周期")}" title="${t("上一周期")}" ${gate}`)}
+        <input class="input" type="date" id="usage-date" aria-label="${t("统计日期")}" data-usage-filter="date" value="${e(filters.date)}" max="${date}" ${gate}>
+        ${this.button("next", "", "chevron", "icon-button", `aria-label="${t("下一周期")}" title="${t("下一周期")}" ` + (!authenticated || !range || range.nextDate > date ? "disabled" : ""))}
+        ${this.button("current", t("本期"), "", "btn btn-quiet", !authenticated || filters.date === date ? "disabled" : "")}
       </div>
       <div class="usage-filters">
-        <select class="input" id="usage-model" aria-label="${t("筛选模型")}" data-usage-filter="model">
+        <select class="input" id="usage-model" aria-label="${t("筛选模型")}" data-usage-filter="model" ${gate}>
           ${option("", t("全部模型"), filters.model)}
           ${[...this.models.values()].map(model => option(model.id, model.model + (model.provider ? " · " + model.provider : ""), filters.model)).join("")}
         </select>
-        <select class="input" id="usage-source" aria-label="${t("筛选调用来源")}" data-usage-filter="source">
+        <select class="input" id="usage-source" aria-label="${t("筛选调用来源")}" data-usage-filter="source" ${gate}>
           ${option("", t("全部来源"), filters.source)}${Object.entries(USAGE_SOURCES).map(([key, name]) => option(key, t(name), filters.source)).join("")}
         </select>
       </div>
     </div><div class="usage-range"><span>${e(rangeLabel)} · ${t("北京时间")}</span>
       ${data?.since && range?.from < data.since ? `<span>记录始于 ${e(usageDate(data.since))}</span>` : ""}
     </div>${this.error ? `<p class="usage-notice" role="status">${e(this.error)}</p>` : ""}
-    ${data ? this.report(data) : this.empty(this.error ? "读取用量失败" : this.getSync()?.mode === "local" ? "连接服务后查看实际用量" : "正在读取用量")}`;
+    ${data ? this.report(data) : this.empty(this.error ? "读取用量失败" : this.getSync()?.authenticated ? "正在读取用量" : "登录后查看实际用量")}`;
   }
   empty(message) {
     return `<div class="usage-empty">${this.icon("chart")}<span>${t(message)}</span></div>`;
@@ -194,17 +196,13 @@ export class ModelUsageView {
     </section>`;
   }
   modelRows(data) {
-    const rows = new Map(data.byModel.map(row => [row.id, row]));
-    const configured = new Set((this.getConfig().models || []).map(model => model.key));
-    for (const [id, view] of this.models) {
-      const current = rows.get(id);
-      if (current) rows.set(id, { ...current, model: view.model, provider: view.provider || current.provider });
-      else if ((!data.model || data.model === id) && configured.has(id)) rows.set(id, {
-        ...view, requests: 0, succeeded: 0, failed: 0, metered: 0, totalTokens: 0, inputTokens: 0, outputTokens: 0,
-        cachedTokens: 0, reasoningTokens: 0, cacheReported: 0, reasoningReported: 0, cacheInput: 0, averageMs: null,
-      });
-    }
-    return [...rows.values()].sort((a, b) => (b[this.sort] ?? -1) - (a[this.sort] ?? -1) ||
+    // Only models with recorded calls in this period are usage rows. Configured
+    // models with no calls belong in the model catalog, not in usage/export.
+    const rows = data.byModel.map(row => {
+      const view = this.models.get(row.id);
+      return view ? { ...row, model: view.model, provider: view.provider || row.provider } : row;
+    });
+    return rows.sort((a, b) => (b[this.sort] ?? -1) - (a[this.sort] ?? -1) ||
       b.requests - a.requests || a.model.localeCompare(b.model, "zh-CN"));
   }
   modelTable(data) {
@@ -280,6 +278,7 @@ export class ModelUsageView {
     this.selectPoint(Math.max(0, index));
   }
   filter(values) {
+    if (!this.getSync()?.authenticated) return;
     const next = { ...this.filters, ...values };
     if (!usageWindow(next.period, next.date)) { this.update(); return; }
     if (["period", "date", "model", "source"].some(key => next[key] !== this.filters[key])) {
@@ -318,6 +317,7 @@ export class ModelUsageView {
     }
   }
   action(button) {
+    if (!this.getSync()?.authenticated) return;
     const { usageAction: action, value } = button.dataset;
     const range = usageWindow(this.filters.period, this.filters.date);
     if (action === "period") this.filter({ period: value, page: 1 });

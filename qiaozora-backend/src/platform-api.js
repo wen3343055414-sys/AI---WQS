@@ -89,7 +89,7 @@ export function accountPlatform(platform, user, request, url, input) {
     if (method === 'GET') return { verification: platform.verification(user.id) };
     if (method === 'POST') return platform.requestVerification(user.id, input);
   }
-  if (path === "/api/platform/plans" && method === "GET") return platform.commerce.plans().filter(plan => plan.active);
+  if (path === "/api/platform/plans" && method === "GET") return platform.accountPlans(user.id);
   if (path === "/api/platform/plan-usage" && method === "GET") return platform.planUsage(user.id);
   if (path === "/api/platform/orders") {
     if (method === "GET") return platform.db.prepare(`SELECT id,product,amount,method,status,created,paid,refunded,invoice_ref

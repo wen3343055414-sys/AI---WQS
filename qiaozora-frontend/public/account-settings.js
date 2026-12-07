@@ -2,7 +2,7 @@ import { escapeHtml as e } from "./core.js";
 import { language, t } from "./locale.js";
 
 const profileDefaults = { displayName: "", bio: "", avatar: "", phone: "" };
-const methods = { account: "账号密码", email: "邮箱密码", register: "注册登录" };
+const methods = { account: "账号密码", email: "邮箱密码", register: "注册登录", sms: "短信验证码" };
 const operations = {
   profile: ["编辑个人资料", "资料已保存"],
   password: ["更改密码", "密码已更新，其他登录会话已退出"],
@@ -76,7 +76,7 @@ export class AccountSettingsView {
 
   securityCard(label = "账号安全与登录") {
     const user = this.user;
-    const account = user?.account || t(this.getSync()?.mode === "local" ? "浏览器模式" : "未登录");
+    const account = user?.account || t("未登录");
     return `<section class="settings-card account-settings" data-account-management aria-labelledby="account-settings-title">
       <h2 id="account-settings-title">${this.icon("shield")}${t(label)}</h2>
       <div class="security-account"><span>${t("登录账号")}</span><strong data-current-account>${e(account)}</strong></div>
@@ -197,21 +197,21 @@ export class AccountSettingsView {
     if (id === "email") this.form(id, `<label>${t("新邮箱")}<input class="input" type="email" name="email" autocomplete="email" maxlength="254" required></label>
       <p class="field-help">${t("保存后可用新邮箱和密码登录。")}</p>${current}`);
     if (id === "phone") this.form(id, `<label>${t("新手机号")}<input class="input" type="tel" name="phone" autocomplete="tel" maxlength="32" required></label>
-      <p class="field-help">${t("手机号用于联系，短信登录暂未开通。")}</p>${current}`);
+      <p class="field-help">${t("手机号仅用于联系。")}</p>${current}`);
     if (id === "delete") {
       this.openDialog("确认注销账号？", `<div class="dialog-body account-delete-disclosure" lang="zh-CN">
         <p>您确定要注销当前账号吗？</p>
         <p>注销账号后，请注意以下事项：</p>
         <ul>
-          <li><strong>账号信息：</strong> 您的个人资料及账号信息将按照平台注销规则处理。</li>
-          <li><strong>数据记录：</strong> 历史对话、创作作品、项目配置及相关数据可能无法恢复。</li>
-          <li><strong>会员权益：</strong> 尚未使用的会员权益、账户余额及相关服务可能受到影响。</li>
-          <li><strong>账号访问：</strong> 注销完成后，您将无法再使用当前账号登录平台。</li>
+          <li><strong>账号与登录：</strong> 删除账号、个人资料、全部登录会话和登录记录，注销后无法再使用当前账号登录。</li>
+          <li><strong>工作空间与文件：</strong> 删除对话、提示词、项目、任务、工作流等工作空间数据，以及资料、办公文件、回收站项目、自动化规则和工作流运行记录。</li>
+          <li><strong>服务记录：</strong> 删除模型用量、插件连接与凭据、插件调用记录、API 密钥和当前套餐状态；当前套餐随账号删除而终止。</li>
+          <li><strong>保留记录：</strong> 历史订单和工单会解除账号关联后保留，已有备份文件不会被删除；保留订单记录不代表套餐权益继续有效。</li>
         </ul>
         <p><strong>请谨慎操作，注销完成后将无法撤销。</strong></p>
         <div class="dialog-actions">
-          ${this.button("close-dialog", "[暂不注销]", "", "btn")}
-          ${this.button("account-settings", "[确认注销]", "", "btn btn-danger", 'data-id="delete-verify"')}
+          ${this.button("close-dialog", "暂不注销", "", "btn")}
+          ${this.button("account-settings", "确认注销", "", "btn btn-danger", 'data-id="delete-verify"')}
         </div>
       </div>`, "account-delete-disclosure-dialog");
       return;
@@ -220,7 +220,7 @@ export class AccountSettingsView {
       this.closeDialog();
       if (!this.getSync().canChangeAccount("delete-account")) return;
       this.form("delete", `
-      <p class="account-delete-note">${t("注销会删除当前账号的资料、工作空间和登录记录，并退出所有会话。此操作无法撤销。已有备份仍会保留。")}</p>
+      <p class="account-delete-note">${t("注销会删除账号、资料、工作空间、文件、模型用量、插件连接与 API 密钥，并退出所有会话；历史订单和工单解除账号关联后保留，已有备份文件不会被删除。此操作无法撤销。")}</p>
       ${current}<label>${t("输入「注销」确认")}<input class="input" name="confirmation" autocomplete="off" maxlength="2" required></label>`, "确认注销");
     }
   }
