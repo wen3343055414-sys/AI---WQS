@@ -25,7 +25,8 @@
   /* 填充按钮用柔和版同色渐变配深色字，保证文字可读。 */
   --brand-gradient-soft: linear-gradient(115deg, #7df3ff 0%, #8fb0ff 42%, #c99aff 78%, #e39aff 100%);
 
-  /* 深色阶梯：始终深色的表面（官网、登录、首页主视觉）与深色主题共用。 */
+  /* 深蓝阶梯：始终深色的品牌门面（官网、登录）与玻璃主题共用；
+     深色主题本身已改为下方黑灰阶梯，不再使用这套蓝色。 */
   --dark-bg: #060a26;
   --dark-sidebar: #080d2b;
   --dark-surface: #0c1233;
@@ -46,6 +47,28 @@
   --success-solid: #1d9e75;
   --warning-solid: #d99a2b;
   --danger-solid: #d6455b;
+
+  /* 黑灰阶梯：深色主题专用（参考 Muse 应用深色界面：近黑炭灰底、
+     中灰卡片、柔和灰选中、极淡灰边框，无蓝色调）。
+     深色主题把 --dark-* 在 body 上重映射到这套灰阶（见下方 dark 块），
+     官网 / 登录等始终深色的品牌门面在 dark 下单独恢复深蓝阶梯；
+     玻璃主题不进 dark 块，继续用深蓝阶梯 + 极光。 */
+  --gray-bg: #141414;
+  --gray-sidebar: #101010;
+  --gray-surface: #1c1c1c;
+  --gray-raised: #232323;
+  --gray-tint: #2c2c2c;
+  --gray-line: #2e2e2e;
+  --gray-line-strong: #4a4a4a;
+  --gray-text: #f2f2f2;
+  --gray-muted: #a3a3a3;
+  --gray-accent: #e8e8e8;
+  --gray-accent-soft: #c9c9c9;
+  /* 分类色在深色下改为灰阶层级（由亮到暗四档，均满足文字对比度）。 */
+  --gray-cat-1: #d6d6d6;
+  --gray-cat-2: #c2c2c2;
+  --gray-cat-3: #adadad;
+  --gray-cat-4: #9a9a9a;
 
   /* 浅色阶梯：与深色一一对应。 */
   --light-bg: #eef1ff;
@@ -103,36 +126,133 @@
   --preview-line: var(--light-line);
 }
 
+/* 深色主题 = 黑灰系：语义变量全部映射黑灰阶梯，并把 --dark-* 在 body 上
+   重映射为灰阶，使首页主视觉、创作 hero、聊天、待办等引用 --dark-* 的
+   工作台表面一并变灰；官网 atlas 与登录 server-access 在下方单独恢复深蓝。
+   彩色仅保留 Logo / 字标、主按钮品牌渐变与成功 / 警告 / 危险语义色。 */
 body[data-theme="dark"] {
-  --bg: var(--dark-bg);
-  --surface: var(--dark-surface);
-  --soft: var(--dark-raised);
-  --tint: var(--dark-tint);
+  --dark-bg: var(--gray-bg);
+  --dark-sidebar: var(--gray-sidebar);
+  --dark-surface: var(--gray-surface);
+  --dark-raised: var(--gray-raised);
+  --dark-tint: var(--gray-tint);
+  --dark-line: var(--gray-line);
+  --dark-line-strong: var(--gray-line-strong);
+  --dark-text: var(--gray-text);
+  --dark-muted: var(--gray-muted);
+  --dark-accent: var(--gray-accent);
+  --dark-accent-soft: var(--gray-accent-soft);
+  --dark-violet: var(--gray-cat-3);
+  --dark-pink: var(--gray-cat-4);
+  --bg: var(--gray-bg);
+  --surface: var(--gray-surface);
+  --soft: var(--gray-raised);
+  --tint: var(--gray-tint);
   /* 依赖 --tint 的变量必须在深色块重声明，否则继承 :root 已解析的浅色值。 */
   --nav-active: var(--tint);
   --nav-home: var(--tint);
-  --line: var(--dark-line);
-  --text: var(--dark-text);
-  --muted: var(--dark-muted);
-  --primary: var(--dark-accent);
-  --hover: var(--dark-accent-soft);
-  --sidebar-surface: var(--dark-sidebar);
-  --nav-border: color-mix(in srgb, var(--primary) 42%, var(--line));
-  --panel-shadow: 0 1px 2px #02040f66, 0 10px 28px #02040f40;
-  --cyan-accent: var(--dark-accent);
-  --cyan-bg: color-mix(in srgb, var(--dark-accent) 14%, var(--surface));
-  --blue: var(--dark-accent-soft);
-  --blue-bg: color-mix(in srgb, var(--dark-accent-soft) 14%, var(--surface));
-  --purple: var(--dark-violet);
-  --purple-bg: color-mix(in srgb, var(--dark-violet) 14%, var(--surface));
-  --pink: var(--dark-pink);
-  --pink-bg: color-mix(in srgb, var(--dark-pink) 14%, var(--surface));
+  --line: var(--gray-line);
+  --text: var(--gray-text);
+  --muted: var(--gray-muted);
+  --primary: var(--gray-accent);
+  --hover: var(--gray-text);
+  --sidebar-surface: var(--gray-sidebar);
+  --nav-border: var(--gray-line-strong);
+  --panel-shadow: 0 1px 2px #00000066, 0 10px 28px #00000040;
+  --cyan-accent: var(--gray-cat-1);
+  --cyan-bg: color-mix(in srgb, var(--gray-cat-1) 12%, var(--surface));
+  --blue: var(--gray-cat-2);
+  --blue-bg: color-mix(in srgb, var(--gray-cat-2) 12%, var(--surface));
+  --purple: var(--gray-cat-3);
+  --purple-bg: color-mix(in srgb, var(--gray-cat-3) 12%, var(--surface));
+  --pink: var(--gray-cat-4);
+  --pink-bg: color-mix(in srgb, var(--gray-cat-4) 12%, var(--surface));
   --green: var(--dark-success);
   --green-bg: color-mix(in srgb, var(--dark-success) 14%, var(--surface));
   --orange: var(--dark-warning);
   --orange-bg: color-mix(in srgb, var(--dark-warning) 14%, var(--surface));
   --danger: var(--dark-danger);
 }
+
+/* 官网与登录是品牌门面：深色主题下仍保持原深蓝阶梯，不随工作台变灰。 */
+body[data-theme="dark"] :is(.atlas, .server-access) {
+  --dark-bg: #060a26;
+  --dark-sidebar: #080d2b;
+  --dark-surface: #0c1233;
+  --dark-raised: #121a42;
+  --dark-tint: #1a2456;
+  --dark-line: #26306b;
+  --dark-line-strong: #3d4bb0;
+  --dark-text: #e6f0ff;
+  --dark-muted: #a9b6e0;
+  --dark-accent: #4dd8ff;
+  --dark-accent-soft: #8fb0ff;
+  --dark-violet: #c4a6ff;
+  --dark-pink: #e9a8ff;
+}
+
+/* 深色主题的品牌色点缀改灰阶：导航指示条白色、选中文本灰底、
+   首页日期 / 焦点 / 悬停、图表柱体、设置标题饰条、聊天 hero 轨道、
+   「更多」大字与工具卡光晕均去蓝；Logo、字标、主按钮渐变保留。 */
+body[data-theme="dark"] .nav-link.active { box-shadow: inset 3px 0 0 var(--gray-text); }
+body[data-theme="dark"] .nav-link.active:after {
+  background: var(--gray-text);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--gray-text) 45%, transparent);
+}
+body[data-theme="dark"] ::selection {
+  background: var(--gray-line-strong);
+  color: var(--gray-text);
+}
+body[data-theme="dark"] :is(
+  .home-hero time, .home-quick:focus-within, .home-chip:hover,
+  .home-stat:hover, .home-filter:focus-visible
+) { color: var(--gray-accent); }
+body[data-theme="dark"] :is(.home-quick:focus-within, .home-chip:hover, .home-stat:hover) {
+  border-color: var(--gray-line-strong);
+}
+body[data-theme="dark"] .home-hero :focus-visible { outline-color: var(--gray-accent); }
+body[data-theme="dark"] .data-center-bars li > span {
+  background: linear-gradient(to top, var(--gray-cat-4), var(--gray-accent));
+}
+body[data-theme="dark"] .utility-metric { background: var(--surface); }
+body[data-theme="dark"] .more-coming-soon h1 {
+  background: linear-gradient(115deg, var(--gray-text), var(--gray-cat-4));
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 10px 34px color-mix(in srgb, #000000 55%, transparent));
+}
+body[data-theme="dark"] .main-settings .page-intro::after,
+body[data-theme="dark"] .main-settings .settings-card::before {
+  background: linear-gradient(90deg, var(--gray-cat-2), var(--gray-line-strong));
+}
+body[data-theme="dark"] .chat-welcome-greeting {
+  border-color: var(--gray-line-strong);
+  background: var(--gray-raised);
+}
+body[data-theme="dark"] .chat-hero::before {
+  background: var(--gray-cat-2);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--gray-cat-2) 45%, transparent);
+}
+body[data-theme="dark"] .chat-hero::after {
+  background: var(--gray-cat-4);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--gray-cat-4) 45%, transparent);
+}
+body[data-theme="dark"] .chat-hero-orbit {
+  border-color: color-mix(in srgb, var(--gray-cat-3) 45%, var(--chat-line));
+}
+body[data-theme="dark"] .chat-hero-orbit-inner {
+  border-color: color-mix(in srgb, var(--gray-cat-2) 30%, var(--chat-line));
+}
+body[data-theme="dark"] .usage-points {
+  --usage-primary-bar: linear-gradient(180deg, var(--gray-text), var(--gray-cat-3) 55%, var(--gray-cat-4));
+  --usage-secondary-bar: var(--gray-line-strong);
+}
+body[data-theme="dark"] .usage-points[data-usage-series="calls"] {
+  --usage-primary-bar: var(--gray-cat-1);
+  --usage-secondary-bar: var(--gray-cat-4);
+}
+body[data-theme="dark"] .usage-legend span::before { background: var(--gray-cat-3); }
+body[data-theme="dark"] .usage-legend span + span::before { background: var(--gray-line-strong); }
 
 /* 半透明玻璃主题：深蓝底 + 品牌四色极光光晕，表面为低不透明度玻璃面
    （填充半透明 + backdrop blur/saturate + 高光描边），文字沿用星光白系。
@@ -213,7 +333,8 @@ html { scrollbar-color: color-mix(in srgb, var(--primary) 55%, var(--line)) tran
   color: transparent;
 }
 
-/* 导航选中态全站一致：柔和底色 + 青色指示条 + 渐变圆点，不再整条彩虹胶囊。 */
+/* 导航选中态全站一致：柔和底色 + 指示条 + 圆点，不再整条彩虹胶囊
+   （浅色 / 玻璃为青色指示，深色黑灰主题在上方覆盖为白色）。 */
 .nav-link.active { box-shadow: inset 3px 0 0 var(--brand-cyan); }
 .nav-link.active:after {
   background: var(--brand-gradient);

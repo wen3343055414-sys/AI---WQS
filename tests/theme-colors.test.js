@@ -20,6 +20,18 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少 ${token}`);
   assert.doesNotMatch(theme, /--nav-(active|home): linear-gradient/);
 
+  // 深色主题为黑灰系（参考 Muse 深色界面）：灰阶阶梯 + dark 块映射灰阶、
+  // 白色导航指示；深蓝阶梯仅留官网 / 登录门面与玻璃主题。
+  for (const token of [
+    "--gray-bg: #141414", "--gray-sidebar: #101010", "--gray-surface: #1c1c1c",
+    "--gray-raised: #232323", "--gray-tint: #2c2c2c", "--gray-line: #2e2e2e",
+    "--gray-text: #f2f2f2", "--gray-muted: #a3a3a3",
+    "--bg: var(--gray-bg)", "--surface: var(--gray-surface)",
+    "--primary: var(--gray-accent)", "--dark-bg: var(--gray-bg)",
+    'body[data-theme="dark"] .nav-link.active { box-shadow: inset 3px 0 0 var(--gray-text); }',
+    'body[data-theme="dark"] :is(.atlas, .server-access)',
+  ]) assert.ok(theme.includes(token), `brand-theme.css 缺少黑灰深色 ${token}`);
+
   // 玻璃主题：极光底 + 半透明表面 + 毛玻璃，颜色仍只在色板文件。
   for (const token of [
     'body[data-theme="glass"]', "backdrop-filter: blur(18px) saturate(1.5)",

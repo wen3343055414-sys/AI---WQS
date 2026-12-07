@@ -2207,9 +2207,9 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 }
 .theme-choice[aria-pressed="true"] > .icon { visibility: visible; }
 .theme-choice[data-id="dark"] {
-  --preview-surface: var(--dark-surface);
-  --preview-sidebar: var(--dark-sidebar);
-  --preview-line: var(--dark-line);
+  --preview-surface: var(--gray-surface);
+  --preview-sidebar: var(--gray-sidebar);
+  --preview-line: var(--gray-line);
 }
 .theme-choice[data-id="glass"] {
   --preview-surface: linear-gradient(135deg,
@@ -2220,8 +2220,8 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   --preview-line: color-mix(in srgb, var(--brand-text) 42%, transparent);
 }
 .theme-choice[data-id="system"] {
-  --preview-surface: linear-gradient(110deg, var(--light-raised) 50%, var(--dark-surface) 50%);
-  --preview-sidebar: linear-gradient(180deg, var(--light-sidebar) 50%, var(--dark-sidebar) 50%);
+  --preview-surface: linear-gradient(110deg, var(--light-raised) 50%, var(--gray-surface) 50%);
+  --preview-sidebar: linear-gradient(180deg, var(--light-sidebar) 50%, var(--gray-sidebar) 50%);
   --preview-line: var(--light-line-strong);
 }
 .theme-preview {
