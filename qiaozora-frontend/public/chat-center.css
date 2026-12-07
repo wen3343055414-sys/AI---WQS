@@ -276,6 +276,96 @@
   overscroll-behavior: contain;
 }
 :is(.new-chat-list-entry, .room-session-entry) .row-actions[data-open-up] > .row-action-list { top: auto; bottom: calc(100% + 5px); }
+
+/* 聊天会话列表（仅 #chat-session-list）：列表撑满面板、细滚动条、
+   会话「···」按钮与下拉菜单重新设计。颜色只用主题变量。 */
+#chat-session-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 42%, transparent) transparent;
+}
+#chat-session-list:hover {
+  scrollbar-color: color-mix(in srgb, var(--muted) 68%, transparent) transparent;
+}
+#chat-session-list::-webkit-scrollbar { width: 8px; height: 8px; }
+#chat-session-list::-webkit-scrollbar-track { background: transparent; }
+#chat-session-list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--muted) 42%, transparent);
+}
+#chat-session-list::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted) 68%, transparent);
+}
+#chat-session-list::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.room-session-entry > .row-actions { margin-inline-end: 6px; }
+.room-session-entry .row-actions > summary {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.room-session-entry .row-actions > summary .icon { width: 18px; height: 18px; }
+.room-session-entry .row-actions > summary:hover,
+.room-session-entry .row-actions[open] > summary { background: var(--tint); color: var(--primary); }
+.room-session-entry .row-actions > summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.room-session-entry .row-action-list {
+  z-index: 20;
+  top: calc(100% + 6px);
+  width: 188px;
+  min-width: 188px;
+  max-width: calc(100vw - 24px);
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+.room-session-entry .row-actions[data-open-up] > .row-action-list { top: auto; bottom: calc(100% + 6px); }
+.room-session-entry .row-action-list .btn {
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  gap: 9px;
+  justify-content: flex-start;
+}
+.room-session-entry .row-action-list .btn .icon { width: 16px; height: 16px; color: var(--muted); }
+.room-session-entry .row-action-list .btn:hover { background: var(--tint); color: var(--text); }
+.room-session-entry .row-action-list .btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.room-session-entry .row-action-list .menu-danger {
+  position: relative;
+  margin-top: 7px;
+  color: var(--danger);
+}
+.room-session-entry .row-action-list .menu-danger::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  inset-inline: 10px;
+  height: 1px;
+  background: var(--line);
+}
+.room-session-entry .row-action-list .menu-danger .icon { color: var(--danger); }
+.room-session-entry .row-action-list .menu-danger:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
 .new-chat-list-empty { padding: 5px 22px; color: var(--muted); font-size: 12px; }
 .sidebar-resize.new-chat-list-resize { position: absolute; inset: 0 auto 0 100%; z-index: 3; }
 body:has(.workspace-body[data-threads-sidebar="drawer"]) { overflow: hidden; }

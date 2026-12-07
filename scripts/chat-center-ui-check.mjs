@@ -210,8 +210,32 @@ try {
     return trigger.getBoundingClientRect().left >= link.getBoundingClientRect().right - 1 &&
       bounds.left >= rail.left && bounds.right <= rail.right;
   }), 'The group menu is anchored to the right end of the conversation row');
+  // 会话菜单重新设计：六个动作完整显示不被裁切，按钮/菜单尺寸与 aria 正确，
+  // 列表撑满面板高度，滚动条为细的低调样式。
+  assert.deepEqual(await groupMenu.getByRole('button').allTextContents(),
+    ['重命名对话', '导出会话', '置顶会话', '收藏会话', '归档会话', '删除会话']);
+  assert.equal(await groupActions.locator('summary').getAttribute('aria-haspopup'), 'menu');
+  assert.equal(await groupActions.locator('summary').getAttribute('aria-expanded'), 'true');
+  assert.ok(await groupMenu.evaluate(menu => {
+    const list = menu.closest('#chat-session-list'), rail = list.getBoundingClientRect();
+    const panel = list.closest('#chat-session-panel').getBoundingClientRect();
+    const bounds = menu.getBoundingClientRect();
+    const trigger = menu.closest('.room-session-entry').querySelector('summary').getBoundingClientRect();
+    const items = [...menu.querySelectorAll('button')];
+    const style = getComputedStyle(list);
+    return bounds.width >= 180 && bounds.top >= rail.top && bounds.bottom <= rail.bottom &&
+      bounds.right < rail.right && menu.scrollHeight <= menu.clientHeight + 1 &&
+      items.every(item => { const height = item.getBoundingClientRect().height; return height >= 36 && height <= 40; }) &&
+      trigger.width === 32 && trigger.height === 32 &&
+      Math.abs(rail.bottom - (panel.bottom - 11)) <= 2 &&
+      style.scrollbarWidth === 'thin' && style.scrollbarGutter === 'stable';
+  }), 'The conversation menu is fully visible with a thin scrollbar and a full-height list');
   await page.screenshot({ path: path.join(output, 'chat-center-group-row-actions.png') });
   await page.keyboard.press('Escape');
+  await groupMenu.waitFor({ state: 'hidden' });
+  assert.equal(await groupActions.locator('summary').getAttribute('aria-expanded'), 'false');
+  assert.ok(await groupActions.locator('summary').evaluate(node => node === document.activeElement),
+    'Escape closes the conversation menu and returns focus to its button');
 
   await composer.getByRole('button', { name: '选择回复成员', exact: true }).click();
   await page.locator('#room-targets-form [value="model_fixture_text"]').check();
