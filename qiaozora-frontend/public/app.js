@@ -366,7 +366,7 @@ const sidebarSizes = {
 };
 const pageSidebarLabels = {
   home: { label: "首页侧栏", resize: "调整首页侧栏宽度", close: "关闭首页侧栏" },
-  creation: { label: "AI 创作侧栏", resize: "调整 AI 创作侧栏宽度", close: "关闭 AI 创作侧栏" },
+  creation: { label: "AI 创作侧栏", resize: "调整 AI 创作侧栏宽度", close: "关闭 AI 创作侧栏", group: "创作" },
   workflows: { label: "自动化侧栏", resize: "调整自动化侧栏宽度", close: "关闭自动化侧栏" },
   "data-center": { label: "数据中心侧栏", resize: "调整数据中心侧栏宽度", close: "关闭数据中心侧栏" },
   settings: { label: "设置侧栏", resize: "调整设置侧栏宽度", close: "关闭设置侧栏" },
@@ -2761,6 +2761,8 @@ function renderPageSidebar(kind, page, id) {
   const header = kind === "home" ? `<header class="home-sidebar-heading">
       <span class="home-sidebar-title">${PRODUCT_NAME}</span>
       ${iconButton("open-search", t("搜索工作空间"), "search", 'data-sidebar-search aria-haspopup="dialog" aria-controls="dialog"')}
+    </header>` : labels.group ? `<header class="page-sidebar-heading">
+      <h2 class="page-sidebar-group-title">${t(labels.group)}</h2>
     </header>` : "";
   return `<aside class="page-sidebar" id="${kind}-sidebar" data-page-sidebar="${kind}" aria-label="${t(labels.label)}" hidden>
     ${header}

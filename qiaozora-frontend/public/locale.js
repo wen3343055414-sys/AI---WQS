@@ -73,6 +73,7 @@ const english = {
   "首页侧栏": "Home sidebar",
   "调整首页侧栏宽度": "Resize home sidebar",
   "关闭首页侧栏": "Close home sidebar",
+  "创作": "Create",
   "AI 创作侧栏": "AI Studio sidebar",
   "调整 AI 创作侧栏宽度": "Resize AI Studio sidebar",
   "关闭 AI 创作侧栏": "Close AI Studio sidebar",

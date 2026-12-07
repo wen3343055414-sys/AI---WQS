@@ -330,6 +330,20 @@ try {
   const navigationHrefs = ["#home", "#creation", "#models", "#workflows", "#plugins", "#data-center", "#more"];
   const creationNav = page.locator('#sidebar nav a[href="#creation"]');
   const creationSidebar = page.locator("#creation-sidebar");
+  const creationGroupTitle = creationSidebar.getByRole("heading", { name: "创作", exact: true });
+  const assertCreationGroupTitle = async () => {
+    await creationGroupTitle.waitFor();
+    assert.ok(await creationGroupTitle.evaluate(title => {
+      const panel = title.closest("#creation-sidebar");
+      const panelBounds = panel.getBoundingClientRect();
+      const navBounds = panel.querySelector(".page-sidebar-nav").getBoundingClientRect();
+      const firstBounds = panel.querySelector(".page-sidebar-nav .nav-link").getBoundingClientRect();
+      const bounds = title.getBoundingClientRect();
+      return title.tagName === "H2" && bounds.width > 0 && bounds.height > 0 &&
+        bounds.top >= panelBounds.top && bounds.bottom <= navBounds.top &&
+        bounds.bottom <= firstBounds.top && Math.abs(bounds.left - panelBounds.left - 24) < 1;
+    }), "Creation sidebar group title should sit above the navigation items");
+  };
   const creationNewChat = creationSidebar.getByRole("button", { name: "新对话", exact: true });
   const aiChatEntry = creationSidebar.getByRole("link", { name: "AI 对话", exact: true });
   const creationTasks = creationSidebar.getByRole("link", { name: "任务", exact: true });
@@ -991,6 +1005,7 @@ try {
   await homeSidebar.waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.querySelector(".creation-hero img")?.naturalWidth === 1200);
   await creationSidebar.waitFor();
+  await assertCreationGroupTitle();
   assert.equal(await creationNav.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator('#sidebar a:is([href="#chat"], [href="#projects"])').count(), 0);
   assert.deepEqual(await creationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
@@ -1752,6 +1767,7 @@ try {
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await creationNav.click();
     await creationSidebar.waitFor();
+    await assertCreationGroupTitle();
     assert.ok(await creationNewChat.evaluate(button => document.activeElement === button && document.querySelector(".main").inert));
     assert.ok(await creationSidebar.evaluate(panel => panel.getBoundingClientRect().right <= innerWidth - 60));
     if (width === 320) await page.screenshot({ path: path.join(output, "creation-sidebar-mobile-320.png") });
@@ -2031,6 +2047,13 @@ try {
   await page.waitForFunction(() => document.body.dataset.theme === "light");
   for (const route of ["models", "more", "computer", "settings/plan"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-light.png") });
+  await page.goto(base + "/#creation");
+  await creationNav.hover();
+  await creationSidebar.waitFor();
+  await assertCreationGroupTitle();
+  await page.screenshot({ path: path.join(output, "creation-sidebar-light.png") });
+  await page.getByRole("heading", { name: "AI 创作", exact: true }).hover();
+  await creationSidebar.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of ["more", "computer", "models", "creation", "settings"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-mobile-390.png") });
