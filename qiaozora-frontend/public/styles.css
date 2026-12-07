@@ -1820,6 +1820,21 @@ dialog::backdrop {
 }
 .page-sidebar-nav .nav-link { margin: 0; }
 .page-sidebar-nav .sidebar-nav-label { white-space: normal; overflow-wrap: anywhere; }
+.page-sidebar-heading {
+  height: 67px;
+  display: flex;
+  align-items: center;
+  padding-inline: 24px;
+}
+.page-sidebar-group-title {
+  margin: 0;
+  color: color-mix(in srgb, var(--primary) 55%, var(--muted));
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
 .sidebar-disclosure { display: flex; margin-inline-start: auto; color: var(--sidebar-label); }
 .sidebar-disclosure .icon { width: 15px; height: 15px; }
 .sidebar .nav-link:has(.sidebar-disclosure)::after { content: none; }
@@ -1838,6 +1853,8 @@ dialog::backdrop {
   body:has(.page-sidebar-open) { overflow: hidden; }
   .page-sidebar { inset: 62px auto 0 0; z-index: 30; box-shadow: var(--panel-shadow); }
   .page-sidebar-nav { inset-block-start: 0; border-top: 0; }
+  .page-sidebar-heading { height: 54px; }
+  .page-sidebar-heading + .page-sidebar-nav { inset-block-start: 54px; border-top: 1px solid var(--line); }
   .page-sidebar-backdrop { position: fixed; inset: 62px 0 0; z-index: 29; background: #15182c65; }
 }
 @media (prefers-reduced-motion: reduce) {
