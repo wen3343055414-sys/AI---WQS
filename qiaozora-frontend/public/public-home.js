@@ -38,6 +38,17 @@ const FAQS = [
   ["如何接入自己的模型服务商？", "管理员在模型广场的接入设置中填写服务商接口协议、地址、模型 ID 和 API Key，验证通过后模型会出现在工作台。API Key 只保存在服务端配置中，不要发给他人。"],
   ["遇到问题如何联系？", "如果站点配置了客服邮箱，页脚会显示「联系客服」入口。也可以先查看工作台设置里的使用帮助。"],
 ];
+const PALETTE_SECTIONS = [
+  ["model-orbit", "模型宇宙", "3 层生态环与模型详情"],
+  ["model-directory", "模型目录", "搜索、筛选、排序与收藏模型"],
+  ["model-compare", "模型对比", "最多同时对比 3 个模型"],
+  ["capabilities", "能力中心", "按能力生态环浏览模型"],
+  ["work-space", "工作空间", "对话、创作、自动化、项目与资料"],
+  ["trust", "开始使用与安全保障", "使用流程、账号与数据说明"],
+  ["prompt-library", "场景与提示词", "提示词模板与一键复制"],
+  ["developers", "开发者与接入", "服务商接入与配置示例"],
+  ["faq", "常见问题", "模型可用性、套餐与接入说明"],
+];
 const CONFIG_EXAMPLE = [
   "{",
   '  "protocol": "openai",',
@@ -56,6 +67,7 @@ function cardMarkup(model) {
   return `<button type="button" class="atlas-model" data-model="${model.id}" data-orbit="${model.orbit}" data-from-directory>
     <span class="atlas-model-icon">${modelImage(model)}</span>
     <span class="atlas-model-identity"><strong>${e(model.name)}</strong><small>${e(model.provider)}</small></span>
+    <span class="atlas-model-favorite" hidden aria-hidden="true">★</span>
     <span class="atlas-model-arrow" aria-hidden="true">↗</span></button>`;
 }
 function homeMarkup() {
@@ -71,6 +83,7 @@ function homeMarkup() {
       <a href="#faq" data-section="faq">常见问题</a>
     </nav>
     <div class="atlas-account">
+      <button type="button" class="atlas-search-open" data-open-palette aria-label="打开全站搜索">⌕ 搜索 <kbd>⌘K</kbd></button>
       <button id="public-login" class="atlas-button atlas-button-quiet" type="button" data-portal="login">登录</button>
       <button id="public-register" class="atlas-button atlas-button-primary" type="button" data-portal="register">开始使用 ${arrow}</button>
     </div>
@@ -132,11 +145,25 @@ function homeMarkup() {
         <div class="atlas-filters" role="group" aria-label="模型分类">
           <button type="button" data-orbit-filter="all" aria-pressed="true">全部</button>
           ${MODEL_ORBITS.map(orbit => `<button type="button" data-orbit-filter="${orbit.id}" aria-pressed="false">${orbit.label}</button>`).join("")}
+          <button type="button" data-orbit-filter="favorites" aria-pressed="false">我的收藏 <span data-favorite-count>0</span></button>
         </div>
         <div class="atlas-directory-meta">
           <p class="atlas-result-count" role="status"></p>
           <button type="button" class="atlas-compare-jump" data-section="model-compare">模型对比 <span data-compare-count>0</span>/3</button>
+          <label class="atlas-sort"><span>排序</span>
+            <select data-model-sort aria-label="模型排序">
+              <option value="default">默认顺序</option>
+              <option value="name">按名称</option>
+              <option value="provider">按服务商</option>
+              <option value="orbit">按类别</option>
+            </select>
+          </label>
         </div>
+      </div>
+      <div class="atlas-recent" hidden>
+        <span class="atlas-recent-label">最近查看</span>
+        <div class="atlas-recent-list"></div>
+        <button type="button" class="atlas-recent-clear" data-recent-clear>清除</button>
       </div>
       <div class="atlas-models">${MODEL_UNIVERSE.map(cardMarkup).join("")}</div>
       <p class="atlas-empty" hidden>没有匹配的模型。试试其他关键词或分类。</p>
@@ -179,14 +206,39 @@ function homeMarkup() {
         <button class="atlas-button atlas-button-primary" type="button" data-portal="enter">进入工作台 ${arrow}</button>
       </div>
     </section>
+    <section id="trust" class="atlas-section" aria-labelledby="trust-title">
+      <div class="atlas-section-heading">
+        <div><h2 id="trust-title" tabindex="-1">开始使用与安全保障</h2>
+          <p>四步进入工作状态；账号、密钥与额度都有明确边界。</p></div>
+      </div>
+      <ol class="atlas-steps">
+        <li><strong>1</strong><h3>创建账号或登录</h3><p>点击右上角开始使用，按站点注册设置创建账号。</p></li>
+        <li><strong>2</strong><h3>确认可用模型</h3><p>在模型广场查看工作空间已接入的模型与服务商状态。</p></li>
+        <li><strong>3</strong><h3>对话与创作</h3><p>选模型发起对话，或用场景提示词开始写作、编程与创作。</p></li>
+        <li><strong>4</strong><h3>沉淀与自动化</h3><p>把资料归档到项目与资料空间，重复步骤编排为工作流。</p></li>
+      </ol>
+      <div class="atlas-trust-grid">
+        <article><h3>账号与权限</h3><p>注册、登录与管理员权限在服务端校验，未登录访客只能浏览官网公开内容。</p></article>
+        <article><h3>密钥不进浏览器</h3><p>服务商 API Key 由管理员在接入设置中填写并保存在服务端配置，不出现在官网页面。</p></article>
+        <article><h3>额度与预算</h3><p>成员可在工作台查看套餐、本月额度与 Token 用量，并设置月度预算提醒。</p></article>
+        <article><h3>资料可追溯</h3><p>对话、项目、资料与工作流运行记录保存在工作空间，方便回看与继续推进。</p></article>
+      </div>
+    </section>
     <section id="prompt-library" class="atlas-section" aria-labelledby="prompt-title">
       <div class="atlas-section-heading">
         <div><h2 id="prompt-title" tabindex="-1">场景与提示词</h2>
           <p>常用场景的提示词模板，复制后粘贴到工作台对话里即可使用。</p></div>
         <button class="atlas-button atlas-button-outline" type="button" data-portal="enter">进入工作台 ${arrow}</button>
       </div>
-      <div class="atlas-prompt-filters" role="group" aria-label="提示词分类">
-        ${PROMPT_CATEGORIES.map(([id, label]) => `<button type="button" data-prompt-filter="${id}" aria-pressed="${id === "all"}">${label}</button>`).join("")}
+      <div class="atlas-prompt-controls">
+        <div class="atlas-prompt-filters" role="group" aria-label="提示词分类">
+          ${PROMPT_CATEGORIES.map(([id, label]) => `<button type="button" data-prompt-filter="${id}" aria-pressed="${id === "all"}">${label}</button>`).join("")}
+        </div>
+        <label class="atlas-search atlas-prompt-search">
+          <span class="atlas-search-icon" aria-hidden="true"></span>
+          <span class="atlas-visually-hidden">搜索提示词</span>
+          <input type="search" placeholder="搜索提示词" data-prompt-query>
+        </label>
       </div>
       <p class="atlas-prompt-status" role="status"></p>
       <div class="atlas-prompt-grid">
@@ -239,10 +291,24 @@ function homeMarkup() {
       <a href="#capabilities" data-section="capabilities">能力中心</a>
       <a href="#prompt-library" data-section="prompt-library">场景提示</a>
       <a href="#developers" data-section="developers">开发者</a>
+      <a href="#trust" data-section="trust">安全保障</a>
       <a href="#faq" data-section="faq">常见问题</a>
     </nav>
     <span class="atlas-footer-meta"><a class="atlas-support" hidden>联系客服</a><span>© ${new Date().getFullYear()} 宙桥 QIAOZORA · 模型标识归各服务商所有。</span></span>
-  </footer>`;
+  </footer>
+  <button type="button" class="atlas-backtop" data-section="public-main" aria-label="回到顶部" hidden>↑</button>
+  <div class="atlas-palette" hidden>
+    <div class="atlas-palette-backdrop" data-palette-close></div>
+    <div class="atlas-palette-panel" role="dialog" aria-modal="true" aria-label="全站搜索">
+      <div class="atlas-palette-head">
+        <span class="atlas-search-icon" aria-hidden="true"></span>
+        <input type="search" placeholder="搜索模型、板块、提示词或问题" aria-label="全站搜索" data-palette-query>
+        <button type="button" class="atlas-palette-close" data-palette-close aria-label="关闭全站搜索">✕</button>
+      </div>
+      <ul class="atlas-palette-results" role="listbox" aria-label="搜索结果"></ul>
+      <p class="atlas-palette-hint">↑↓ 选择 · Enter 打开 · Esc 关闭</p>
+    </div>
+  </div>`;
 }
 
 function starField() {
@@ -273,6 +339,17 @@ export class PublicHome {
       const saved = JSON.parse(localStorage.getItem("qiaozora-home-compare") || "[]");
       this.compare = Array.isArray(saved) ? saved.filter(id => modelById.has(id)).slice(0, 3) : [];
     } catch { this.compare = []; }
+    const loadIds = (key, limit) => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(saved) ? saved.filter(id => modelById.has(id)).slice(0, limit) : [];
+      } catch { return []; }
+    };
+    this.favorites = loadIds("qiaozora-home-favorites", MODEL_UNIVERSE.length);
+    this.recent = loadIds("qiaozora-home-recent", 6);
+    this.sort = "default";
+    this.paletteItems = [];
+    this.paletteIndex = 0;
     this.stars = starField();
     this.orbitTime = 0;
     this.tourTime = 0;
@@ -308,6 +385,32 @@ export class PublicHome {
     });
     this.scene.addEventListener("focusout", () => this.queueFrame());
     this.root.querySelector("[data-model-query]").addEventListener("input", () => this.filterModels());
+    this.root.querySelector("[data-model-sort]").addEventListener("change", event => {
+      this.sort = event.target.value;
+      this.filterModels();
+    });
+    this.root.querySelector("[data-prompt-query]").addEventListener("input", () => this.filterPrompts());
+    this.root.querySelector("[data-palette-query]").addEventListener("input", () => this.renderPalette());
+    document.addEventListener("keydown", event => this.keydown(event));
+    addEventListener("scroll", () => {
+      const backtop = this.root.querySelector(".atlas-backtop");
+      if (backtop) backtop.hidden = this.root.hidden || scrollY < 600;
+    }, { passive: true });
+    const navObserver = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        for (const link of this.root.querySelectorAll(".atlas-nav a, .atlas-footer-nav a")) {
+          const active = link.dataset.section === entry.target.id;
+          link.classList.toggle("is-active", active);
+          if (active) link.setAttribute("aria-current", "true");
+          else link.removeAttribute("aria-current");
+        }
+      }
+    }, { rootMargin: "-35% 0px -55% 0px" });
+    for (const [id] of PALETTE_SECTIONS) {
+      const section = this.root.querySelector("#" + id);
+      if (section) navObserver.observe(section);
+    }
     new ResizeObserver(() => this.measure()).observe(this.scene);
     new IntersectionObserver(([entry]) => {
       this.visible = entry.isIntersecting;
@@ -322,6 +425,8 @@ export class PublicHome {
     this.filterModels();
     this.renderCapability();
     this.renderCompare();
+    this.renderFavorites();
+    this.renderRecent();
     this.filterPrompts();
     this.select(this.selected);
     this.updateControls();
@@ -405,10 +510,26 @@ export class PublicHome {
       this.jump(link.dataset.section);
       return;
     }
+    if (event.target.closest("[data-palette-close]") && !event.target.closest("button")) {
+      this.closePalette();
+      return;
+    }
     const control = event.target.closest("button");
     if (!control) return;
-    const { model, fromDirectory, orbitAction, orbitFilter, portal, capability, compareToggle, compareRemove, promptFilter, copyPrompt } = control.dataset;
-    if (capability) {
+    const { model, fromDirectory, orbitAction, orbitFilter, portal, capability, compareToggle, compareRemove, promptFilter, copyPrompt, favoriteToggle, paletteIndex } = control.dataset;
+    if (control.hasAttribute("data-open-palette")) {
+      this.openPalette();
+    } else if (control.hasAttribute("data-palette-close")) {
+      this.closePalette();
+    } else if (paletteIndex !== undefined) {
+      this.activatePalette(Number(paletteIndex));
+    } else if (favoriteToggle) {
+      this.toggleFavorite(favoriteToggle);
+    } else if (control.hasAttribute("data-recent-clear")) {
+      this.recent = [];
+      try { localStorage.removeItem("qiaozora-home-recent"); } catch { /* 本页清除即可 */ }
+      this.renderRecent();
+    } else if (capability) {
       this.capability = capability;
       this.renderCapability();
     } else if (compareToggle) {
@@ -431,7 +552,7 @@ export class PublicHome {
     } else if (control.hasAttribute("data-copy-config")) {
       void this.copyText(CONFIG_EXAMPLE, control, ".atlas-prompt-status");
     } else if (model) {
-      this.select(model);
+      this.select(model, true);
       if (fromDirectory !== undefined) this.jump("model-orbit");
     } else if (orbitFilter) {
       this.filter = orbitFilter;
@@ -454,9 +575,14 @@ export class PublicHome {
     }
   }
 
-  select(id) {
+  select(id, record = false) {
     const model = modelById.get(id);
     this.selected = id;
+    if (record) {
+      this.recent = [id, ...this.recent.filter(item => item !== id)].slice(0, 6);
+      try { localStorage.setItem("qiaozora-home-recent", JSON.stringify(this.recent)); } catch { /* 本页记录即可 */ }
+      this.renderRecent();
+    }
     for (const button of this.scene.querySelectorAll(".orbit-node")) {
       button.setAttribute("aria-pressed", String(button.dataset.model === id));
     }
@@ -466,7 +592,8 @@ export class PublicHome {
       <div class="orbit-detail-text"><div><strong>${e(model.name)}</strong><span>${e(model.provider)} · ${orbitById.get(model.orbit).label}</span></div>
       <p>${e(model.description)}</p></div>
       <a class="atlas-button atlas-button-outline" href="${e(model.website)}" target="_blank" rel="noopener noreferrer">官方资料 ${arrow}</a>
-      <button type="button" class="atlas-button atlas-button-outline" data-compare-toggle="${model.id}" aria-pressed="${this.compare.includes(model.id)}">${this.compare.includes(model.id) ? "已加入对比" : "加入对比"}</button>`;
+      <button type="button" class="atlas-button atlas-button-outline" data-compare-toggle="${model.id}" aria-pressed="${this.compare.includes(model.id)}">${this.compare.includes(model.id) ? "已加入对比" : "加入对比"}</button>
+      <button type="button" class="atlas-button atlas-button-outline" data-favorite-toggle="${model.id}" aria-pressed="${this.favorites.includes(model.id)}">${this.favorites.includes(model.id) ? "★ 已收藏" : "☆ 收藏"}</button>`;
     this.draw();
   }
 
@@ -538,8 +665,123 @@ export class PublicHome {
     for (const control of this.root.querySelectorAll("[data-prompt-filter]")) {
       control.setAttribute("aria-pressed", String(control.dataset.promptFilter === this.promptFilter));
     }
+    const query = (this.root.querySelector("[data-prompt-query]")?.value || "").trim().toLowerCase();
     for (const card of this.root.querySelectorAll(".atlas-prompt-card")) {
-      card.hidden = this.promptFilter !== "all" && card.dataset.promptCategory !== this.promptFilter;
+      const inCategory = this.promptFilter === "all" || card.dataset.promptCategory === this.promptFilter;
+      card.hidden = !inCategory || (query !== "" && !card.textContent.toLowerCase().includes(query));
+    }
+  }
+
+  toggleFavorite(id) {
+    this.favorites = this.favorites.includes(id)
+      ? this.favorites.filter(item => item !== id) : [...this.favorites, id];
+    try { localStorage.setItem("qiaozora-home-favorites", JSON.stringify(this.favorites)); } catch { /* 本页记录即可 */ }
+    this.renderFavorites();
+    this.filterModels();
+    this.select(this.selected);
+  }
+
+  renderFavorites() {
+    const count = this.root.querySelector("[data-favorite-count]");
+    if (count) count.textContent = String(this.favorites.length);
+    for (const { element, model } of this.cards || []) {
+      const badge = element.querySelector(".atlas-model-favorite");
+      if (badge) badge.hidden = !this.favorites.includes(model.id);
+    }
+  }
+
+  renderRecent() {
+    const wrap = this.root.querySelector(".atlas-recent");
+    if (!wrap) return;
+    wrap.hidden = this.recent.length === 0;
+    wrap.querySelector(".atlas-recent-list").innerHTML = this.recent.map(id => {
+      const model = modelById.get(id);
+      return `<button type="button" data-model="${model.id}" data-from-directory>${e(model.name)}</button>`;
+    }).join("");
+  }
+
+  keydown(event) {
+    if (this.root.hidden || document.querySelector("dialog[open]")) return;
+    const palette = this.root.querySelector(".atlas-palette");
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (palette.hidden) this.openPalette();
+      else this.closePalette();
+      return;
+    }
+    if (palette.hidden) return;
+    if (event.key === "Escape") this.closePalette();
+    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      this.paletteIndex = (this.paletteIndex + step + this.paletteItems.length) % Math.max(this.paletteItems.length, 1);
+      this.paintPalette();
+    } else if (event.key === "Enter" && this.paletteItems.length) {
+      event.preventDefault();
+      this.activatePalette(this.paletteIndex);
+    }
+  }
+
+  openPalette() {
+    const palette = this.root.querySelector(".atlas-palette");
+    this.paletteReturnFocus = document.activeElement;
+    palette.hidden = false;
+    const input = palette.querySelector("[data-palette-query]");
+    input.value = "";
+    this.renderPalette();
+    input.focus();
+  }
+
+  closePalette() {
+    this.root.querySelector(".atlas-palette").hidden = true;
+    this.paletteReturnFocus?.focus?.();
+  }
+
+  renderPalette() {
+    const query = this.root.querySelector("[data-palette-query]").value.trim().toLowerCase();
+    const items = [
+      ...PALETTE_SECTIONS.map(([id, title, hint]) => ({ type: "section", id, title, hint, kind: "板块" })),
+      ...MODEL_UNIVERSE.map(model => ({ type: "model", id: model.id, title: model.name, hint: model.provider + " · " + orbitById.get(model.orbit).label, kind: "模型" })),
+      ...PROMPTS.map(prompt => ({ type: "prompt", id: prompt.id, title: prompt.title, hint: prompt.text, kind: "提示词" })),
+      ...FAQS.map(([question], index) => ({ type: "faq", id: String(index), title: question, hint: "常见问题", kind: "问题" })),
+    ];
+    this.paletteItems = (query
+      ? items.filter(item => (item.title + " " + item.hint + " " + item.kind).toLowerCase().includes(query))
+      : items.filter(item => item.type === "section")).slice(0, 12);
+    this.paletteIndex = 0;
+    this.paintPalette();
+  }
+
+  paintPalette() {
+    const list = this.root.querySelector(".atlas-palette-results");
+    list.innerHTML = this.paletteItems.length
+      ? this.paletteItems.map((item, index) => `<li><button type="button" role="option" aria-selected="${index === this.paletteIndex}"
+          class="${index === this.paletteIndex ? "is-active" : ""}" data-palette-index="${index}">
+          <span class="atlas-palette-kind">${item.kind}</span>
+          <span class="atlas-palette-title">${e(item.title)}</span>
+          <span class="atlas-palette-hint">${e(item.hint)}</span>
+        </button></li>`).join("")
+      : '<li class="atlas-palette-empty">没有匹配的结果，试试模型名、板块名或提示词关键词。</li>';
+  }
+
+  activatePalette(index) {
+    const item = this.paletteItems[index];
+    if (!item) return;
+    this.closePalette();
+    if (item.type === "model") {
+      this.select(item.id, true);
+      this.jump("model-orbit");
+    } else if (item.type === "prompt") {
+      const prompt = PROMPTS.find(entry => entry.id === item.id);
+      this.promptFilter = prompt.category;
+      this.filterPrompts();
+      this.jump("prompt-library");
+    } else if (item.type === "faq") {
+      const details = this.root.querySelectorAll("#faq details")[Number(item.id)];
+      if (details) details.open = true;
+      this.jump("faq");
+    } else {
+      this.jump(item.id);
     }
   }
 
@@ -569,9 +811,19 @@ export class PublicHome {
 
   filterModels() {
     const query = this.root.querySelector("[data-model-query]").value.trim().toLowerCase();
+    const grid = this.root.querySelector(".atlas-models");
+    const sorted = [...this.cards].sort((a, b) => {
+      if (this.sort === "name") return a.model.name.localeCompare(b.model.name, "zh-Hans-CN");
+      if (this.sort === "provider") return a.model.provider.localeCompare(b.model.provider, "zh-Hans-CN");
+      if (this.sort === "orbit") return a.model.orbit.localeCompare(b.model.orbit);
+      return MODEL_UNIVERSE.indexOf(a.model) - MODEL_UNIVERSE.indexOf(b.model);
+    });
+    for (const { element } of sorted) grid.append(element);
     let count = 0;
     for (const { element, model, terms } of this.cards) {
-      const match = (this.filter === "all" || model.orbit === this.filter) && terms.includes(query);
+      const inFilter = this.filter === "all" || (this.filter === "favorites"
+        ? this.favorites.includes(model.id) : model.orbit === this.filter);
+      const match = inFilter && terms.includes(query);
       element.hidden = !match;
       if (match) count++;
     }
@@ -579,7 +831,11 @@ export class PublicHome {
       control.setAttribute("aria-pressed", String(control.dataset.orbitFilter === this.filter));
     }
     this.root.querySelector(".atlas-result-count").textContent = count + " 个模型家族";
-    this.root.querySelector(".atlas-empty").hidden = count !== 0;
+    const empty = this.root.querySelector(".atlas-directory-empty") || this.root.querySelector("#model-directory .atlas-empty");
+    empty.textContent = this.filter === "favorites" && !query
+      ? "还没有收藏的模型。在小宇宙选中模型后点「收藏」，就会出现在这里。"
+      : "没有匹配的模型。试试其他关键词或分类。";
+    empty.hidden = count !== 0;
   }
 
   updateControls() {
