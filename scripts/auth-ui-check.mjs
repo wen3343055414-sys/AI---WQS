@@ -778,7 +778,7 @@ try {
   const automationNav = page.locator('#sidebar nav a[href="#workflows"]');
   const automationSidebar = page.locator("#workflows-sidebar");
   const automationResize = automationSidebar.getByRole("separator", { name: "调整自动化侧栏宽度", exact: true });
-  const computerNav = automationSidebar.getByRole("link", { name: "电脑操作中心", exact: true });
+  const computerNav = automationSidebar.getByRole("link", { name: "电脑操作", exact: true });
   const dataCenterNav = page.locator('#sidebar nav a[href="#data-center"]');
   const dataCenterSidebar = page.locator("#data-center-sidebar");
   const dataCenterResize = dataCenterSidebar.getByRole("separator", { name: "调整数据中心侧栏宽度", exact: true });
@@ -880,9 +880,28 @@ try {
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
     ["#computer", "#workflows", "#agent-collaboration", "#schedules", "#triggers", "#run-logs", "#run-audit"]);
   await computerNav.click();
-  await assertUtilityHub(page, "computer", "电脑操作中心");
+  await assertUtilityHub(page, "computer", "电脑操作");
   await moreNav.click();
   await assertUtilityHub(page, "more", "更多");
+
+  // 办公工作台：无 AI 办公入口，旧 #office/assistant 链接回落办公文件页。
+  await page.goto(base + "/#office/assistant");
+  await page.getByRole("heading", { name: "办公", exact: true }).waitFor();
+  await page.locator("[data-office-hub]").waitFor();
+  assert.equal(await page.getByRole("link", { name: /AI 办公/ }).count(), 0,
+    "office should not offer an AI office entry");
+  assert.equal(await page.getByRole("button", { name: /AI 办公/ }).count(), 0,
+    "office should not offer an AI office button");
+  for (const label of ["最近使用", "全部文件", "已收藏", "回收站"]) {
+    assert.ok(await page.locator(".office-nav-link", { hasText: label }).count() >= 1,
+      "office nav should include " + label);
+  }
+  await page.getByRole("button", { name: "网格视图", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "网格视图", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.getByRole("button", { name: "列表视图", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "列表视图", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.goto(base + "/#more");
+  await page.getByRole("heading", { name: "更多", exact: true }).waitFor();
 
   await automationSidebar.waitFor({ state: "hidden" });
   await hoverSidebarFrom(automationNav, automationSidebar, "#more");
@@ -1729,14 +1748,14 @@ try {
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(base + "/#computer");
-    await assertUtilityHub(page, "computer", "电脑操作中心");
+    await assertUtilityHub(page, "computer", "电脑操作");
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await automationNav.click();
     await page.waitForURL("**/#workflows");
     await computerNav.waitFor();
     assert.ok(await computerNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
     await computerNav.click();
-    await assertUtilityHub(page, "computer", "电脑操作中心");
+    await assertUtilityHub(page, "computer", "电脑操作");
     await automationSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await moreNav.click();
@@ -1979,7 +1998,7 @@ try {
   await page.screenshot({ path: path.join(output, "data-center-sidebar-dark.png") });
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   await computerNav.click();
-  await assertUtilityHub(page, "computer", "电脑操作中心");
+  await assertUtilityHub(page, "computer", "电脑操作");
   await page.screenshot({ path: path.join(output, "computer-center-dark.png") });
   await moreNav.click();
   await assertUtilityHub(page, "more", "更多");

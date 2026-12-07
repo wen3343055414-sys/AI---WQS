@@ -176,7 +176,7 @@
 .main-fullbleed table { width: 100%; }
 .main-fullbleed :is(.usage-table-scroll, .room-table-scroll) { overflow-x: auto; max-width: 100%; }
 
-/* ---------- 更多 / 电脑操作中心枢纽页 ---------- */
+/* ---------- 更多 / 电脑操作枢纽页 ---------- */
 .main-fullbleed.main-utility { padding-block-start: clamp(18px, 2.4vw, 34px); }
 .utility-intro { margin-bottom: 18px; }
 .utility-intro > div { min-width: 0; }

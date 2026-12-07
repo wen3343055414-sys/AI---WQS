@@ -169,7 +169,7 @@ const nav = [
   ["workflows", "自动化", "workflow"],
   ["knowledge", "资料空间", "book"],
   ["plugins", "插件扩展", "puzzle"],
-  ["computer", "电脑操作中心", "monitor"],
+  ["computer", "电脑操作", "monitor"],
   ["data-center", "数据中心", "layers"],
   ["more", "更多", "grid"],
   ["tasks", "历史对话", "history"],
@@ -342,11 +342,10 @@ const automationView = new AutomationView({ host: app, dialog, getState: () => s
   flush: () => flushWorkspace(chatAccountCycle), icon, button, toast, openDialog, closeDialog, confirmDialog, download,
   getRooms: collaborationRooms, newRoom: () => roomCreateDialog("collaborate"), avatar: chatModelAvatar });
 const creativeStudio = new CreativeStudio({ host: app, icon, button, draftChat, promptEditor, copy, toast });
-const officeHub = new OfficeHub({ host: app, dialog, getSync: () => sync, icon, openDialog, closeDialog, confirmDialog, toast,
-  assistant: () => creativeStudio.render("office") });
+const officeHub = new OfficeHub({ host: app, dialog, getSync: () => sync, icon, openDialog, closeDialog, confirmDialog, toast });
 const studioViews = Object.fromEntries([
   ...automationPages.map(([id]) => [id, () => automationView.render(id)]),
-  ...creativePages.map(([id]) => [id, () => id === "office" ? officeHub.render(route().id) : creativeStudio.render(id)]),
+  ...creativePages.map(([id]) => [id, () => id === "office" ? officeHub.render() : creativeStudio.render(id)]),
 ]);
 const systemTheme = matchMedia("(prefers-color-scheme: dark)");
 const mobile = matchMedia("(max-width: 760px)");
@@ -391,6 +390,7 @@ try {
 function route() {
   const [page, fragment] = location.hash.slice(1).split("/");
   const id = /^[\w-]{1,100}$/.test(fragment || "") ? fragment : "";
+  if (page === "office") return { page, id: "" };
   if (page === "prompts" && (id === "projects" || id.startsWith("project-"))) {
     return { page: "projects", id: id === "projects" ? "" : id };
   }
@@ -1808,7 +1808,7 @@ function morePage() {
         ])}
         ${utilityPanel("自动化与扩展", "workflow", [
           ["#workflows", "自动化", "workflow", "可视化工作流"],
-          ["#computer", "电脑操作中心", "monitor", "连接状态与自动化入口"],
+          ["#computer", "电脑操作", "monitor", "连接状态与自动化入口"],
           ["#agent-collaboration", "可视化多agent协作", "users", ""],
           ["#schedules", "定时任务", "calendar", ""],
           ["#triggers", "触发器中心", "bell", ""],
@@ -1858,7 +1858,7 @@ function computerPage() {
   const connected = sync?.mode === "server" && sync.authenticated;
   const admin = localAdminUrl("deployment");
   const history = pluginHistory.slice(0, 5);
-  return utilityIntro("电脑操作中心", "本机工作台的连接状态与自动化入口汇总。桌面操作通过已连接的插件工具与工作流执行，这里不直接控制你的电脑桌面。",
+  return utilityIntro("电脑操作", "本机工作台的连接状态与自动化入口汇总。桌面操作通过已连接的插件工具与工作流执行，这里不直接控制你的电脑桌面。",
       button("plugins-refresh", t("刷新连接"), "refresh", "btn")) +
     `<div class="utility-hub">
       <ul class="utility-metrics" aria-label="${t("运行状态")}">
