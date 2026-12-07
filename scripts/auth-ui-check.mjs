@@ -2027,6 +2027,7 @@ try {
   await page.goto(base + "/#more");
   await assertUtilityHub(page, "more", "更多");
   await page.locator("#page-title").hover();
+  await new Promise(resolve => setTimeout(resolve, 7000)); // stage A
   const emptySidebarPages = [["models", "模型广场"], ["plugins", "插件"], ["more", "更多"]];
   let currentHash = "#more";
   for (const [index, [id, title]] of emptySidebarPages.entries()) {
@@ -2100,6 +2101,7 @@ try {
   await page.keyboard.press("Escape");
   await settingsSidebar.waitFor({ state: "hidden" });
   await page.goto(base + "/#more");
+  await new Promise(resolve => setTimeout(resolve, 11000)); // stage B
   assert.equal(await page.locator("body").getAttribute("data-theme"), "dark");
   await openCreationLink(projectsLink);
   await page.locator(".prompt-project-card").first().waitFor();
@@ -2192,6 +2194,7 @@ try {
   await resizeHandle.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1440, height: 960 });
   await waitDesktopSidebar(true, 335);
+  await new Promise(resolve => setTimeout(resolve, 13000)); // stage C
 
   await selectTheme("浅色");
   await homeNav.hover();
@@ -2288,6 +2291,7 @@ try {
     await assertUtilityHub(settingsPage, "computer", "Computer center");
     await settingsPage.locator('#sidebar a[href="#more"]').click();
     await assertUtilityHub(settingsPage, "more", "More");
+    await new Promise(resolve => setTimeout(resolve, 17000)); // stage D
     assert.equal(await settingsPage.locator('#sidebar a[href="#plugins"]').getAttribute("aria-label"), "Plugin extensions");
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();
@@ -2359,7 +2363,6 @@ try {
   console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
   console.log("Settings sections passed: grouped navigation, resize persistence, mobile drawer, dedicated pages, shared notification preferences and live account usage.");
   console.log("Plan and quota passed: global sidebar trigger, compact anchored popup, real plan, budget, upgrade, cross-page hover, Escape and narrow layouts.");
-  await new Promise(resolve => setTimeout(resolve, 20000)); // diagnostic stage marker
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();
