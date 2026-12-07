@@ -19,6 +19,13 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
     "--nav-active: var(--tint)", "--nav-home: var(--tint)",
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少 ${token}`);
   assert.doesNotMatch(theme, /--nav-(active|home): linear-gradient/);
+
+  // 玻璃主题：极光底 + 半透明表面 + 毛玻璃，颜色仍只在色板文件。
+  for (const token of [
+    'body[data-theme="glass"]', "backdrop-filter: blur(18px) saturate(1.5)",
+    "--surface: color-mix(in srgb, #1a2666 44%, transparent)",
+    "--nav-active: color-mix(in srgb, var(--brand-cyan) 16%, transparent)",
+  ]) assert.ok(theme.includes(token), `brand-theme.css 缺少玻璃主题 ${token}`);
   assert.doesNotMatch(theme, /--sidebar-glow: #/);
 
   // 色板最后加载，覆盖所有界面样式。

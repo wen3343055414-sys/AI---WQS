@@ -134,6 +134,72 @@ body[data-theme="dark"] {
   --danger: var(--dark-danger);
 }
 
+/* 半透明玻璃主题：深蓝底 + 品牌四色极光光晕，表面为低不透明度玻璃面
+   （填充半透明 + backdrop blur/saturate + 高光描边），文字沿用星光白系。
+   与深色主题同级；「系统」仍只解析为深 / 浅，不进入玻璃。 */
+body[data-theme="glass"] {
+  color-scheme: dark;
+  --bg: var(--dark-bg);
+  --surface: color-mix(in srgb, #1a2666 44%, transparent);
+  --soft: color-mix(in srgb, #232f78 38%, transparent);
+  --tint: color-mix(in srgb, #2e3d94 46%, transparent);
+  --nav-active: color-mix(in srgb, var(--brand-cyan) 16%, transparent);
+  --nav-home: color-mix(in srgb, var(--brand-cyan) 16%, transparent);
+  --line: color-mix(in srgb, #b9ccff 27%, transparent);
+  --text: var(--dark-text);
+  --muted: #c3cff5;
+  --primary: var(--dark-accent);
+  --hover: var(--dark-accent-soft);
+  --sidebar-surface: color-mix(in srgb, #101a4d 48%, transparent);
+  --sidebar-glow: color-mix(in srgb, var(--brand-violet) 22%, transparent);
+  --workspace-glow: color-mix(in srgb, var(--brand-cyan) 13%, transparent);
+  --nav-border: color-mix(in srgb, var(--brand-cyan) 45%, transparent);
+  --panel-shadow: 0 18px 42px #02040f59, inset 0 1px 0 #ffffff2e;
+  --cyan-accent: var(--dark-accent);
+  --cyan-bg: color-mix(in srgb, var(--dark-accent) 16%, transparent);
+  --blue: var(--dark-accent-soft);
+  --blue-bg: color-mix(in srgb, var(--dark-accent-soft) 16%, transparent);
+  --purple: var(--dark-violet);
+  --purple-bg: color-mix(in srgb, var(--dark-violet) 16%, transparent);
+  --pink: var(--dark-pink);
+  --pink-bg: color-mix(in srgb, var(--dark-pink) 16%, transparent);
+  --green: var(--dark-success);
+  --green-bg: color-mix(in srgb, var(--dark-success) 16%, transparent);
+  --orange: var(--dark-warning);
+  --orange-bg: color-mix(in srgb, var(--dark-warning) 16%, transparent);
+  --danger: var(--dark-danger);
+  /* 极光背景：青 / 蓝 / 紫 / 品红四团柔光叠在深蓝底上，固定不随滚动。 */
+  background:
+    radial-gradient(ellipse 62% 46% at 12% -4%, color-mix(in srgb, var(--brand-cyan) 30%, transparent), transparent 70%),
+    radial-gradient(ellipse 55% 48% at 88% 6%, color-mix(in srgb, var(--brand-violet) 34%, transparent), transparent 72%),
+    radial-gradient(ellipse 60% 52% at 78% 104%, color-mix(in srgb, var(--brand-magenta) 26%, transparent), transparent 72%),
+    radial-gradient(ellipse 58% 50% at 8% 98%, color-mix(in srgb, var(--brand-blue) 34%, transparent), transparent 72%),
+    var(--dark-bg);
+  background-attachment: fixed;
+}
+
+/* 玻璃面：侧栏 / 副侧栏 / 顶栏 / 卡片 / 面板 / 弹窗 / 菜单 / 输入框
+   统一毛玻璃模糊与饱和，高光描边由 --line 与内阴影承担。 */
+body[data-theme="glass"] :is(
+  .sidebar, .page-sidebar, .topbar, .chat-layout, .settings-card,
+  .home-panel, .data-center-panel, .new-chat-reasoning-panel,
+  .document-card, .material-card, .model-square-card, .prompt-card,
+  .studio-card, .plugin-catalog-card, .prompt-project-card,
+  .office-file-card, .office-recent-card, .room-member-card,
+  .home-menu, .home-account-menu, .home-notification-menu,
+  .chat-mention-menu, .office-file-menu, .material-card-menu,
+  dialog, .input, select.input, textarea.input
+) {
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+body[data-theme="glass"] .chat-layout {
+  --chat-rail: color-mix(in srgb, #101a4d 42%, transparent);
+  --chat-canvas: color-mix(in srgb, var(--dark-bg) 26%, transparent);
+  --chat-sent: color-mix(in srgb, #2e3d94 52%, transparent);
+  --room-cyan: var(--dark-accent);
+}
+
 ::selection { background: color-mix(in srgb, var(--brand-violet) 72%, var(--surface)); color: var(--brand-text); }
 :focus-visible { outline-color: var(--primary); }
 html { scrollbar-color: color-mix(in srgb, var(--primary) 55%, var(--line)) transparent; }
@@ -221,24 +287,32 @@ body[data-theme="dark"] #workflow-board {
 
 /* 品牌图标跟随界面主题：浅色主题显示浅色版图标（qiaozora-light.svg，
    白→星光白底、同一套青蓝紫品红圆环），深色主题保持原深色图标。
-   「系统」由 applyTheme 解析进 body[data-theme]，自动跟随实际深 / 浅。
+   「系统」由 applyTheme 解析进 body[data-theme]，自动跟随实际深 / 浅；
+   玻璃主题底偏深，保持深色图标。
    官网 atlas 与登录弹窗是始终深色的表面，其图标保持深色版，
    与所在界面的实际主题一致。 */
-body:not([data-theme="dark"]) .product-icon:not(.atlas-brand-icon):not(.atlas-core-icon):not(.auth-logo) {
+body:not([data-theme="dark"]):not([data-theme="glass"]) .product-icon:not(.atlas-brand-icon):not(.atlas-core-icon):not(.auth-logo) {
   content: url("./qiaozora-light.svg");
 }
 
 /* 外观设置预览卡：浅色卡显示浅色图标、深色卡显示深色图标，
-   位置对应侧栏顶部的品牌图标；系统卡为深浅拼图，不放图标。 */
+   位置对应侧栏顶部的品牌图标；玻璃卡为极光底 + 半透明侧栏条；系统卡为深浅拼图，不放图标。 */
 .theme-choice[data-id="light"] .theme-preview::before {
   background: url("./qiaozora-light.svg") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
 }
 .theme-choice[data-id="dark"] .theme-preview::before {
   background: url("./qiaozora.png") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
 }
+.theme-choice[data-id="glass"] .theme-preview::before {
+  background: url("./qiaozora.png") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
+  border-right: 1px solid var(--preview-line);
+  -webkit-backdrop-filter: blur(6px) saturate(1.5);
+  backdrop-filter: blur(6px) saturate(1.5);
+}
 
 /* 副侧栏分组标题颜色跟随主题：去掉白色胶囊衬底与阴影，
-   保留放大加粗，左缘与下方导航图标同列。 */
+   保留放大加粗，左缘与下方导航图标同列。玻璃主题下标题为星光白，
+   与半透明副侧栏一致。 */
 .page-sidebar-group-title {
   padding: 6px 0 7px;
   border-radius: 0;

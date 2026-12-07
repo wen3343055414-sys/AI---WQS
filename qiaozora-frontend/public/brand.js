@@ -13,11 +13,11 @@ export function productIcon(className) {
   return `<img class="product-icon ${className}" src="${PRODUCT_ICON}" width="192" height="192" alt="" draggable="false" />`;
 }
 
-// 浏览器标签页图标与界面主题一致：浅色用浅色版 SVG，深色用原图标。
+// 浏览器标签页图标与界面主题一致：浅色用浅色版 SVG，深色与玻璃（深底）用原图标。
 export function syncProductFavicon(theme) {
   const link = document.querySelector('link[rel~="icon"]');
   if (!link) return;
-  const light = theme !== "dark";
+  const light = theme === "light";
   link.href = light ? PRODUCT_ICON_LIGHT : PRODUCT_ICON;
   link.type = light ? "image/svg+xml" : "image/png";
 }

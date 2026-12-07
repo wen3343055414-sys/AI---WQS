@@ -89,7 +89,8 @@ export class OfficeHub {
     this.dragDepth = 0;
   }
   editorLink(file) {
-    const theme = document.body.dataset.theme || "light";
+    // 办公编辑器只有深 / 浅两套：玻璃主题（深底）映射为 dark。
+    const theme = document.body.dataset.theme === "light" ? "light" : "dark";
     return "./office-editor.html?" + new URLSearchParams({ id: file.id, theme, lang: language });
   }
   tool(action, label, name, extra = "", style = "btn") {
