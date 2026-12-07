@@ -98,12 +98,27 @@ export class WorkspaceSync {
     this.auth.close();
     this.openWorkspaceTab();
   }
+  schedulePendingWorkspace() {
+    if (this.pendingTimer) return;
+    this.pendingAttempts = (this.pendingAttempts || 0) + 1;
+    if (this.pendingAttempts > 120) {
+      const url = new URL(location.href);
+      url.searchParams.delete("workspace");
+      history.replaceState(history.state, "", url);
+      return;
+    }
+    this.pendingTimer = setTimeout(() => {
+      this.pendingTimer = 0;
+      this.connect();
+    }, 1000);
+  }
   reserveWorkspaceTab() {
     if (this.reservedTab && !this.reservedTab.closed) return;
     // Reserve a real page during the submit click: blank popups are blocked by some
     // browsers, while a same-site page opens reliably and is redirected after login.
     const url = new URL(location.href);
     url.searchParams.set("view", "website");
+    url.searchParams.set("workspace", "pending");
     const tab = window.open(url.href, "_blank");
     this.reservedTab = tab && !tab.closed ? tab : null;
   }
@@ -166,7 +181,9 @@ export class WorkspaceSync {
       await configureApi();
       const response = await apiFetch("/api/status", { signal: AbortSignal.timeout(5000) });
       if (cycle !== this.authCycle) return;
-      const websiteOnly = new URLSearchParams(location.search).get("view") === "website";
+      const params = new URLSearchParams(location.search);
+      const websiteOnly = params.get("view") === "website";
+      const pendingWorkspace = websiteOnly && params.get("workspace") === "pending";
       if (response.status === 404 && usingDefaultApi() && (this.mode === "connecting" || this.mode === "local")) {
         this.mode = "local";
         if (location.hash && !websiteOnly) this.unlock();
@@ -180,13 +197,24 @@ export class WorkspaceSync {
       if (status.mode !== "server") throw new Error("连接响应无法识别。");
       this.mode = "server";
       this.lastStatus = status;
+      if (pendingWorkspace && status.authenticated) {
+        // The reserved page can finish the jump itself, even if the website
+        // page that started the login has already been closed.
+        const workspaceUrl = new URL(location.href);
+        workspaceUrl.searchParams.delete("view");
+        workspaceUrl.searchParams.delete("workspace");
+        if (!workspaceUrl.hash) workspaceUrl.hash = "#home";
+        location.replace(workspaceUrl.href);
+        return;
+      }
       this.callbacks.onPlatform?.(status.platform);
       this.serverId = status.serverId;
       this.version = status.version;
       this.authenticated = status.authenticated && !websiteOnly;
       if (!this.authenticated) {
         this.status(status.authenticated ? "已登录" : "请登录账号");
-        this.showHome("guest", status.setupRequired);
+        if (!this.dialog.open) this.showHome("guest", status.setupRequired);
+        if (pendingWorkspace && !status.authenticated) this.schedulePendingWorkspace();
         return;
       }
       if (!status.user || !Number.isSafeInteger(status.user.id)) throw new Error("登录信息无法识别，请刷新重试。");
