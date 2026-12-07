@@ -2469,11 +2469,11 @@ try {
     await settingsPage.keyboard.press("Escape");
     await settingsPage.goto(base + "/#settings");
     const backupChooser = settingsPage.waitForEvent("filechooser");
-    await settingsPage.getByRole("button", { name: "Upload backup", exact: true }).click();
+    await settingsPage.getByRole("button", { name: "Restore workspace backup", exact: true }).click();
     await (await backupChooser).setFiles({ name: "workspace.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
-    await settingsPage.getByRole("heading", { name: "Restore this backup?", exact: true }).waitFor();
+    await settingsPage.getByRole("heading", { name: "Restore this workspace backup?", exact: true }).waitFor();
     await settingsPage.getByRole("button", { name: "Replace and restore", exact: true }).click();
-    await settingsPage.getByText("Backup restored", { exact: true }).waitFor();
+    await settingsPage.getByText("Workspace restore submitted; syncing", { exact: true }).waitFor();
     assert.equal(await languagePicker.inputValue(), "en");
     await languagePicker.selectOption("zh-CN");
     await savedLanguage("zh-CN");
