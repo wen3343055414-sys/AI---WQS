@@ -18,7 +18,7 @@
 | --- | --- |
 | 公开首页与账号 | `/`、登录和注册窗口、账号／邮箱、短信入口状态、找回提示 |
 | 工作空间 | `#home`、`#new-chat`、`#chat`、`#tasks`、`#todo`、`#projects`、`#prompts`、`#knowledge`、`#models`、`#plugins`、`#settings` |
-| 数据和信息 | `#data-center`、`#usage`、`#recycle-bin`、`#intelligence`。继续支持会话和项目子路径及 `#prompts/projects` 跳转 |
+| 数据和信息 | `#data-center`、`#usage`、`#recycle-bin`。继续支持会话和项目子路径及 `#prompts/projects` 跳转 |
 | 自动化 | `#workflows`、`#computer`、`#agent-collaboration`、`#schedules`、`#triggers`、`#run-logs`、`#run-audit` |
 | 创作与扩展 | `#creation`、`#office`、`#copywriting`、`#image-design`、`#video-generation`、`#creative-ideas`、`#more` |
 | 本机管理 | `http://127.0.0.1:3100/` 的服务器总览、服务管理、运行日志、数据备份、版本与更新、操作记录、API 接口设置、域名与网站 |

@@ -213,33 +213,6 @@
       "parameters": [{"name": "recycleId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^(?:trash-(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})|material_[a-f0-9]{32})$"}}],
       "post": {"operationId": "postRecycleBinRecycleidRestore", "summary": "Restore a recycled item", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "baseRevision": {"type": "integer"}}, "required": ["userId"]}}}}}
     },
-    "/intelligence": {
-      "get": {"operationId": "getIntelligence", "summary": "Read collected sources, articles and alerts", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "parameters": [{"name": "since", "in": "query", "required": false, "schema": {"type": "string"}}]}
-    },
-    "/intelligence/refresh": {
-      "post": {"operationId": "postIntelligenceRefresh", "summary": "Update intelligence: refresh", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
-    "/intelligence/sources": {
-      "post": {"operationId": "postIntelligenceSources", "summary": "Update intelligence: sources", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
-    "/intelligence/source": {
-      "post": {"operationId": "postIntelligenceSource", "summary": "Update intelligence: source", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
-    "/intelligence/subscriptions": {
-      "post": {"operationId": "postIntelligenceSubscriptions", "summary": "Update intelligence: subscriptions", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
-    "/intelligence/unsubscribe": {
-      "post": {"operationId": "postIntelligenceUnsubscribe", "summary": "Update intelligence: unsubscribe", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
-    "/intelligence/saved": {
-      "post": {"operationId": "postIntelligenceSaved", "summary": "Update intelligence: saved", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
-    "/intelligence/read": {
-      "post": {"operationId": "postIntelligenceRead", "summary": "Update intelligence: read", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
-    "/intelligence/brief": {
-      "post": {"operationId": "postIntelligenceBrief", "summary": "Update intelligence: brief", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Actor"}}}}}
-    },
     "/plugins": {
       "get": {"operationId": "getPlugins", "summary": "List account connections and invocation history", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
       "head": {"operationId": "headPlugins", "summary": "List account connections and invocation history", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}

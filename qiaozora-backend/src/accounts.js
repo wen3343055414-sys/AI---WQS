@@ -129,10 +129,15 @@ export class Accounts {
       this.db.prepare("DELETE FROM plugin_runs WHERE user_id=?").run(user.id);
       this.db.prepare("DELETE FROM plugin_invocations WHERE user_id=?").run(user.id);
       this.db.prepare("DELETE FROM plugin_connections WHERE user_id=?").run(user.id);
+      // 信息收集与分析已移除；旧数据库可能仍留有 intel_* 表，注销时仅在表存在时清理该账号数据。
+      const legacyIntel = new Set(this.db.prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'intel_%'").all().map(row => row.name));
       for (const table of ["intel_saved", "intel_muted", "intel_alerts", "intel_rules", "intel_briefs", "intel_readers"])
-        this.db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(user.id);
-      this.db.prepare("DELETE FROM intel_entries WHERE source_id IN (SELECT id FROM intel_sources WHERE user_id=?)").run(user.id);
-      this.db.prepare("DELETE FROM intel_sources WHERE user_id=?").run(user.id);
+        if (legacyIntel.has(table)) this.db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(user.id);
+      if (legacyIntel.has("intel_entries") && legacyIntel.has("intel_sources"))
+        this.db.prepare("DELETE FROM intel_entries WHERE source_id IN (SELECT id FROM intel_sources WHERE user_id=?)").run(user.id);
+      if (legacyIntel.has("intel_sources"))
+        this.db.prepare("DELETE FROM intel_sources WHERE user_id=?").run(user.id);
       if (user.legacy) {
         this.db.exec("DELETE FROM auth_legacy WHERE id=1; DELETE FROM owner WHERE id=1; DELETE FROM sessions;");
         this.db.prepare("UPDATE workspace SET body=?,revision=revision+1,updated_at=? WHERE id=1")
