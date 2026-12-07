@@ -372,6 +372,23 @@ export class PlatformStore {
     if (!key || this.isBlocked(key.userId)) throw new HttpError(401, "invalid_api_key", "API 密钥无效或已停用。");
     return key;
   }
+  planQuota(plan, user) {
+    const scope = user.quota ?? plan.quota;
+    const policy = plan.tier === "免费版" ? this.threshold("免费版单日调用") : null;
+    const rate = Math.min(scope || Infinity, policy ?? Infinity);
+    return {
+      effectiveQuota: Number.isFinite(rate) ? rate : null,
+      quotaSource: !Number.isFinite(rate) ? "unlimited" :
+        policy !== null && policy <= (scope || Infinity) ? "free-policy" :
+        user.quota ? "account" : "plan",
+    };
+  }
+  accountPlans(account) {
+    const user = this.user(account);
+    return this.commerce.plans().filter(plan => plan.active).map(({ members, ...plan }) => ({
+      ...plan, current: plan.id === user.planId, ...this.planQuota(plan, user),
+    }));
+  }
   dailyModelLimit(user) {
     const scope = user.quota ?? user.planQuota;
     const policy = user.tier === "免费版" ? this.threshold("免费版单日调用") : null;
@@ -385,7 +402,7 @@ export class PlatformStore {
     const plan = this.db.prepare("SELECT name FROM platform_plans WHERE id=?").get(user.planId);
     const { rate } = this.dailyModelLimit(user);
     return {
-      plan: { name: plan?.name || user.tier, tier: user.tier },
+      plan: { id: user.planId, name: plan?.name || user.tier, tier: user.tier },
       day: { date, calls: this.dailyModelCalls(account, dayStart(date)), limit: Number.isFinite(rate) ? rate : null },
     };
   }

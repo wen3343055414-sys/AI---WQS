@@ -1,4 +1,5 @@
 import test from "node:test";
+import { recordLegacyDemoExchange as recordExchange } from "./legacy-history-fixture.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import {
   BUILTIN_TOOLS, createInitialState, validateState, readState,
   saveTodo, setTodoDone, removeTodo, enabledToolIds, setToolEnabled,
-  summarizeText, recordExchange, removeSession, searchWorkspace,
+  summarizeText, removeSession, searchWorkspace,
 } from "../qiaozora-frontend/public/core.js";
 import { WorkspaceStore } from "../qiaozora-backend/src/store.js";
 

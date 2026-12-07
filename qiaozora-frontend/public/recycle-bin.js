@@ -1,6 +1,5 @@
 import { escapeHtml as e } from "./core.js";
 import { language, t } from "./locale.js";
-import { RECYCLE_PAGE_SIZE, recycleSummary, visibleRecycleItems } from "./recycle-bin-core.js";
 
 const kinds = {
   session: ["对话", "chat"],
@@ -34,7 +33,7 @@ export class RecycleBinView {
 
   content() {
     const sync = this.getSync();
-    if (sync?.mode !== "local" && !sync?.authenticated) return this.status("正在加载回收站…");
+    if (!sync?.authenticated) return this.status("登录后查看回收站");
     if (this.error) return this.status("回收站加载失败", this.button("recycle-retry", t("重试"), "refresh", "btn"));
     if (!this.result) return this.status("正在加载回收站…");
     if (!this.result.items.length) return this.status("回收站为空");
@@ -80,14 +79,6 @@ export class RecycleBinView {
   async load() {
     if (this.request || this.result || this.error || !this.host.querySelector(listId)) return;
     const sync = this.getSync();
-    if (sync?.mode === "local") {
-      const items = visibleRecycleItems(this.localItems());
-      const offset = this.page * RECYCLE_PAGE_SIZE;
-      if (this.page && items.length <= offset) return this.reload(0);
-      this.result = { items: items.slice(offset, offset + RECYCLE_PAGE_SIZE).map(recycleSummary), hasMore: items.length > offset + RECYCLE_PAGE_SIZE };
-      this.paint();
-      return;
-    }
     if (!sync?.authenticated) return;
     const token = this.request = {};
     const cycle = sync.authCycle, userId = sync.user.id;

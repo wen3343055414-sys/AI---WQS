@@ -80,33 +80,37 @@ export class AutomationView {
     const { id } = this.getRoute();
     const detail = page === "run-audit" && id;
     const hasWorkflows = Boolean(this.getState().workflows?.length);
-    const action = page === "agent-collaboration" ? this.button("automation-new-room", "新建协作", "plus", "btn btn-primary") :
+    const authenticated = Boolean(this.getSync()?.authenticated);
+    const gate = authenticated ? "" : 'disabled title="登录后可使用自动化"';
+    const action = page === "agent-collaboration" ? this.button("automation-new-room", "新建协作", "plus", "btn btn-primary", gate) :
       isLog(page) ? (detail ? `<a href="#run-audit" class="btn">${this.icon("list")}回放记录</a>` : "") :
+      !authenticated ? this.button("automation-new-workflow", "创建工作流", "workflow", "btn btn-primary", gate) :
       hasWorkflows ? this.button("automation-edit", page === "schedules" ? "新建定时任务" : "新建触发器", "plus", "btn btn-primary") :
         `<a class="btn btn-primary" href="#workflows">${this.icon("workflow")}创建工作流</a>`;
     const filters = isLog(page) && !detail ? `<form class="studio-filter" data-automation-filters>
-      <label>搜索<input class="input" name="search" type="search" maxlength="100" value="${e(this.filters.search)}" placeholder="工作流名称或运行编号"></label>
-      <label>状态<select class="input" name="status">${choice("", "全部状态", this.filters.status)}${choices(Object.fromEntries(
+      <label>搜索<input class="input" name="search" type="search" maxlength="100" value="${e(this.filters.search)}" placeholder="工作流名称或运行编号" ${gate}></label>
+      <label>状态<select class="input" name="status" ${gate}>${choice("", "全部状态", this.filters.status)}${choices(Object.fromEntries(
         ["running", "stopping", "success", "failed", "interrupted", "cancelled"].map(status => [status, statuses[status]])), this.filters.status)}</select></label>
-      <label>来源<select class="input" name="source">${choice("", "全部来源", this.filters.source)}${choices(sources, this.filters.source)}</select></label>
-      <button class="btn" type="submit">${this.icon("search")}筛选</button></form>` : "";
+      <label>来源<select class="input" name="source" ${gate}>${choice("", "全部来源", this.filters.source)}${choices(sources, this.filters.source)}</select></label>
+      <button class="btn" type="submit" ${gate}>${this.icon("search")}筛选</button></form>` : "";
     return `<section class="workspace-studio automation-studio" data-automation-page="${page}">
       <header class="studio-hero studio-hero-blue"><div class="studio-copy"><span class="studio-glyph">${this.icon(glyph)}</span>
         <div><h1 id="page-title" tabindex="-1">${t(title)}</h1><p>${descriptions[page]}</p></div></div><div class="studio-actions">${action}
-        ${page === "agent-collaboration" ? "" : this.button("automation-refresh", "刷新", "refresh", "btn")}</div></header>
+        ${page === "agent-collaboration" ? "" : this.button("automation-refresh", "刷新", "refresh", "btn", gate)}</div></header>
       ${filters}<div data-automation-results></div>
     </section>`;
   }
 
   renderOverview() {
     const hasWorkflows = Boolean(this.getState().workflows?.length);
+    const gate = this.getSync()?.authenticated ? "" : 'disabled title="登录后可使用自动化"';
     return `<section class="workspace-studio automation-overview" data-automation-page="overview">
       <header class="studio-hero studio-hero-blue"><div class="studio-copy"><span class="studio-glyph">${this.icon("workflow")}</span>
         <div><h1 id="page-title" tabindex="-1">${t("自动化总览")}</h1>
         <p>汇总你的工作流、定时任务、触发器与最近运行。节点编排在「工作流」画布中进行。</p></div></div>
-        <div class="studio-actions">${this.button("automation-new-workflow", "新建工作流", "plus", "btn btn-primary")}
-        ${hasWorkflows ? this.button("automation-new-rule", "新建定时任务", "calendar", "btn", 'data-kind="schedule"') : ""}
-        ${this.button("automation-refresh", "刷新", "refresh", "btn")}</div></header>
+        <div class="studio-actions">${this.button("automation-new-workflow", "新建工作流", "plus", "btn btn-primary", gate)}
+        ${hasWorkflows ? this.button("automation-new-rule", "新建定时任务", "calendar", "btn", `data-kind="schedule" ${gate}`) : ""}
+        ${this.button("automation-refresh", "刷新", "refresh", "btn", gate)}</div></header>
       <div data-automation-results></div>
     </section>`;
   }
@@ -406,7 +410,7 @@ export class AutomationView {
     const source = node?.upstream ? node.upstream.join("、") || "工作流目标" : "未记录";
     area.innerHTML = `<h3>${e(item.name)}</h3><p class="studio-muted">${dateLabel(item.at)}</p>
       ${item.description ? `<p>${e(item.description)}</p>` : ""}
-      ${node ? `<dl class="studio-node-detail"><dt>模型</dt><dd>${e(node.model || "默认模型")}</dd><dt>输入来源</dt><dd>${e(source)}</dd>
+      ${node ? `<dl class="studio-node-detail"><dt>模型</dt><dd>${e(node.model || "未记录模型")}</dd><dt>输入来源</dt><dd>${e(source)}</dd>
         ${item.result ? `<dt>Token</dt><dd>${node.tokens ?? "—"}</dd></dl>
         ${node.error || node.output ? `<pre>${e(node.error || node.output)}</pre>` : ""}` : "</dl>"}` : ""}`;
     this.host.querySelector("[data-replay-slider]").value = String(this.frame);
@@ -467,6 +471,7 @@ export class AutomationView {
     const control = event.target.closest("[data-action^=automation-]");
     if (!control || control.disabled) return;
     const { action, id } = control.dataset;
+    if (!this.getSync()?.authenticated) { this.toast("请先连接服务器并登录。", true); return; }
     const run = this.result?.run;
     const rule = this.result?.rules?.find(item => item.id === id);
     try {

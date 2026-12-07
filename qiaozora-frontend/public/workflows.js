@@ -93,7 +93,7 @@ export class WorkflowsView {
   }
   modelName(key) {
     const config = this.getConfig();
-    return key ? config.models?.find(model => model.key === key)?.name || "模型已停用" : config.model || "默认模型";
+    return key ? config.models?.find(model => model.key === key)?.name || "模型已停用" : config.ready && config.model ? config.model : "未配置默认模型";
   }
   btn(action, label, glyph, classes = "btn", extra = "") {
     return `<button type="button" class="${classes}" data-flow-action="${action}" ${extra}>${glyph ? this.icon(glyph) : ""}${e(label)}</button>`;
@@ -126,6 +126,17 @@ export class WorkflowsView {
   layout() {
     const flow = this.graph();
     const items = this.getState().workflows || [];
+    if (!items.length) return `<h1 id="page-title" class="visually-hidden" tabindex="-1">${t("智能工作流")}</h1>
+      <section class="flow-sheet flow-empty-sheet" aria-labelledby="page-title">
+        <div class="flow-toolbar">
+          <a class="btn flow-back" href="#automation">${this.icon("chevron")}${t("自动化总览")}</a>
+        </div>
+        <div class="flow-canvas-empty flow-empty-state">
+          <strong>还没有工作流</strong>
+          <p>新建时可选择「项目开发」模板或空白画布，创建后保存到你的工作空间。</p>
+          ${this.btn("new", t("新建工作流"), "plus", "btn btn-primary")}
+        </div>
+      </section>`;
     const preview = flow === this.preview;
     const selected = flow.nodes.find(node => node.id === this.selected) || flow.nodes[0];
     this.selected = selected?.id || "";
@@ -213,10 +224,10 @@ export class WorkflowsView {
       this.root = root;
       this.drag = null;
       this.from = "";
-      if (!root) return;
+      if (!root || !root.querySelector(".flow-viewport")) return;
       this.attachCanvas();
     }
-    if (!root) return;
+    if (!root || !root.querySelector(".flow-viewport")) { this.root = root; return; }
     const key = this.graph().id;
     if (this.runKey !== key) {
       this.runKey = key;
@@ -241,7 +252,7 @@ export class WorkflowsView {
     this.fit(false);
   }
   redraw() {
-    if (!this.root?.isConnected) return;
+    if (!this.root?.isConnected || !this.viewport) return;
     const scroll = [this.viewport.scrollLeft, this.viewport.scrollTop];
     this.resize.disconnect();
     this.root.innerHTML = this.layout();
@@ -265,7 +276,7 @@ export class WorkflowsView {
     if (reset) this.viewport.scrollTo(0, 0);
   }
   paint() {
-    if (!this.root?.isConnected) return;
+    if (!this.root?.isConnected || !this.root.querySelector(".flow-viewport")) return;
     const flow = this.graph();
     const stepById = new Map((this.run?.nodes || []).map(step => [step.id, step]));
     for (const node of flow.nodes) {
@@ -322,7 +333,7 @@ export class WorkflowsView {
     hint.textContent = this.from ? "选择目标节点的输入端" : "";
   }
   updateMetrics() {
-    if (!this.root?.isConnected) return;
+    if (!this.root?.isConnected || !this.root.querySelector("[data-flow-metrics]")) return;
     const nodes = this.run?.nodes || [];
     const done = nodes.filter(step => step.status === "success").length;
     const active = nodes.filter(step => step.status === "running").length;
@@ -342,7 +353,8 @@ export class WorkflowsView {
     }
   }
   updateRunAction() {
-    const target = this.root.querySelector("[data-flow-run-action]");
+    const target = this.root?.querySelector("[data-flow-run-action]");
+    if (!target) return;
     const flow = this.graph();
     const config = this.getConfig();
     const canRun = this.getSync()?.authenticated && this.ready && (config.ready || config.models?.length) &&
@@ -360,7 +372,8 @@ export class WorkflowsView {
   }
   modelOptions(key) {
     const config = this.getConfig(), models = config.models || [];
-    return `<option value="">默认模型${config.model ? " · " + e(config.model) : ""}</option>` +
+    const hasDefault = Boolean(config.ready && config.model);
+    return `<option value="" ${hasDefault ? "" : "disabled"}>${hasDefault ? "默认模型 · " + e(config.model) : "未配置默认模型"}</option>` +
       (key && !models.some(model => model.key === key) ? `<option value="${e(key)}" selected>模型已停用</option>` : "") +
       models.map(model => `<option value="${e(model.key)}" ${key === model.key ? "selected" : ""}>
         ${e(model.name || model.id)}${model.provider ? " · " + e(model.provider) : ""}</option>`).join("");
@@ -409,7 +422,7 @@ export class WorkflowsView {
     }
   }
   configChanged() {
-    if (!this.root?.isConnected) return;
+    if (!this.root?.isConnected || !this.root.querySelector(".flow-viewport")) return;
     const form = this.root.querySelector('[data-flow-form="node"]');
     const select = form?.elements.modelKey;
     if (select && select !== document.activeElement) select.innerHTML = this.modelOptions(select.value);
@@ -567,7 +580,7 @@ export class WorkflowsView {
         this.storeDraft(form.elements.title);
         this.saveDrafts(form.dataset.flowId);
         this.redraw();
-        this.toast("节点已保存");
+        this.toast("节点保存已提交，正在同步");
         return;
       }
       if (form.dataset.flowForm === "custom-node") {

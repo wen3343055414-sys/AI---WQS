@@ -87,7 +87,7 @@ const prompts = [
     description: "把零散的工作记录，整理成有重点、有进展的周报。",
     content:
       "你是一位善于梳理信息的工作助理。请根据我的工作记录，整理一份简洁的周报。\n\n请分为：本周完成、关键成果、遇到的问题、下周计划。保留具体数据，不要编造工作成果；信息不足时指出需要补充的内容。\n\n我的工作记录：",
-    favorite: true,
+    favorite: false,
   },
   {
     id: "prompt-copy",
@@ -97,7 +97,7 @@ const prompts = [
     description: "找到用户关心的价值，写出自然、有说服力的产品介绍。",
     content:
       "你是一位产品文案编辑。请为以下产品写 3 个不同角度的介绍，分别突出使用场景、用户收益和独特价值。避免夸大承诺与空泛形容词。\n\n产品：\n目标用户：\n主要功能：\n语气与字数：",
-    favorite: true,
+    favorite: false,
   },
   {
     id: "prompt-learn",
@@ -107,7 +107,7 @@ const prompts = [
     description: "从一个生活中的例子开始，循序渐进理解新知识。",
     content:
       "请像一位耐心的老师，解释下面的概念。先用一句话概括，再给出一个生活中的类比，最后说明原理、常见误区和一个练习题。根据我的基础调整深度。\n\n概念：\n我的基础：",
-    favorite: true,
+    favorite: false,
   },
   {
     id: "prompt-article",
@@ -468,57 +468,6 @@ export function markdown(text) {
     else output += line ? `<p>${inline}</p>` : '<div class="md-space"></div>';
   }
   return output + (fenced ? "</code></pre>" : "");
-}
-export function demoReply() {
-  return "### 这是一条演示消息\n尚未连接模型服务，**没有调用 AI，也没有生成真实答案**。你的输入已保留在此会话中。\n\n你可以先检查提示词是否包含：\n- 明确的目标：希望解决什么问题？\n- 必要的背景：读者、场景和已知信息。\n- 输出要求：结构、语气、字数和限制。\n\n需要保留这次思路时，可以复制消息或导出会话。";
-}
-export function recordExchange(
-  state,
-  sessionId,
-  content,
-  type = "AI 对话",
-  now = new Date().toISOString(),
-) {
-  const text = content.trim();
-  if (!text || text.length > 20_000)
-    throw new Error("请输入 1–20,000 个字符。");
-  let session = state.sessions.find((s) => s.id === sessionId);
-  if (
-    state.tasks.length >= 1000 ||
-    (!session && state.sessions.length >= 1000) ||
-    (session && session.messages.length > 1998)
-  )
-    throw new Error("记录数量已达上限，请先导出并删除部分历史。");
-  if (!session) {
-    session = {
-      id: uid("session"),
-      title: text.replace(/\s+/g, " ").slice(0, 32),
-      createdAt: now,
-      updatedAt: now,
-      messages: [],
-    };
-    state.sessions.unshift(session);
-  }
-  session.updatedAt = now;
-  session.messages.push(
-    { id: uid("message"), role: "user", content: text, createdAt: now },
-    {
-      id: uid("message"),
-      role: "assistant",
-      content: demoReply(),
-      demo: true,
-      createdAt: now,
-    },
-  );
-  state.tasks.unshift({
-    id: uid("task"),
-    title: text.replace(/\s+/g, " ").slice(0, 60),
-    type,
-    status: "demo",
-    createdAt: now,
-    sessionId: session.id,
-  });
-  return session.id;
 }
 export function removeSession(state, id) {
   state.sessions = state.sessions.filter((s) => s.id !== id);

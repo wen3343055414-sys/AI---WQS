@@ -1,7 +1,6 @@
 import { STORAGE_KEY, validateState } from "./core.js";
 import { AuthDialog } from "./auth.js";
 import { PublicHome } from "./public-home.js";
-import { t } from "./locale.js";
 import { activeWorkspace } from "./recycle-bin-core.js";
 import { apiFetch, configureApi, usingDefaultApi } from "./api-client.js";
 
@@ -23,10 +22,6 @@ export class WorkspaceSync {
     this.dialog = this.auth.element;
     this.home = new PublicHome(document.querySelector("#public-home"), {
       login: (register, switchAccount) => this.openLogin(register, switchAccount),
-      enterDemo: () => {
-        this.unlock();
-        if (!location.hash) location.hash = "#home";
-      },
       retry: () => this.connect(),
     });
     document.body.classList.add("server-locked");
@@ -48,8 +43,8 @@ export class WorkspaceSync {
       if (action === "use-local") this.resolveConflict(true);
     });
   }
-  get canWrite() { return this.mode === "local" || this.authenticated; }
-  get versionText() { return this.version?.slice(0, 12) || (this.mode === "local" ? t("静态演示版") : "—"); }
+  get canWrite() { return this.mode === "server" && this.authenticated; }
+  get versionText() { return this.version?.slice(0, 12) || "—"; }
   get pendingKey() { return STORAGE_KEY + ".pending." + (this.identity || this.serverId + "." + (this.user?.id ?? "legacy")); }
   status(label) {
     this.label = label;
@@ -184,11 +179,12 @@ export class WorkspaceSync {
       const params = new URLSearchParams(location.search);
       const websiteOnly = params.get("view") === "website";
       const pendingWorkspace = websiteOnly && params.get("workspace") === "pending";
-      if (response.status === 404 && usingDefaultApi() && (this.mode === "connecting" || this.mode === "local")) {
-        this.mode = "local";
-        if (location.hash && !websiteOnly) this.unlock();
-        else this.showHome("demo");
-        this.status("静态版 · 浏览器保存");
+      if (response.status === 404 && usingDefaultApi() && !this.authenticated) {
+        // No backend: stay on the public site with a retry entry. Never
+        // unlock an editable workspace backed only by browser storage.
+        this.mode = "offline";
+        this.showHome("offline");
+        this.status("连接异常 · 等待重试");
         return;
       }
       if (!response.ok) throw new Error("连接未就绪，请稍后重试。");

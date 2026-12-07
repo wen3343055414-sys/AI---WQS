@@ -88,7 +88,7 @@ test('gateway serves the actual workbench and two independent public logins shar
   assert.equal(account.data.user.id, snapshot.userId);
   const plan = await request(f.base, '/api/v1/platform/plan-usage', { headers: headers(first) });
   assert.equal(plan.status, 200);
-  assert.deepEqual(plan.data.plan, { name: '免费版', tier: '免费版' });
+  assert.deepEqual(plan.data.plan, { id: 'free', name: '免费版', tier: '免费版' });
   const profile = await request(f.base, '/api/account/profile', { method: 'PUT', headers: headers(first),
     body: { userId: snapshot.userId, displayName: '网关联调', bio: '' } });
   assert.equal(profile.data.profile.displayName, '网关联调');

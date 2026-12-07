@@ -332,7 +332,7 @@ function render() {
   const finished = r.jobs.find(job => job.status !== 'running');
   if (lastFinishedJob && finished && finished.id !== lastFinishedJob) toast(finished.message);
   if (finished) lastFinishedJob = finished.id;
-  const errors = [r.previewOnly && '界面验收环境：本页用于检查布局和交互，操作不会影响真实服务。', !r.docker.available && '未连接 Docker。请打开 Docker Desktop。', r.scheduler.error].filter(Boolean);
+  const errors = [!r.docker.available && '未连接 Docker。请打开 Docker Desktop。', r.scheduler.error].filter(Boolean);
   $('connection-error').hidden = !errors.length; $('connection-error').textContent = errors.join(' ');
   if (r.stats.length) renderChart(cpu, r.updatedAt);
 }

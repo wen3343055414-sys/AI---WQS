@@ -9,6 +9,8 @@ const title = value => `<strong>${text(value)}</strong>`;
 const code = value => `<code>${text(value)}</code>`;
 const list = (values, render, empty = '暂无记录') => values?.length ? rows(values.map(render)) : blank(empty);
 const since = value => value != null ? '最近使用 ' + relative(value) : '';
+const sameDraft = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const draftBadge = dirty => `<span class="tag ${dirty ? 'amber' : 'green'}" data-draft-state>${dirty ? '有未保存修改' : '已保存'}</span>`;
 function selectedHeader(data, selected) {
   return check('all', Boolean(data.rows?.length && data.rows.every(row => selected.has(String(row.id)))));
 }
@@ -24,7 +26,7 @@ function auditRow(item) {
 function overview({ data: d, q, paused }) {
   const stats = d.stats || {}, prior = d.previous || {}, pending = d.pending || {}, bad = (d.channels || []).filter(item => item.status === 'failed' || item.status === 'warning');
   const quick = [['+', '接入模型', 'quick-model'], ['📢', '发布公告', 'announce'], ['🔑', '新建密钥', 'quick-key'],
-    ['🎁', '发优惠码', 'quick-coupon'], ['✉', '处理工单', 'quick-ticket'], ['⇩', '导出报表', 'export']];
+    ['🎁', '发优惠码', 'quick-coupon'], ['✉', '处理工单', 'quick-ticket'], ['⇩', '导出所选日汇总', 'export']];
   const top = (d.byModel || []).slice(0, 5);
   const shares = top.map(({ requests, name }) => [name, requests / stats.requests]);
   if (d.byModel?.length > top.length) shares.push([`其他 ${d.byModel.length - top.length} 个模型`, d.byModel.slice(5).reduce((sum, item) => sum + item.requests, 0) / stats.requests]);
@@ -33,7 +35,7 @@ function overview({ data: d, q, paused }) {
   const format = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
   const displayedDate = d.date || q.date || today();
   const formattedDate = format.format(new Date(displayedDate + 'T00:00:00+08:00'));
-  return header('overview', formattedDate, inputFilter('date', '日期', { date: displayedDate }, 'date') + exportButton('导出报表') +
+  return header('overview', formattedDate, inputFilter('date', '日期', { date: displayedDate }, 'date') + exportButton('导出所选日汇总') +
       btn('+ 发布公告', 'announce', { tone: 'primary' })) +
     (bad.length ? `<div class="alert-line row spread"><span>⚠️ <strong>渠道异常：</strong>${esc(bad.map(item => item.name + (item.status === 'failed' ? ' 探活失败' : ' 延迟 / 波动')).join('，'))}</span>
       <div class="row">${go('查看渠道监控', 'channels', { small: true })}${go('风控中心', 'risk', { small: true })}</div></div>` : '') +
@@ -64,11 +66,11 @@ function overview({ data: d, q, paused }) {
       ${card('最新动态', list(d.audit, auditRow))}
     </div>
     <div class="grid-split stretch overview-grid">
-      ${card('<span class="live-dot" aria-hidden="true"></span>实时调用流', list(d.feed, item => infoRow(`<small class="sub mono">${dateTime(item.started, 'clock')}</small> ${text(item.account)} 调用 ${title(item.model)}`, flag(...statusText(item))), '暂无调用记录'),
+      ${card('<span class="live-dot" aria-hidden="true"></span>最新调用（定时刷新）', list(d.feed, item => infoRow(`<small class="sub mono">${dateTime(item.started, 'clock')}</small> ${text(item.account)} 调用 ${title(item.model)}`, flag(...statusText(item))), '暂无调用记录'),
         { extra: 'pace', actions: small(paused ? '继续' : '暂停', 'pause-feed') })}
       ${card('用户增长与留存', rows([
         ['新增用户（7天）', num(d.growth)], ['次日留存', percent(d.retention1)], ['7 日留存', percent(d.retention7)],
-        ['付费转化率', percent(d.users?.users ? d.paid / d.users.users : null)], ['免费 → 付费版升级（今日）', d.upgraded == null ? '—' : `${num(d.upgraded)} 人`],
+        ['付费转化率', percent(d.users?.users ? d.paid / d.users.users : null)], ['今日付费开通', d.upgraded == null ? '—' : `${num(d.upgraded)} 人`],
       ].map(([label, value]) => infoRow(esc(label), title(value)))), { description: '近 7 天' })}
     </div>`;
 }
@@ -87,7 +89,7 @@ function users({ data: d, q, selected }) {
       actions(small('查看', 'user-detail', user.id), small('调额度', 'user-access', user.id), small(user.blocked ? '解封' : '封禁', 'user-block', user.id, 'danger'))];
   });
   return header('users', info, exportButton('导出 Excel') + btn('+ 新增用户', 'user-create', { tone: 'primary' })) +
-    table([selectedHeader(d, selected), '用户', '套餐', '余额 / 额度', '累计调用', '注册时间', '状态', '操作'], data, {
+    table([selectedHeader(d, selected), '用户', '套餐', '日额度', '累计调用', '注册时间', '状态', '操作'], data, {
       cls: 'table-users', label: '用户列表', filters: toolbar([
         inputFilter('q', '搜索昵称 / 手机号 / 邮箱', q),
         selectFilter('status', '用户状态', [['', '全部状态'], ['0', '正常'], ['1', '已封禁'], ['verification', '企业认证待审核']], q),
@@ -110,7 +112,7 @@ function models({ data: d, q }) {
   const all = d.models || [], shown = filteredModels(d, q);
   const count = state => all.filter(item => modelState(item)[0] === state).length;
   const info = `${num(all.length)} 个模型 · ${num(count('已上架'))} 个已上架 · ${num(count('维护中'))} 个维护中 · ${num(count('已下架'))} 个已下架`;
-  return header('models', info, btn('⚡ 批量测速', 'models-probe', { disabled: !all.length }) + btn('+ 接入新模型', 'model-add', { tone: 'primary' })) +
+  return header('models', info, btn('⚡ 批量探活', 'models-probe', { disabled: !all.length }) + btn('+ 接入新模型', 'model-add', { tone: 'primary' })) +
     tabs([['', `全部 ${num(all.length)}`], ...(d.types || ['文本对话', '图像', '视频', '语音 / 音乐', '代码']).map(type => [type, type])], q.type) +
     table(['模型', '厂商', '类型', '输入价 / 1K', '输出价 / 1K', '今日调用', '成功率', '状态', '操作'], shown.map(model => [
       title(model.name), text(model.provider), flag(model.type === '文本对话' ? '文本' : model.type), modelPrice(model.input), modelPrice(model.output),
@@ -130,8 +132,8 @@ function logs({ data: d, q }) {
   const info = s.requests == null ? '' : `${(d.date || q.date || today()) === today() ? '今日' : d.date} ${num(s.requests)} 次调用 · 成功率 ${percent(s.requests ? s.succeeded / s.requests : null)} · 异常 ${num(s.failed)} 次 · 平均延迟 ${latency(s.averageMs)}`;
   return header('logs', info, exportButton('导出日志') + btn('↻ 刷新', 'refresh')) +
     metrics([['总调用', num(s.requests)], ['成功', num(s.succeeded), { tone: 'green' }], ['失败 / 超时', num(s.failed), { tone: 'red' }], ['Token 总消耗', compact(s.tokens)]]) +
-    table(['时间', 'Request ID', '用户', '模型', 'Tokens', '耗时', '费用', '状态', '操作'], (d.rows || []).map(row => [
-      dateTime(row.started, 'clock'), code(row.id), text(row.account), title(row.model), num(row.tokens), latency(row.latency), '—', flag(...statusText(row)),
+    table(['时间', 'Request ID', '用户', '模型', 'Tokens', '耗时', '状态', '操作'], (d.rows || []).map(row => [
+      dateTime(row.started, 'clock'), code(row.id), text(row.account), title(row.model), num(row.tokens), latency(row.latency), flag(...statusText(row)),
       actions(small('详情', 'log-detail', row.id), row.status === 'failed' && !row.handled ? small('处理', 'log-handle', row.id) : row.handled ? flag('已处理') : ''),
     ]), { filters: toolbar([
       inputFilter('q', '搜索 Request ID / 用户 / API Key', q),
@@ -142,16 +144,14 @@ function logs({ data: d, q }) {
 
 function orders({ data: d, q }) {
   const plans = (d.plans || []).filter(item => item.active);
-  const preview = [plans.find(item => item.tier === '免费版') || { name: '免费版', tier: '免费版' },
-    plans.find(item => item.tier === '专业版') || { name: '专业版 Pro', tier: '专业版' },
-    plans.find(item => ['团队版', '企业版'].includes(item.tier)) || { name: '团队 / 企业版', tier: '企业版' }];
   return header('orders', d.today == null ? '' : `今日订单 ${num(d.today)} 笔 · 今日收入 ${money(d.revenue)} · 待处理退款 ${num(d.refund)} 笔`,
     exportButton() + btn('+ 新建套餐 / 优惠码', 'order-new', { tone: 'primary' })) +
-    `<div class="grid-three section-gap">${preview.map(plan => `<article class="card plan${plan.tier === '专业版' ? ' featured' : ''}">
-      <div class="row spread"><h2>${esc(plan.name)}</h2>${flag(plan.id ? `${num(plan.members)} ${plan.tier === '企业版' ? '家' : '人'}` : '待配置', tierColors[tiers.indexOf(plan.tier)])}</div>
-      <div class="plan-price">${money(plan.amount)} ${plan.id ? '<span class="sub">/ 月</span>' : ''}</div>
-      ${plan.id ? sub([plan.quota ? `每日 ${num(plan.quota)} 次调用` : '不限额', plan.description].filter(Boolean).join(' · ')) : ''}
-      ${plan.id ? small('编辑套餐', 'plan-edit', plan.id) : small('编辑套餐', 'plan-template', plan.tier)}</article>`).join('')}</div>` +
+    (plans.length ? `<div class="grid-three section-gap">${plans.map(plan => `<article class="card plan${plan.tier === '专业版' ? ' featured' : ''}">
+      <div class="row spread"><h2>${esc(plan.name)}</h2>${flag(`${num(plan.members)} ${plan.tier === '企业版' ? '家' : '人'}`, tierColors[tiers.indexOf(plan.tier)])}</div>
+      <div class="plan-price">${money(plan.amount)} <span class="sub">/ 月</span></div>
+      ${sub([plan.quota ? `每日 ${num(plan.quota)} 次调用` : '不限额', plan.description].filter(Boolean).join(' · '))}
+      ${small('编辑套餐', 'plan-edit', plan.id)}</article>`).join('')}</div>`
+      : `<div class="card section-gap">${blank('暂无已启用的套餐')}${small('新建套餐', 'plan-template', '专业版')}</div>`) +
     table(['订单号', '用户', '商品', '金额', '支付方式', '下单时间', '状态', '操作'], (d.rows || []).map(row => [
       code(row.id), text(row.account), text(row.product), title(money(row.amount)), text(row.method), dateTime(row.created), flag(...(orderStates[row.status] || [row.status])),
       actions(small('详情', 'order-detail', row.id), row.status === 'requested' ? small('批准退款', 'order-approve', row.id) :
@@ -167,7 +167,7 @@ function orders({ data: d, q }) {
 function content({ data: d, q, selected }) {
   const count = kind => d.counts?.find(item => item.kind === kind)?.count || 0;
   const statuses = ['待审核', '已上架', '已下架', '已驳回'];
-  const columns = [selectedHeader(d, selected), '内容', '类型', '作者', '提交时间', '使用 / 浏览', '状态', '操作'];
+  const columns = [selectedHeader(d, selected), '内容', '类型', '作者', '提交时间', '浏览', '状态', '操作'];
   return header('content', `智能体 ${num(count('智能体'))} 个 · 工作流模板 ${num(count('工作流'))} 个 · 作品 ${num(count('作品'))} 件 · 提示词 ${num(count('提示词'))} 条`,
     exportButton() + btn('+ 新建内容', 'content-create', { tone: 'primary' })) +
     tabs([['', '全部'], ['pending', `待审核 ${num(d.pending ?? 0)}`], ...contentTypes.map(type => [type, type])], q.tab, 'tab') +
@@ -190,15 +190,15 @@ function marketing({ data: d, q }) {
     metrics([
       ['进行中活动', num(campaigns.filter(item => item.status === '进行中').length)],
       ['优惠码已核销', num(coupons.reduce((sum, item) => sum + item.used, 0))],
-      ['活动带来订单', num(campaigns.reduce((sum, item) => sum + item.orders, 0))],
-      ['邀请新用户（本月）', num(d.invitedThisMonth ?? null)],
+      ['优惠码关联订单', num(campaigns.reduce((sum, item) => sum + item.orders, 0))],
+      ['邀请码付费新用户（本月）', num(d.invitedThisMonth ?? null)],
     ]) +
     `<div class="row spread section-label"><h2>优惠码</h2>${small('+ 新建活动', 'campaign-create')}</div>
       <div class="${coupons.length ? 'grid-three' : ''} section-gap">${coupons.length ? coupons.map(item =>
       `<article class="card coupon"><div class="row spread"><strong>${code(item.code)}</strong>${flag(item.active ? item.name : '已停用', item.active ? 'green' : '')}</div>
         ${item.description ? `<p>${esc(item.description)}</p>` : ''}<p class="sub">已核销 ${num(item.used)} / ${item.max_uses ? num(item.max_uses) : '不限量'}</p>
         ${actions(small('复制码', 'coupon-copy', item.id), small(item.active ? '停用' : '启用', 'coupon-toggle', item.id))}</article>`).join('') : `<div class="card">${blank('暂无优惠码')}</div>`}</div>` +
-    table(['活动', '类型', '时间', '参与人数', '带来订单', '状态', '操作'], shown.map(item => [title(item.name), flag(item.kind, { 折扣: 'teal', 新人: 'blue', 邀请: 'amber' }[item.kind]),
+    table(['活动', '类型', '时间', '优惠码参与人数', '优惠码关联订单', '状态', '操作'], shown.map(item => [title(item.name), flag(item.kind, { 折扣: 'teal', 新人: 'blue', 邀请: 'amber' }[item.kind]),
       item.begins || item.ends ? `${text(item.begins)} ~ ${text(item.ends)}` : '长期', num(item.participants), num(item.orders), flag(item.status, item.status === '进行中' ? 'green' : ''),
       actions(small(item.status === '已结束' ? '复盘' : '数据', 'campaign-detail', item.id), item.status === '已结束' ? '' : small(item.active ? '暂停' : '恢复', 'campaign-toggle', item.id)),
     ]), { filters: toolbar([inputFilter('q', '搜索活动名称', q)]), label: '活动列表' });
@@ -219,9 +219,10 @@ function tickets({ data: d, q, ticket: active }) {
       ${d.pages > 1 ? pager(d, `${num(d.total)} 个工单`) : ''}</div>
     ${active ? card(esc(active.subject), `<div class="thread">${active.messages.map(entry =>
         `<div class="bubble ${entry.author === 'admin' ? 'admin' : ''}">${esc(entry.body)}</div>`).join('')}</div>
-      <form id="ticket-reply" class="row reply" data-id="${esc(active.id)}"><input class="fill" name="body" aria-label="回复内容" placeholder="输入回复内容…" maxlength="4000" required>
-      <button class="button primary" type="submit">发送回复</button></form><div class="row">
-      ${small('✓ 标记已解决', 'ticket-resolve', active.id)}${small('转交技术', 'ticket-transfer', active.id)}${small('关联订单退款', 'ticket-link', active.id)}
+      <form id="ticket-reply" class="row reply" data-id="${esc(active.id)}"><input class="fill" name="body" aria-label="站内回复内容" placeholder="输入站内回复内容…" maxlength="4000" required>
+      <button class="button primary" type="submit">保存站内回复</button></form>
+      <p class="sub">回复只显示在站内工单中，不会通过邮件或短信发送。</p><div class="row">
+      ${small('✓ 标记已解决', 'ticket-resolve', active.id)}${small('转技术类', 'ticket-transfer', active.id)}${small('关联订单（转退款类）', 'ticket-link', active.id)}
       ${active.order_id ? go(active.order_id, 'orders', { filter: 'q', value: active.order_id, small: true }) : ''}</div>`,
       { extra: 'ticket-detail', description: `${active.id} · ${active.account} · ${active.kind} · ${relative(active.created)}`, actions: state(active.state) })
       : `<section class="card ticket-detail">${blank('选择工单查看会话')}</section>`}</div>`;
@@ -253,7 +254,7 @@ function channels({ data: d, q }) {
       ['延迟 / 波动', num(counts('warning')), { tone: 'amber', icon: '🟠' }],
       ['故障渠道', num(counts('failed')), { tone: 'red', icon: '🔴' }],
     ], 'three') +
-    table(['渠道', '承载模型', '状态', '平均延迟', '成功率（1h）', '余额 / 额度', '优先级', '操作'], matches.map(item => [
+    table(['渠道', '承载模型', '状态', '平均延迟', '成功率（1h）', '月 Token 限额', '优先级', '操作'], matches.map(item => [
       title(item.name), text(item.models.slice(0, 4).map(model => model.name).join(' / ') + (item.models.length > 4 ? ' …' : '')),
       flag(...channelStates[item.status]), latency(item.latency), percent(item.live?.calls ? item.live.ok / item.live.calls : null),
       item.monthlyTokenLimit ? `${num(item.monthlyTokenLimit)} Token / 月` : '—', `P${item.priority}`,
@@ -279,7 +280,9 @@ function routing({ data: d, draft: draftState, simulation }) {
   const steps = draft.chain.map((model, i) => `<div class="info-row chain-step"><span class="chain-index">${i + 1}</span>
     <select aria-label="路由顺序 ${i + 1}" data-chain="${i}">${options([['', '选择模型'], ...(d.options || []).map(item => [item.id, item.name])], model)}</select>
     ${flag(['主路由', '失败 3 次', '第二备用', '最后兜底'][i], ['green', 'blue', 'blue', ''][i])}</div>`).join('');
-  return header('routing', '网关按成本 / 速度 / 质量加权选模型', btn('↻ 恢复默认权重', 'route-reset') + btn('保存策略', 'route-save', { tone: 'primary', disabled: !d.policy })) +
+  const dirty = Boolean(draftState && d.policy && !sameDraft(draft, d.policy));
+  return header('routing', '网关按成本 / 速度 / 质量加权选模型' + (dirty ? ' · 有未保存修改，离开页面将丢失' : ''),
+    draftBadge(dirty) + btn('↻ 恢复默认权重', 'route-reset') + btn('保存策略', 'route-save', { tone: 'primary', disabled: !d.policy })) +
     metrics([
       ['今日路由决策', num(d.stats?.decisions)],
       ['智能路由状态', draft.enabled ? '已启用' : '未启用'],
@@ -291,11 +294,11 @@ function routing({ data: d, draft: draftState, simulation }) {
       ${card('故障切换链 · 文本模型', rows([steps]) + '<h3 class="section-label">最近自动切换记录</h3>' +
         list(d.rows, item => infoRow(title(item.requested + ' → ' + item.selected) + sub(dateTime(item.at)), flag(item.reason, item.reason === '渠道故障' ? 'red' : 'amber'))),
         { description: '主模型连续失败时，后续请求依次切换' })}</div>` +
-    card('请求模拟器', `<div class="row section-label">
-      <select aria-label="请求类型" data-sim="type">${options(['文本对话', '图像', '视频', '语音 / 音乐', '代码'], simulation.type)}</select>
+    card('路由试算（估算，按当前草稿权重，未保存）', `<p class="sub">分数为按价格、延迟和质量权重计算的估算值，不代表实际请求结果。</p><div class="row section-label">
+      <select aria-label="请求类型" data-sim="type">${options(['文本对话', '代码'], simulation.type)}</select>
       <select aria-label="用户套餐" data-sim="tier">${options(tiers.map(tier => [tier, tier + '用户']), simulation.tier)}</select>
-      ${btn('▶ 模拟一次请求', 'route-simulate', { tone: 'primary', disabled: !d.policy })}</div>
-      ${simulation.rows ? list(simulation.rows, item => infoRow(title(item.name), flag(`${item.score} 分`, 'teal')), '没有符合当前策略的可用模型') : ''}`);
+      ${btn('▶ 试算路由', 'route-simulate', { tone: 'primary', disabled: !d.policy })}</div>
+      ${draft.enabled ? '' : '<p class="sub">智能路由未启用，试算结果不会用于真实请求。</p>'}${simulation.rows ? list(simulation.rows, item => infoRow(title(item.name), flag(`${item.score} 估算分`, 'teal')), '没有符合当前策略的可用模型') : ''}`);
 }
 
 function risk({ data: d, q }) {
@@ -345,7 +348,9 @@ function settings({ data: d, draft: draftState }) {
   const site = draft.site;
   const value = (key, label, type = 'text') => `<label>${label}<input data-site="${key}" type="${type}" value="${esc(site[key])}"></label>`;
   const setSwitch = (key, label, desc, value) => infoRow(title(label) + sub(desc), toggle(label, key === 'totp' ? 'totp' : 'settings-toggle', value, key));
-  return header('settings', '', btn('保存全部设置', 'settings-save', { tone: 'primary', disabled: !d.settings })) +
+  const dirty = Boolean(draftState && d.settings && !sameDraft(draft, { site: d.site, settings: d.settings }));
+  return header('settings', dirty ? '有未保存修改，离开页面将丢失' : '',
+    draftBadge(dirty) + btn('保存全部设置', 'settings-save', { tone: 'primary', disabled: !d.settings })) +
     `<div class="grid-settings"><div class="stack">${card('站点信息', site ? `<div class="settings-fields">
     ${value('name', '站点名称')}${value('tagline', '站点标语')}${value('email', '客服邮箱', 'email')}
     <label>网站公告<textarea data-site="announcement" maxlength="1000">${esc(site.announcement)}</textarea></label></div>` : blank('站点服务暂不可用'))}
@@ -356,15 +361,15 @@ function settings({ data: d, draft: draftState }) {
     <div class="stack">${card('安全设置', rows([
       setSwitch('totp', '登录二次验证', '超级管理员登录使用验证器', d.totp),
       ...(site ? [setSwitch('registration', '新用户注册', '', site.registration), setSwitch('maintenance', '维护模式', '', site.maintenance)] : []),
-      setSwitch('apiAlerts', 'API 异常告警', '', draft.settings?.apiAlerts),
+      setSwitch('apiAlerts', 'API 异常告警', '近一小时失败率超过 2% 时推送（30 分钟内不重复）', draft.settings?.apiAlerts),
     ]))}
     ${card('操作日志（最近）', list(d.audit?.slice(0, 3), auditRow) + `<div class="section-label">${small('查看全部日志', 'audit-open')}</div>`)}
     ${card('数据备份', `<p class="sub section-label">${d.backups?.files?.length ? '上次备份 ' + dateTime(d.backups.files[0].modifiedAt) : '暂无备份记录'}</p>
       <div class="row">${btn('立即备份', 'backup-start', { disabled: d.jobs?.some(item => item.status === 'running') })}${btn('查看备份', 'backups-open')}</div>`)}
     ${card('Webhook 与告警通知', rows([
-      setSwitch('channelAlerts', '渠道故障告警', '', draft.settings?.channelAlerts),
+      setSwitch('channelAlerts', '渠道故障告警', '渠道探活由正常转为失败时推送', draft.settings?.channelAlerts),
       setSwitch('orderAlerts', '大额订单通知', '单笔 > ¥10,000', draft.settings?.orderAlerts),
-      setSwitch('riskAlerts', '风控事件推送', '', draft.settings?.riskAlerts),
+      setSwitch('riskAlerts', '风控事件推送', '管理员执行拦截 / 拉黑时推送', draft.settings?.riskAlerts),
     ]) + `<div class="settings-fields"><label>Webhook 地址${draft.settings?.webhookConfigured ? `（已配置 · ${esc(draft.settings.webhookHost)}，留空保留）` : ''}<input data-alert="webhook" type="url" maxlength="2048" value="" placeholder="https://"></label>
       ${draft.settings?.webhookConfigured ? `<label class="check"><input type="checkbox" data-alert-clear="webhook"${draft.settings.clearWebhook ? ' checked' : ''}>清除已配置的 Webhook 地址</label>` : ''}
       ${small('发送测试消息', 'webhook-test')}</div>`)}</div></div>`;
