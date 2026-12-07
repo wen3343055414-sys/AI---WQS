@@ -21,7 +21,7 @@ const groups = [
   ]],
 ];
 const sections = new Map(groups.flatMap(([, items]) => items).map(([id, label]) => [id, label]));
-const themes = [["light", "浅色"], ["dark", "深色"], ["system", "系统"]];
+const themes = [["light", "浅色"], ["dark", "深色"], ["glass", "玻璃"], ["system", "系统"]];
 const backupInput = '<input type="file" id="backup-input" accept="application/json,.json" hidden />';
 const number = value => value.toLocaleString(language);
 

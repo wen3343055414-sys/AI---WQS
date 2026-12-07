@@ -2053,7 +2053,7 @@ try {
   const selectTheme = async name => {
     await page.locator('#sidebar a.sidebar-settings').click();
     await themeChoices.waitFor();
-    assert.deepEqual(await themeChoices.getByRole("button").allTextContents(), ["浅色", "深色", "系统"]);
+    assert.deepEqual(await themeChoices.getByRole("button").allTextContents(), ["浅色", "深色", "玻璃", "系统"]);
     const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
     const choice = themeChoices.getByRole("button", { name, exact: true });
     await choice.click();
@@ -2255,6 +2255,15 @@ try {
   await page.goto(base + "/#settings/appearance");
   await page.locator(".theme-options").waitFor();
   await page.screenshot({ path: path.join(output, "settings-redesign-appearance-dark.png") });
+  const glassSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
+  await page.getByRole("button", { name: "玻璃", exact: true }).click();
+  assert.ok((await glassSaved).ok());
+  await page.waitForFunction(() => document.body.dataset.theme === "glass");
+  assert.match(await page.locator(".settings-card").first().evaluate(card => getComputedStyle(card).backdropFilter), /blur/);
+  await page.screenshot({ path: path.join(output, "settings-appearance-glass.png") });
+  await page.reload();
+  await page.locator(".theme-options").waitFor();
+  assert.equal(await page.locator("body").getAttribute("data-theme"), "glass");
   await page.getByRole("button", { name: "浅色", exact: true }).click();
   await page.waitForFunction(() => document.body.dataset.theme === "light");
   await page.goto(base + "/#settings");

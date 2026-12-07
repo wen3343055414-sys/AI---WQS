@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("品牌图标跟随界面主题：浅色用浅色版、深色保持原图标", async () => {
+test("品牌图标跟随界面主题：浅色用浅色版、深色与玻璃保持原图标", async () => {
   const [brand, theme, adminTheme, app, office, consoleJs, light, adminLight] =
     await Promise.all([
       read("qiaozora-frontend/public/brand.js"),
@@ -28,16 +28,17 @@ test("品牌图标跟随界面主题：浅色用浅色版、深色保持原图�
   assert.match(brand, /PRODUCT_ICON_LIGHT = "\.\/qiaozora-light\.svg"/);
   assert.match(brand, /class="product-icon \$\{className\}" src="\$\{PRODUCT_ICON\}"/);
 
-  // 浅色主题换浅色图标；始终深色的官网 / 登录表面除外；深色主题无覆盖规则。
+  // 浅色主题换浅色图标；始终深色的官网 / 登录表面除外；深色与玻璃（深底）无覆盖规则。
   assert.match(
     theme,
-    /body:not\(\[data-theme="dark"\]\) \.product-icon:not\(\.atlas-brand-icon\):not\(\.atlas-core-icon\):not\(\.auth-logo\) \{\s*content: url\("\.\/qiaozora-light\.svg"\);/,
+    /body:not\(\[data-theme="dark"\]\):not\(\[data-theme="glass"\]\) \.product-icon:not\(\.atlas-brand-icon\):not\(\.atlas-core-icon\):not\(\.auth-logo\) \{\s*content: url\("\.\/qiaozora-light\.svg"\);/,
   );
   assert.doesNotMatch(theme, /body\[data-theme="dark"\] \.product-icon/);
 
-  // 外观预览卡：浅色卡浅色图标、深色卡深色图标。
+  // 外观预览卡：浅色卡浅色图标、深色与玻璃卡深色图标。
   assert.match(theme, /\.theme-choice\[data-id="light"\] \.theme-preview::before \{[^}]*qiaozora-light\.svg/);
   assert.match(theme, /\.theme-choice\[data-id="dark"\] \.theme-preview::before \{[^}]*url\("\.\/qiaozora\.png"\)/);
+  assert.match(theme, /\.theme-choice\[data-id="glass"\] \.theme-preview::before \{[^}]*url\("\.\/qiaozora\.png"\)/);
 
   // 标签页图标随主题同步（工作台 applyTheme、办公编辑、管理端）。
   assert.match(brand, /export function syncProductFavicon\(theme\)/);

@@ -188,7 +188,7 @@ export function validArtifacts(files) {
 export function validateState(value) {
   if (!value || value.version !== 1 || !value.settings) return false;
   if (
-    !["light", "dark", "system"].includes(value.settings.theme) ||
+    !["light", "dark", "glass", "system"].includes(value.settings.theme) ||
     (value.settings.language !== undefined &&
       (typeof value.settings.language !== "string" || !LANGUAGES.has(value.settings.language))) ||
     !Object.hasOwn(MODELS, value.settings.model) ||
