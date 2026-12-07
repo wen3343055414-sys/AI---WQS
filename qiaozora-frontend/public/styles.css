@@ -1605,7 +1605,7 @@ dialog::backdrop {
 .composer-controls{flex-wrap:wrap}@media(max-width:600px){.composer-bottom{gap:10px;align-items:flex-end}}
 
 /* Settings entry and account/workspace management. */
-.sidebar-settings-wrap { margin: 16px calc(0px - var(--sidebar-padding)) -18px; padding: 11px 14px 13px; border-top: 1px solid var(--line); }
+.sidebar-settings-wrap { margin: 16px calc(0px - var(--sidebar-padding)) -18px; padding: 11px 14px 13px; }
 .sidebar-settings { min-height: 60px; margin: 0; padding: 11px 13px; gap: 11px; }
 .sidebar-settings .sidebar-nav-label { font-size: 13px; font-weight: 650; }
 .sidebar-settings small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; font-weight: 400; line-height: 1.5; }
@@ -1737,7 +1737,6 @@ dialog::backdrop {
   align-content: start;
   gap: 3px;
   padding: 13px 11px;
-  border-top: 1px solid var(--line);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -1784,7 +1783,7 @@ dialog::backdrop {
   .page-sidebar { inset: 62px auto 0 0; z-index: 30; box-shadow: var(--panel-shadow); }
   .page-sidebar-nav { inset-block-start: 0; border-top: 0; }
   .page-sidebar-heading { height: 54px; }
-  .page-sidebar-heading + .page-sidebar-nav { inset-block-start: 54px; border-top: 1px solid var(--line); }
+  .page-sidebar-heading + .page-sidebar-nav { inset-block-start: 54px; }
   .page-sidebar-backdrop { position: fixed; inset: 62px 0 0; z-index: 29; background: color-mix(in srgb, var(--dark-bg) 40%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
