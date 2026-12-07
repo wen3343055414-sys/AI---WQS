@@ -225,7 +225,6 @@
   justify-content: space-between;
   gap: 6px;
   padding-inline: 11px;
-  border-bottom: 1px solid var(--line);
   background: linear-gradient(110deg, color-mix(in srgb, var(--primary) 9%, var(--surface)),
     color-mix(in srgb, var(--brand-violet) 9%, var(--surface)));
 }
