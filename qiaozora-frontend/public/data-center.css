@@ -87,7 +87,7 @@
   width: min(65%, 31px);
   height: var(--data-bar-size, 0%);
   border-radius: 5px 5px 0 0;
-  background: linear-gradient(to top, #255bc0, var(--primary));
+  background: linear-gradient(to top, var(--brand-blue), var(--primary));
 }
 .data-center-ticks { grid-column: 2; display: flex; justify-content: space-between; gap: 6px; }
 .data-center-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none; color: var(--muted); font-size: 13px; }

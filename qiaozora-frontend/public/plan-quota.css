@@ -23,7 +23,7 @@
   border: 1px solid var(--nav-border);
   border-radius: 13px;
   background: var(--surface);
-  box-shadow: var(--panel-shadow), 0 12px 38px #03071b30;
+  box-shadow: var(--panel-shadow), 0 12px 38px color-mix(in srgb, var(--dark-bg) 19%, transparent);
 }
 .server-locked .plan-quota-popup { display: none; }
 .plan-quota-header {

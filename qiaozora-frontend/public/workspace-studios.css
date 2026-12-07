@@ -13,7 +13,7 @@
   background: var(--surface);
 }
 .studio-hero {
-  --studio-accent: #4487e8;
+  --studio-accent: var(--blue);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -21,9 +21,9 @@
   padding: clamp(20px, 3vw, 40px);
   background: radial-gradient(ellipse 90% 180% at 100% 0%, color-mix(in srgb, var(--studio-accent) 22%, transparent), transparent 70%), var(--surface);
 }
-.studio-hero-purple { --studio-accent: #9570ea; }
-.studio-hero-mint { --studio-accent: #42aa8d; }
-.studio-hero-cyan { --studio-accent: #43a9cd; }
+.studio-hero-purple { --studio-accent: var(--purple); }
+.studio-hero-mint { --studio-accent: var(--cyan-accent); }
+.studio-hero-cyan { --studio-accent: var(--pink); }
 .studio-copy, .studio-card-header, .studio-actions {
   display: flex;
   align-items: center;
