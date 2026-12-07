@@ -310,6 +310,16 @@ try {
     assert.equal(await page.locator("[data-menu-button]").count(), 1);
     assert.equal(await page.locator(".topbar [data-menu-button]").count(), 0);
     assert.equal(await page.locator("#sidebar .sidebar-header > *").count(), 1);
+    // The sidebar expands with a transition after navigation; wait for the
+    // logo geometry to settle before asserting containment.
+    await page.waitForFunction(() => {
+      const element = document.querySelector("#sidebar .sidebar-header > [data-menu-button]");
+      const logo = element?.querySelector("img.brand-mark")?.getBoundingClientRect();
+      const bounds = element?.getBoundingClientRect();
+      const sidebar = element?.closest("#sidebar")?.getBoundingClientRect();
+      return logo?.width > 0 && logo.left >= bounds.left && logo.right <= bounds.right &&
+        bounds.left >= sidebar.left && bounds.right <= sidebar.right;
+    });
     assert.ok(await toggle.evaluate(element => {
       const bounds = element.getBoundingClientRect();
       const logo = element.querySelector("img.brand-mark")?.getBoundingClientRect();
@@ -807,7 +817,8 @@ try {
   const dataCenterTitle = dataCenter.getByRole("heading", { name: "数据中心", exact: true });
   await dataCenterNav.click();
   await dataCenterTitle.waitFor();
-  assert.equal(await dataCenter.locator('a[href="#tasks"] strong').textContent(), "2");
+  // Seeded sessions are historical demo exchanges; real conversation totals exclude them.
+  assert.equal(await dataCenter.locator('a[href="#tasks"] strong').textContent(), "0");
   const trendBars = dataCenter.locator(".data-center-bars li");
   assert.equal(await trendBars.count(), 7);
   await dataCenter.getByRole("button", { name: "最近 30 天", exact: true }).click();
@@ -929,15 +940,17 @@ try {
   await automationOverview.locator('.automation-entry[href="#workflows"]').click();
   await page.waitForURL("**/#workflows");
   const workflowBoard = page.locator("#workflow-board");
-  await workflowBoard.locator(".flow-node").first().waitFor();
+  // No workflows yet: a real empty state with a creation entry, not a preview graph.
+  await workflowBoard.getByText("还没有工作流", { exact: true }).waitFor();
   const nodeCount = await workflowBoard.locator(".flow-node").count();
+  assert.equal(nodeCount, 0);
   await hoverSidebarFrom(automationNav, automationSidebar, "#workflows");
   await assertSidebarAdjoins(automationSidebar);
   const automationWidth = await dragPageSidebar(automationResize, 42);
   assert.equal(await page.evaluate(() => localStorage.getItem("zhizuotai.automation.sidebar.width.v1")), String(automationWidth));
   assert.equal(await workflowBoard.locator(".flow-node").count(), nodeCount);
   await page.screenshot({ path: path.join(output, "automation-sidebar-desktop.png") });
-  await workflowBoard.locator(".flow-viewport").hover();
+  await workflowBoard.locator(".flow-empty-state").hover();
   await automationSidebar.waitFor({ state: "hidden" });
   assert.equal(await automationNav.getAttribute("aria-expanded"), "false");
 

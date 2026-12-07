@@ -130,7 +130,6 @@ export class WorkflowsView {
       <section class="flow-sheet flow-empty-sheet" aria-labelledby="page-title">
         <div class="flow-toolbar">
           <a class="btn flow-back" href="#automation">${this.icon("chevron")}${t("自动化总览")}</a>
-          <div class="flow-toolbar-actions">${this.btn("new", t("新建工作流"), "plus", "btn btn-tinted")}</div>
         </div>
         <div class="flow-canvas-empty flow-empty-state">
           <strong>还没有工作流</strong>

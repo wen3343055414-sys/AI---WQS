@@ -1572,8 +1572,9 @@ function homePage() {
   const [today] = todoDateRange();
   const displayedDay = new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: "Asia/Shanghai" });
   const formatDate = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "Asia/Shanghai" }).format;
-  const unarchived = sortedConversations().filter(session => !session.archived && !isDemoOnlySession(session));
+  const unarchived = sortedConversations().filter(session => !session.archived);
   const recent = unarchived.slice(0, 4);
+  const realConversationTotal = unarchived.filter(session => !isDemoOnlySession(session)).length;
   const pendingAll = (state.todos || []).filter(task => !task.done).sort(compareTodos);
   const pending = pendingAll.slice(0, 4);
   const overdue = pendingAll.filter(task => task.dueDate && task.dueDate < today).length;
@@ -1598,7 +1599,7 @@ function homePage() {
         </a>`;
       }).join("")}</div>
     </section>
-    <div class="home-columns" data-home-conversation-total="${unarchived.length}" data-home-pending-total="${pendingAll.length}" data-home-overdue-total="${overdue}">
+    <div class="home-columns" data-home-conversation-total="${realConversationTotal}" data-home-pending-total="${pendingAll.length}" data-home-overdue-total="${overdue}">
       <section class="home-panel" aria-labelledby="home-recent-title">
         <header><h2 id="home-recent-title">${t("最近对话")}</h2>
           <a href="#tasks">${t("历史对话")}${icon("arrow")}</a></header>
