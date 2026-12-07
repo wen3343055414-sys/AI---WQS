@@ -54,7 +54,7 @@
   border: 1px solid var(--nav-border);
   border-radius: 15px;
   background: var(--surface);
-  box-shadow: var(--panel-shadow), 0 12px 30px #07091835;
+  box-shadow: var(--panel-shadow), 0 12px 30px color-mix(in srgb, var(--dark-bg) 21%, transparent);
 }
 .new-chat-effort-header, .new-chat-effort-model { display: flex; align-items: center; gap: 8px; }
 .new-chat-effort-header h2 { flex: 1; margin: 0; font-size: 14px; font-weight: 650; }
@@ -216,8 +216,8 @@
   height: 26px;
   padding: 4px;
   border-radius: 7px;
-  background: #eef3ff;
-  color: #425080;
+  background: var(--light-raised);
+  color: var(--light-muted);
 }
 .new-chat-model-mark .icon, .new-chat-model-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .new-chat-model-empty { margin: 0; padding: 15px clamp(10px, 2cqi, 20px); color: var(--muted); font-size: 12px; }

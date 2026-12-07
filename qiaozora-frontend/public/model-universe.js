@@ -1,7 +1,9 @@
+// Orbit colors mirror the desaturated brand tokens in brand-theme.css
+// (--dark-accent / --brand-lavender / --dark-pink); canvas needs literal values.
 export const MODEL_ORBITS = Object.freeze([
-  { id: "dialogue", label: "通用与推理", radius: 0.41, duration: 78, direction: 1, phase: -0.77, color: "#00e6ff" },
+  { id: "dialogue", label: "通用与推理", radius: 0.41, duration: 78, direction: 1, phase: -0.77, color: "#4dd8ff" },
   { id: "development", label: "开发与行业", radius: 0.70, duration: 126, direction: -1, phase: 0.21, color: "#a597ff" },
-  { id: "creative", label: "图像与视频", radius: 1, duration: 184, direction: 1, phase: -0.17, color: "#d244ff" },
+  { id: "creative", label: "图像与视频", radius: 1, duration: 184, direction: 1, phase: -0.17, color: "#e9a8ff" },
 ]);
 
 // Product families and their publishers. This directory is independent of configured endpoints.

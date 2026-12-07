@@ -1,10 +1,14 @@
-/* 宙桥 QIAOZORA 品牌主题层：所有用户端界面共用，在 index.html 中最后加载。
-   色值取自左上角图标（qiaozora.png / favicon.svg）：
-   青 #00e6ff → 蓝 #2563ff → 紫 #b244ff → 品红 #d244ff，
+/* 宙桥 QIAOZORA 统一主题色板：所有用户端界面共用，在 index.html 中最后加载。
+   本文件是用户端唯一的色值来源：其他 CSS 只引用变量，不再写死颜色
+   （遮罩 mask 的 #000 等非主题色除外）。改颜色只改这里。
+   品牌原色取自左上角图标：青 #00e6ff → 蓝 #2563ff → 紫 #b244ff → 品红 #d244ff，
    薰衣草 #a597ff、粉 #e9b5ff、深蓝黑底 #060a26、星光白 #e6f0ff。
-   成功 / 警告 / 危险、在线状态与模型厂商 logo 等语义色不在此层改动。 */
+   设计原则：底 / 面 / 浮起三层同色系，侧栏与主区同底色，渐变只用于
+   Logo 字标、主按钮与选中指示；分类色为品牌四色的降饱和版；
+   成功 / 警告 / 危险为语义色，厂商 logo 颜色不在此层。 */
 
 :root {
+  /* 品牌原色（图标色，仅用于字标、指示与渐变端点）。 */
   --brand-cyan: #00e6ff;
   --brand-blue: #2563ff;
   --brand-violet: #b244ff;
@@ -16,73 +20,123 @@
   --brand-line: #26306b;
   --brand-text: #e6f0ff;
   --brand-muted: #a9b6e0;
-  --brand-gradient: linear-gradient(115deg, #00e6ff 0%, #2563ff 38%, #b244ff 72%, #d244ff 100%);
-  /* 填充按钮用柔和版同色渐变配深色字，保证文字可读；精确原色用于指示条、焦点与发光。 */
-  --brand-gradient-soft: linear-gradient(115deg, #7df3ff 0%, #8fb0ff 38%, #d18cff 72%, #ec8cff 100%);
   --brand-ink: #060a26;
+  --brand-gradient: linear-gradient(115deg, #00e6ff 0%, #2563ff 38%, #b244ff 72%, #d244ff 100%);
+  /* 填充按钮用柔和版同色渐变配深色字，保证文字可读。 */
+  --brand-gradient-soft: linear-gradient(115deg, #7df3ff 0%, #8fb0ff 42%, #c99aff 78%, #e39aff 100%);
 
-  /* 浅色主题：同一套图标色落在星光白底上。 */
-  --bg: #eef1ff;
-  --surface: #fff;
-  --soft: #f3f5ff;
-  --text: #101736;
-  --muted: #55628a;
-  --line: #d9def5;
-  --primary: #2563ff;
-  --hover: #9333ea;
-  --tint: #e6ebff;
+  /* 深色阶梯：始终深色的表面（官网、登录、首页主视觉）与深色主题共用。 */
+  --dark-bg: #060a26;
+  --dark-sidebar: #080d2b;
+  --dark-surface: #0c1233;
+  --dark-raised: #121a42;
+  --dark-tint: #1a2456;
+  --dark-line: #26306b;
+  --dark-line-strong: #3d4bb0;
+  --dark-text: #e6f0ff;
+  --dark-muted: #a9b6e0;
+  --dark-accent: #4dd8ff;
+  --dark-accent-soft: #8fb0ff;
+  --dark-violet: #c4a6ff;
+  --dark-pink: #e9a8ff;
+  --dark-success: #5fd6a5;
+  --dark-warning: #e8c07a;
+  --dark-danger: #ff9db0;
+  /* 语义实色：通知点、危险按钮等需要高饱和提示的场合，深浅主题共用。 */
+  --success-solid: #1d9e75;
+  --warning-solid: #d99a2b;
+  --danger-solid: #d6455b;
+
+  /* 浅色阶梯：与深色一一对应。 */
+  --light-bg: #eef1ff;
+  --light-sidebar: #f7f8ff;
+  --light-surface: #ffffff;
+  --light-raised: #f4f6ff;
+  --light-tint: #e6ebff;
+  --light-line: #d9def5;
+  --light-line-strong: #b9c6ff;
+  --light-text: #101736;
+  --light-muted: #55628a;
+  --light-accent: #2156e8;
+  --light-accent-strong: #1d4ed8;
+  --light-cyan: #0077a8;
+  --light-violet: #7a4fd0;
+  --light-pink: #b13bb8;
+  --light-success: #177a52;
+  --light-warning: #9a6a1f;
+  --light-danger: #c2334b;
+
+  /* 浅色主题（默认）。 */
+  --bg: var(--light-bg);
+  --surface: var(--light-surface);
+  --soft: var(--light-raised);
+  --tint: var(--light-tint);
+  --line: var(--light-line);
+  --text: var(--light-text);
+  --muted: var(--light-muted);
+  --primary: var(--light-accent);
+  --hover: var(--light-accent-strong);
   --primary-gradient: var(--brand-gradient-soft);
-  --primary-ink: #060a26;
-  --workspace-glow: #c7d6ffaf;
-  --sidebar-glow: #d9f6ff;
-  --sidebar-surface: #f6f7ff;
-  --nav-active: linear-gradient(105deg, #d9f6ff, #e9e2ff 55%, #f7e2ff);
-  --nav-home: linear-gradient(105deg, #c8f2ff, #ddd2ff 55%, #f3ccff);
-  --nav-border: #b9c6ff;
-  --purple-bg: #f3e8ff;
-  --purple: #9d2fe0;
-  --blue-bg: #e3ebff;
-  --blue: #2563ff;
-  --pink-bg: #fae8ff;
-  --pink: #c026d3;
-  --cyan-accent: #0088a8;
-  --cyan-bg: #e0f7ff;
-  --preview-surface: #eef1ff;
-  --preview-line: #c3cdf5;
+  --primary-ink: var(--brand-ink);
+  --workspace-glow: transparent;
+  --sidebar-glow: transparent;
+  --sidebar-surface: var(--light-sidebar);
+  --nav-active: var(--tint);
+  --nav-home: var(--tint);
+  --nav-border: color-mix(in srgb, var(--primary) 38%, var(--line));
+  --panel-shadow: 0 1px 2px #1017360f, 0 10px 28px #10173612;
+  --cyan-accent: var(--light-cyan);
+  --cyan-bg: color-mix(in srgb, var(--light-cyan) 10%, var(--surface));
+  --blue: var(--light-accent);
+  --blue-bg: color-mix(in srgb, var(--light-accent) 10%, var(--surface));
+  --purple: var(--light-violet);
+  --purple-bg: color-mix(in srgb, var(--light-violet) 10%, var(--surface));
+  --pink: var(--light-pink);
+  --pink-bg: color-mix(in srgb, var(--light-pink) 10%, var(--surface));
+  --green: var(--light-success);
+  --green-bg: color-mix(in srgb, var(--light-success) 10%, var(--surface));
+  --orange: var(--light-warning);
+  --orange-bg: color-mix(in srgb, var(--light-warning) 12%, var(--surface));
+  --danger: var(--light-danger);
+  --preview-surface: var(--light-raised);
+  --preview-sidebar: var(--light-sidebar);
+  --preview-line: var(--light-line);
 }
 
 body[data-theme="dark"] {
-  --bg: var(--brand-background);
-  --surface: var(--brand-surface);
-  --soft: #121a42;
-  --text: var(--brand-text);
-  --muted: var(--brand-muted);
-  --line: var(--brand-line);
-  --primary: #00e6ff;
-  --hover: #e9b5ff;
-  --tint: #1b2060;
-  --primary-gradient: var(--brand-gradient-soft);
-  --primary-ink: #060a26;
-  --workspace-glow: #2563ff38;
-  --sidebar-glow: #3d1666;
-  --sidebar-surface: #080d2b;
-  --nav-active: linear-gradient(105deg, #063a5e, #1d2a7a 55%, #3d1666);
-  --nav-home: linear-gradient(105deg, #075a7a, #27379e 55%, #521b85);
-  --nav-border: #3d4bb0;
+  --bg: var(--dark-bg);
+  --surface: var(--dark-surface);
+  --soft: var(--dark-raised);
+  --tint: var(--dark-tint);
+  /* 依赖 --tint 的变量必须在深色块重声明，否则继承 :root 已解析的浅色值。 */
+  --nav-active: var(--tint);
+  --nav-home: var(--tint);
+  --line: var(--dark-line);
+  --text: var(--dark-text);
+  --muted: var(--dark-muted);
+  --primary: var(--dark-accent);
+  --hover: var(--dark-accent-soft);
+  --sidebar-surface: var(--dark-sidebar);
+  --nav-border: color-mix(in srgb, var(--primary) 42%, var(--line));
   --panel-shadow: 0 1px 2px #02040f66, 0 10px 28px #02040f40;
-  --purple-bg: #2e1a52;
-  --purple: #d18cff;
-  --blue-bg: #16265e;
-  --blue: #8fb0ff;
-  --pink-bg: #3d1a4d;
-  --pink: #ec8cff;
-  --cyan-accent: #00e6ff;
-  --cyan-bg: #063a5e;
+  --cyan-accent: var(--dark-accent);
+  --cyan-bg: color-mix(in srgb, var(--dark-accent) 14%, var(--surface));
+  --blue: var(--dark-accent-soft);
+  --blue-bg: color-mix(in srgb, var(--dark-accent-soft) 14%, var(--surface));
+  --purple: var(--dark-violet);
+  --purple-bg: color-mix(in srgb, var(--dark-violet) 14%, var(--surface));
+  --pink: var(--dark-pink);
+  --pink-bg: color-mix(in srgb, var(--dark-pink) 14%, var(--surface));
+  --green: var(--dark-success);
+  --green-bg: color-mix(in srgb, var(--dark-success) 14%, var(--surface));
+  --orange: var(--dark-warning);
+  --orange-bg: color-mix(in srgb, var(--dark-warning) 14%, var(--surface));
+  --danger: var(--dark-danger);
 }
 
-::selection { background: #b244ff; color: #fff; }
-:focus-visible { outline-color: #b244ff; }
-html { scrollbar-color: #7c5cff transparent; }
+::selection { background: color-mix(in srgb, var(--brand-violet) 72%, var(--surface)); color: var(--brand-text); }
+:focus-visible { outline-color: var(--primary); }
+html { scrollbar-color: color-mix(in srgb, var(--primary) 55%, var(--line)) transparent; }
 
 /* 品牌字标的英文行与图标同渐变。 */
 .brand-caption,
@@ -93,51 +147,54 @@ html { scrollbar-color: #7c5cff transparent; }
   color: transparent;
 }
 
-/* 侧栏选中态：青色指示条 + 图标渐变圆点。 */
-.nav-link.active { box-shadow: inset 3px 0 0 #00e6ff; }
+/* 导航选中态全站一致：柔和底色 + 青色指示条 + 渐变圆点，不再整条彩虹胶囊。 */
+.nav-link.active { box-shadow: inset 3px 0 0 var(--brand-cyan); }
 .nav-link.active:after {
   background: var(--brand-gradient);
-  box-shadow: 0 0 9px #b244ff80;
+  box-shadow: 0 0 9px color-mix(in srgb, var(--brand-violet) 50%, transparent);
 }
 
-/* 首页常用功能四色与图标四色一一对应（原绿色分类改为品红）。 */
+/* 首页分类四色与品牌四色对应（降饱和版，取自上方分类变量）。 */
 .home-tone-green { --home-icon: var(--pink); --home-wash: var(--pink-bg); }
 .home-tone-cyan { --home-icon: var(--cyan-accent); --home-wash: var(--cyan-bg); }
 .home-hero .home-start { background: var(--brand-gradient-soft); color: var(--brand-ink); }
-.home-hero .home-start:hover { box-shadow: 0 0 0 3px #b244ff40; }
+.home-hero .home-start:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-violet) 25%, transparent); }
 
-/* 官网首页与登录弹窗跟随品牌变量，补齐焦点与主按钮。 */
-.atlas { --atlas-cyan: #00e6ff; --atlas-violet: #d18cff; }
-.atlas :is(button, a, input):focus-visible { outline-color: #d244ff; }
+/* 官网首页（始终深色）与登录弹窗跟随深色阶梯。 */
+.atlas { --atlas-cyan: var(--dark-accent); --atlas-violet: var(--dark-violet); }
+.atlas :is(button, a, input):focus-visible { outline-color: var(--dark-accent); }
 .atlas .atlas-button-primary {
   background: var(--brand-gradient-soft);
-  color: #060a26;
-  box-shadow: 0 5px 20px #b244ff33, inset 0 1px #ffffffa0;
+  color: var(--brand-ink);
+  box-shadow: 0 5px 20px color-mix(in srgb, var(--brand-violet) 20%, transparent),
+    inset 0 1px color-mix(in srgb, var(--brand-text) 63%, transparent);
 }
-.atlas .atlas-button-primary:hover { box-shadow: 0 4px 25px #d244ff59; }
+.atlas .atlas-button-primary:hover {
+  box-shadow: 0 4px 25px color-mix(in srgb, var(--brand-magenta) 35%, transparent);
+}
 
 .server-access {
-  --auth-text: #e6f0ff;
-  --auth-muted: #a9b6e0;
-  --auth-accent: #7df3ff;
-  border-color: #3d4bb0;
-  background: radial-gradient(ellipse at 0% 0%, #2a1a66 0%, #0c1233 56%);
-  box-shadow: 0 30px 110px #000a, 0 0 60px #b244ff33;
+  --auth-text: var(--dark-text);
+  --auth-muted: var(--dark-muted);
+  --auth-accent: var(--dark-accent);
+  border-color: var(--dark-line);
+  background: var(--dark-surface);
+  box-shadow: 0 30px 110px color-mix(in srgb, var(--dark-bg) 67%, transparent);
 }
-.server-access::backdrop { background: #060a26b0; }
+.server-access::backdrop { background: color-mix(in srgb, var(--dark-bg) 69%, transparent); }
 
-/* 自动化 / 创作工作室、聊天室、工作流的分类强调色统一到图标色。 */
-.studio-hero { --studio-accent: #2563ff; }
-.studio-hero-purple { --studio-accent: #b244ff; }
-.studio-hero-mint { --studio-accent: #00b8d9; }
-.studio-hero-cyan { --studio-accent: #d244ff; }
+/* 创作工作室、聊天室、工作流的分类强调色统一到降饱和四色。 */
+.studio-hero { --studio-accent: var(--blue); }
+.studio-hero-purple { --studio-accent: var(--purple); }
+.studio-hero-mint { --studio-accent: var(--cyan-accent); }
+.studio-hero-cyan { --studio-accent: var(--pink); }
 
-.chat-center { --room-cyan: #0088a8; }
+.chat-center { --room-cyan: var(--cyan-accent); }
 [data-theme="dark"] .chat-center {
-  --chat-rail: #0a1030;
-  --chat-canvas: #080d2b;
-  --chat-sent: #1d2a7a;
-  --room-cyan: #00e6ff;
+  --chat-rail: var(--dark-sidebar);
+  --chat-canvas: var(--dark-bg);
+  --chat-sent: var(--dark-tint);
+  --room-cyan: var(--dark-accent);
 }
 
 #workflow-board,
@@ -148,17 +205,17 @@ body[data-theme="dark"] #workflow-board {
 .flow-tone-green { --flow-accent: var(--cyan-accent); --flow-wash: var(--cyan-bg); }
 .flow-tone-orange { --flow-accent: var(--pink); --flow-wash: var(--pink-bg); }
 
-/* 用量图表主系列用图标渐变，第二系列用薰衣草 / 品红。 */
+/* 用量图表：主系列品牌渐变，第二系列薰衣草，图例与柱体同色。 */
 .usage-points {
-  --usage-primary-bar: linear-gradient(180deg, #d244ff, #2563ff 55%, #00e6ff);
-  --usage-secondary-bar: #a597ff;
+  --usage-primary-bar: linear-gradient(180deg, var(--dark-pink), var(--dark-accent-soft) 55%, var(--dark-accent));
+  --usage-secondary-bar: var(--brand-lavender);
 }
 .usage-points[data-usage-series="calls"] {
   --usage-primary-bar: var(--cyan-accent);
   --usage-secondary-bar: var(--pink);
 }
-.usage-legend span::before { background: #7c3aed; }
-.usage-legend span + span::before { background: #a597ff; }
+.usage-legend span::before { background: var(--purple); }
+.usage-legend span + span::before { background: var(--brand-lavender); }
 .usage-chart:has([data-usage-series="calls"]) .usage-legend span::before { background: var(--cyan-accent); }
 .usage-chart:has([data-usage-series="calls"]) .usage-legend span + span::before { background: var(--pink); }
 

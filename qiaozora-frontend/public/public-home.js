@@ -866,7 +866,7 @@ export class PublicHome {
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = "#c9ddff";
+      ctx.fillStyle = "#e6f0ff"; // --dark-text in brand-theme.css
       for (const [x, y, radius, opacity] of this.stars) {
         ctx.globalAlpha = opacity;
         ctx.beginPath();
