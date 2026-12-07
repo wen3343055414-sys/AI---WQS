@@ -100,16 +100,12 @@ export class WorkspaceSync {
   }
   reserveWorkspaceTab() {
     if (this.reservedTab && !this.reservedTab.closed) return;
-    const tab = window.open("", "_blank");
+    // Reserve a real page during the submit click: blank popups are blocked by some
+    // browsers, while a same-site page opens reliably and is redirected after login.
+    const url = new URL(location.href);
+    url.searchParams.set("view", "website");
+    const tab = window.open(url.href, "_blank");
     this.reservedTab = tab && !tab.closed ? tab : null;
-    if (!this.reservedTab) return;
-    try {
-      const doc = this.reservedTab.document;
-      doc.title = "宙桥 QIAOZORA · 正在打开工作台";
-      doc.body.style.cssText = "margin:0;min-height:100vh;display:grid;place-items:center;background:#060a26;color:#eaf2ff;font:16px system-ui,sans-serif";
-      doc.body.textContent = "正在登录，马上打开工作台…";
-    } catch { /* The reserved page still navigates after login. */ }
-    try { this.reservedTab.blur(); window.focus(); } catch { /* Focus stays wherever the browser puts it. */ }
   }
   closeReservedTab() {
     const tab = this.reservedTab;
