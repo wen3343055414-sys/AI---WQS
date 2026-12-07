@@ -86,9 +86,9 @@ try {
     context.waitForEvent('page'),
     page.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click(),
   ]);
+  await workspace.locator('#sidebar').waitFor();
   await page.close();
   page = workspace;
-  await page.locator('#sidebar').waitFor();
   await page.goto(base + '/#settings');
   const userName = '联调成员 <样例>';
   await page.getByRole('button', { name: '编辑资料', exact: true }).click();
