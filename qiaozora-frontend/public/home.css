@@ -225,8 +225,8 @@
   justify-content: space-between;
   gap: 6px;
   padding-inline: 11px;
-  background: linear-gradient(110deg, color-mix(in srgb, var(--primary) 9%, var(--surface)),
-    color-mix(in srgb, var(--brand-violet) 9%, var(--surface)));
+  /* 与副侧栏整体底色一致，不单独铺亮色块（深/浅主题均随主题）。 */
+  background: transparent;
 }
 .home-sidebar-title {
   min-width: 0;
