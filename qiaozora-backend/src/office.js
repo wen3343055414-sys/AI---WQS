@@ -211,7 +211,7 @@ export function createOfficeApi(store, readJson, { library = new OfficeLibrary(s
     const readOnly = method === "GET" || method === "HEAD";
     if (url.pathname === "/api/office" && readOnly) {
       json(200, { files: library.list(user.id), editor: Boolean(config), extensions: officeExtensions,
-        maxBytes: OFFICE_FILE_LIMIT, userId: user.id });
+        maxBytes: OFFICE_FILE_LIMIT, usage: library.usage(user.id), userId: user.id });
       return true;
     }
     if (url.pathname === "/api/office/files" && method === "POST") {

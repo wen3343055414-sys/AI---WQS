@@ -52,7 +52,7 @@ try {
       getComputedStyle(document.querySelector(".workspace > .topbar")).display === "none";
   }), "Office should fill its workspace from the top");
   await page.screenshot({ path: output + "/office-desktop.png" });
-  await page.getByRole("button", { name: /^新建文档/ }).click();
+  await page.locator(".office-nav .office-create-card", { hasText: "新建文档" }).click();
   await page.getByLabel("文件名称", { exact: true }).fill("办公编辑验收");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForURL(/office-editor\.html/);
@@ -96,6 +96,43 @@ try {
     await editorReady();
     await page.screenshot({ path: output + "/office-" + extension + "-editor.png" });
   }
+  // 办公工作台新界面：分类导航、视图切换持久化、批量操作、搜索、拖拽导入，无 AI 办公。
+  await setupResponsive();
+  assert.equal(await page.getByRole("link", { name: /AI 办公/ }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /AI 办公/ }).count(), 0);
+  for (const label of ["最近使用", "全部文件", "文字", "表格", "演示", "PDF", "已收藏", "回收站"]) {
+    assert.ok(await page.locator(".office-nav-link", { hasText: label }).count() >= 1,
+      "office nav should include " + label);
+  }
+  assert.match(await page.locator("[data-office-usage]").innerText(), /\/ 512\.0 MB/);
+  await page.getByRole("button", { name: "网格视图", exact: true }).click();
+  await page.locator(".office-file-grid").waitFor();
+  await page.reload();
+  await page.getByRole("heading", { name: "办公", exact: true }).waitFor();
+  await page.locator(".office-file-grid").waitFor();
+  await page.getByRole("button", { name: "列表视图", exact: true }).click();
+  await page.locator(".office-file-rows").waitFor();
+  await page.locator("[data-office-select]").first().check();
+  await page.locator("[data-office-batch]").waitFor();
+  await page.getByRole("button", { name: /批量收藏/ }).click();
+  await page.waitForFunction(() => document.querySelector("#toast")?.textContent.includes("批量收藏"));
+  await page.getByLabel("搜索办公文件").fill("不存在的文件名xyz");
+  await page.getByText("没有匹配的办公文件").waitFor();
+  await page.getByRole("button", { name: /清除搜索/ }).click();
+  await page.locator(".office-file-rows").waitFor();
+  await page.evaluate(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["Name,Count\nDrag,1\n"], "拖拽导入验收.csv", { type: "text/csv" }));
+    const hub = document.querySelector("[data-office-hub]");
+    hub.dispatchEvent(new DragEvent("dragenter", { bubbles: true, dataTransfer: transfer }));
+    hub.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer: transfer }));
+  });
+  await page.getByText("拖拽导入验收.csv").first().waitFor();
+  await page.goto(base + "/#office/assistant");
+  await page.locator("[data-office-hub]").waitFor();
+  assert.equal(await page.getByRole("link", { name: /AI 办公/ }).count(), 0);
+  await page.screenshot({ path: output + "/office-workbench.png" });
+  console.log("Office workbench nav, views, batch, search, drag import and AI-office removal passed.");
   await page.setViewportSize({ width: 360, height: 800 });
   await setupResponsive();
   assert.ok(await page.locator(".main-office").evaluate(main => main.scrollWidth === main.clientWidth && document.documentElement.scrollWidth <= innerWidth));

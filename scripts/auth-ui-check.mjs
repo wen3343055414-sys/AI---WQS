@@ -815,7 +815,7 @@ try {
   const automationNav = page.locator('#sidebar nav a[href="#automation"]');
   const automationSidebar = page.locator("#automation-sidebar");
   const automationResize = automationSidebar.getByRole("separator", { name: "调整自动化侧栏宽度", exact: true });
-  const computerNav = automationSidebar.getByRole("link", { name: "电脑操作中心", exact: true });
+  const computerNav = automationSidebar.getByRole("link", { name: "电脑操作", exact: true });
   const dataCenterNav = page.locator('#sidebar nav a[href="#data-center"]');
   const dataCenterSidebar = page.locator("#data-center-sidebar");
   const dataCenterResize = dataCenterSidebar.getByRole("separator", { name: "调整数据中心侧栏宽度", exact: true });
@@ -919,9 +919,28 @@ try {
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
     ["#automation", "#workflows", "#schedules", "#triggers", "#run-logs", "#run-audit", "#agent-collaboration", "#computer"]);
   await computerNav.click();
-  await assertUtilityHub(page, "computer", "电脑操作中心");
+  await assertUtilityHub(page, "computer", "电脑操作");
   await moreNav.click();
   await assertUtilityHub(page, "more", "更多");
+
+  // 办公工作台：无 AI 办公入口，旧 #office/assistant 链接回落办公文件页。
+  await page.goto(base + "/#office/assistant");
+  await page.getByRole("heading", { name: "办公", exact: true }).waitFor();
+  await page.locator("[data-office-hub]").waitFor();
+  assert.equal(await page.getByRole("link", { name: /AI 办公/ }).count(), 0,
+    "office should not offer an AI office entry");
+  assert.equal(await page.getByRole("button", { name: /AI 办公/ }).count(), 0,
+    "office should not offer an AI office button");
+  for (const label of ["最近使用", "全部文件", "已收藏", "回收站"]) {
+    assert.ok(await page.locator(".office-nav-link", { hasText: label }).count() >= 1,
+      "office nav should include " + label);
+  }
+  await page.getByRole("button", { name: "网格视图", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "网格视图", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.getByRole("button", { name: "列表视图", exact: true }).click();
+  assert.equal(await page.getByRole("button", { name: "列表视图", exact: true }).getAttribute("aria-pressed"), "true");
+  await page.goto(base + "/#more");
+  await page.getByRole("heading", { name: "更多", exact: true }).waitFor();
 
   await automationSidebar.waitFor({ state: "hidden" });
   await hoverSidebarFrom(automationNav, automationSidebar, "#more");
@@ -1792,7 +1811,7 @@ try {
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(base + "/#computer");
-    await assertUtilityHub(page, "computer", "电脑操作中心");
+    await assertUtilityHub(page, "computer", "电脑操作");
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await automationNav.click();
     await page.waitForURL("**/#automation");
@@ -1801,7 +1820,7 @@ try {
     await assertSidebarGroupTitle("automation", "自动化");
     assert.ok(await overviewNav.evaluate(link => link === document.activeElement && document.querySelector(".main").inert));
     await computerNav.click();
-    await assertUtilityHub(page, "computer", "电脑操作中心");
+    await assertUtilityHub(page, "computer", "电脑操作");
     await automationSidebar.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "展开侧边栏", exact: true }).click();
     await moreNav.click();
@@ -2046,7 +2065,7 @@ try {
   await page.screenshot({ path: path.join(output, "data-center-sidebar-dark.png") });
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   await computerNav.click();
-  await assertUtilityHub(page, "computer", "电脑操作中心");
+  await assertUtilityHub(page, "computer", "电脑操作");
   await page.screenshot({ path: path.join(output, "computer-center-dark.png") });
   await moreNav.click();
   await assertUtilityHub(page, "more", "更多");
@@ -2429,8 +2448,8 @@ try {
       .getByRole("link", { name: "Model usage", exact: true }).waitFor();
     await settingsPage.locator('#sidebar a[href="#automation"]').hover();
     await settingsPage.getByRole("complementary", { name: "Automation sidebar", exact: true })
-      .getByRole("link", { name: "Computer center", exact: true }).click();
-    await assertUtilityHub(settingsPage, "computer", "Computer center");
+      .getByRole("link", { name: "Computer", exact: true }).click();
+    await assertUtilityHub(settingsPage, "computer", "Computer");
     await settingsPage.locator('#sidebar a[href="#more"]').click();
     await assertUtilityHub(settingsPage, "more", "More");
     assert.equal(await settingsPage.locator('#sidebar a[href="#plugins"]').getAttribute("aria-label"), "Plugin extensions");
@@ -2493,7 +2512,7 @@ try {
   console.log("Page sidebars passed: global Home, AI Studio, Automation and Data center hover, retained focus and drafts, pinned panel restoration, separate widths, and keyboard and mobile drawer access.");
   console.log("Data center passed: navigation above More, real conversation counts, both chart ranges, a JSON backup, and narrow layouts.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
-  console.log("Computer center and More passed: placeholder-only content, navigation, both themes, localization and narrow screens. The plugin navigation label opens the existing plugin catalog.");
+  console.log("Computer and More passed: placeholder-only content, navigation, both themes, localization and narrow screens. The plugin navigation label opens the existing plugin catalog.");
   console.log("Standalone new conversation passed: centered composer without shortcut buttons, separate draft from AI chat, sidebar hover labels, both themes, and 320/390px layouts.");
   console.log("Quick search passed: keyboard navigation, IME, scopes, content matches, creation commands, restored focus, and mobile layout.");
   console.log("Sidebar resize passed: live pointer movement, width limits, keyboard and Escape, retained draft, reload and responsive preferences.");
