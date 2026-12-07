@@ -6,9 +6,11 @@ export const PRODUCT_ICON = "./qiaozora.png";
 export const PRODUCT_ICON_LIGHT = "./qiaozora-light.svg";
 export const productWordmark = `<span lang="zh-CN">${chineseName}</span> <span class="brand-caption" lang="en">${englishName}</span>`;
 
-// 品牌图标跟随界面主题：深色主题用原深色图标，浅色主题由 brand-theme.css
-// 把 .product-icon 换成浅色版 qiaozora-light.svg（始终深色的官网 / 登录
-// 表面除外）。「系统」已由 applyTheme 解析为实际深 / 浅，无需单独处理。
+// 工作台品牌图标跟随界面主题改单色：brand-theme.css 把 .product-icon
+// 换成单色版（浅色 qiaozora-mono-on-light.svg 深灰近黑，深色 / 玻璃
+// qiaozora-mono-on-dark.svg 近白；始终彩色的官网 / 登录表面除外）。
+// 「系统」已由 applyTheme 解析为实际深 / 浅，无需单独处理。
+// PRODUCT_ICON_LIGHT 仅供浏览器标签页 favicon，行为不变。
 export function productIcon(className) {
   return `<img class="product-icon ${className}" src="${PRODUCT_ICON}" width="192" height="192" alt="" draggable="false" />`;
 }

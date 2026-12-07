@@ -2309,11 +2309,52 @@ try {
   await page.goto(base + "/#settings/appearance");
   await page.locator(".theme-options").waitFor();
   await page.screenshot({ path: path.join(output, "settings-redesign-appearance-dark.png") });
+  // 滚动条与左上角品牌区跟随主题：三套主题逐一采样滑块变量、主区
+  // scrollbar-color、品牌图标资产与字标颜色，断言随主题变化且深色非蓝。
+  const readThemeBrandScrollbar = async () => page.evaluate(() => {
+    const icon = document.querySelector("#sidebar .brand-mark");
+    const caption = document.querySelector("#sidebar .brand-caption");
+    const name = document.querySelector("#sidebar .brand-name");
+    const main = document.querySelector("#main");
+    const norm = value => value.replace(/\s+/g, " ").trim();
+    return {
+      theme: document.body.dataset.theme,
+      thumbVar: norm(getComputedStyle(document.body).getPropertyValue("--scrollbar-thumb")),
+      htmlThumbVar: norm(getComputedStyle(document.documentElement).getPropertyValue("--scrollbar-thumb")),
+      mainScrollbar: getComputedStyle(main).scrollbarColor,
+      mainScrollbarWidth: getComputedStyle(main).scrollbarWidth,
+      iconContent: getComputedStyle(icon).content,
+      captionColor: getComputedStyle(caption).color,
+      captionBg: getComputedStyle(caption).backgroundImage,
+      nameColor: getComputedStyle(name).color,
+    };
+  });
+  const rgbOf = value => {
+    const nums = (value.match(/[\d.]+/g) || []).map(Number);
+    return value.startsWith("color(srgb") ? nums.slice(0, 3).map(n => n * 255) : nums.slice(0, 3);
+  };
+  const assertNeutral = (value, label) => {
+    const [r, g, b] = rgbOf(value);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 3,
+      `${label} should be neutral gray, got ${value}`);
+    return [r, g, b];
+  };
   const glassSaved = page.waitForResponse(response => response.url().endsWith("/api/workspace") && response.request().method() === "PUT");
   await page.getByRole("button", { name: "玻璃", exact: true }).click();
   assert.ok((await glassSaved).ok());
   await page.waitForFunction(() => document.body.dataset.theme === "glass");
   assert.match(await page.locator(".settings-card").first().evaluate(card => getComputedStyle(card).backdropFilter), /blur/);
+  const glassBrand = await readThemeBrandScrollbar();
+  assert.equal(glassBrand.theme, "glass");
+  assert.match(glassBrand.iconContent, /qiaozora-mono-on-dark\.svg/,
+    "Glass brand icon should use the near-white mono variant");
+  assert.equal(glassBrand.captionBg, "none",
+    "Workspace QIAOZORA caption should not keep the color gradient");
+  assert.match(glassBrand.thumbVar, /34%/,
+    "Glass scrollbar thumb should be translucent starlight white");
+  assert.equal(glassBrand.htmlThumbVar, glassBrand.thumbVar,
+    "Viewport scrollbar variable should follow the glass theme");
+  assert.equal(glassBrand.mainScrollbarWidth, "thin");
   await page.screenshot({ path: path.join(output, "settings-appearance-glass.png") });
   await page.reload();
   await page.locator(".theme-options").waitFor();
@@ -2322,6 +2363,18 @@ try {
   await page.waitForFunction(() => document.body.dataset.theme === "light");
   await page.goto(base + "/#settings");
   await page.locator(".settings-grid").waitFor();
+  const lightBrand = await readThemeBrandScrollbar();
+  assert.equal(lightBrand.theme, "light");
+  assert.match(lightBrand.iconContent, /qiaozora-mono-on-light\.svg/,
+    "Light brand icon should use the near-black mono variant");
+  assert.equal(lightBrand.captionBg, "none");
+  assert.ok(Math.max(...rgbOf(lightBrand.captionColor)) < 170,
+    `Light QIAOZORA caption should be dark gray, got ${lightBrand.captionColor}`);
+  assert.ok(Math.max(...rgbOf(lightBrand.nameColor)) < 90,
+    `Light brand name should be near-black, got ${lightBrand.nameColor}`);
+  assert.equal(lightBrand.htmlThumbVar, lightBrand.thumbVar);
+  assert.notEqual(lightBrand.thumbVar, glassBrand.thumbVar,
+    "Scrollbar thumb variable should change between light and glass");
   await page.screenshot({ path: path.join(output, "settings-redesign-overview-light.png") });
   await page.goto(base + "/#settings/version");
   await page.locator("[data-server-version]").waitFor();
@@ -2329,6 +2382,24 @@ try {
   await page.goto(base + "/#settings/appearance");
   await page.getByRole("button", { name: "深色", exact: true }).click();
   await page.waitForFunction(() => document.body.dataset.theme === "dark");
+  const darkBrand = await readThemeBrandScrollbar();
+  assert.equal(darkBrand.theme, "dark");
+  assert.match(darkBrand.iconContent, /qiaozora-mono-on-dark\.svg/,
+    "Dark brand icon should use the near-white mono variant");
+  assert.equal(darkBrand.captionBg, "none",
+    "Dark QIAOZORA caption should not keep the cyan-violet gradient");
+  assertNeutral(darkBrand.captionColor, "Dark QIAOZORA caption");
+  assert.ok(Math.min(...rgbOf(darkBrand.nameColor)) > 220,
+    `Dark brand name should be near-white, got ${darkBrand.nameColor}`);
+  const darkThumb = assertNeutral(darkBrand.mainScrollbar, "Dark scrollbar thumb");
+  assert.ok(darkThumb[2] - darkThumb[0] <= 3,
+    `Dark scrollbar thumb should not be blue, got ${darkBrand.mainScrollbar}`);
+  assert.equal(darkBrand.htmlThumbVar, darkBrand.thumbVar,
+    "Viewport scrollbar variable should follow the dark theme");
+  assert.notEqual(darkBrand.thumbVar, lightBrand.thumbVar,
+    "Scrollbar thumb variable should change between dark and light");
+  assert.notEqual(darkBrand.thumbVar, glassBrand.thumbVar,
+    "Scrollbar thumb variable should change between dark and glass");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(base + "/#settings/version");
   await page.locator("[data-server-version]").waitFor();

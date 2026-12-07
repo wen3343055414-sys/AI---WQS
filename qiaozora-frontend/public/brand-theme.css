@@ -4,7 +4,7 @@
    品牌原色取自左上角图标：青 #00e6ff → 蓝 #2563ff → 紫 #b244ff → 品红 #d244ff，
    薰衣草 #a597ff、粉 #e9b5ff、深蓝黑底 #060a26、星光白 #e6f0ff。
    设计原则：底 / 面 / 浮起三层同色系，侧栏与主区同底色，渐变只用于
-   Logo 字标、主按钮与选中指示；分类色为品牌四色的降饱和版；
+   官网 / 登录 Logo 字标、主按钮与选中指示（工作台品牌区已改单色随主题）；分类色为品牌四色的降饱和版；
    成功 / 警告 / 危险为语义色，厂商 logo 颜色不在此层。 */
 
 :root {
@@ -124,12 +124,17 @@
   --preview-surface: var(--light-raised);
   --preview-sidebar: var(--light-sidebar);
   --preview-line: var(--light-line);
+  /* 滚动条跟随主题：浅色为浅灰滑块、透明轨道。 */
+  --scrollbar-thumb: color-mix(in srgb, var(--light-muted) 42%, var(--light-line));
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--light-muted) 68%, var(--light-line));
+  --scrollbar-track: transparent;
 }
 
 /* 深色主题 = 黑灰系：语义变量全部映射黑灰阶梯，并把 --dark-* 在 body 上
    重映射为灰阶，使首页主视觉、创作 hero、聊天、待办等引用 --dark-* 的
    工作台表面一并变灰；官网 atlas 与登录 server-access 在下方单独恢复深蓝。
-   彩色仅保留 Logo / 字标、主按钮品牌渐变与成功 / 警告 / 危险语义色。 */
+   彩色仅保留官网 / 登录 Logo、主按钮品牌渐变与成功 / 警告 / 危险语义色；
+   工作台品牌图标与字标、滚动条已改单色并跟随主题（见文件尾部）。 */
 body[data-theme="dark"] {
   --dark-bg: var(--gray-bg);
   --dark-sidebar: var(--gray-sidebar);
@@ -172,6 +177,10 @@ body[data-theme="dark"] {
   --orange: var(--dark-warning);
   --orange-bg: color-mix(in srgb, var(--dark-warning) 14%, var(--surface));
   --danger: var(--dark-danger);
+  /* 黑灰深色滚动条：中性灰滑块、近黑轨道，不带蓝色。 */
+  --scrollbar-thumb: var(--gray-line-strong);
+  --scrollbar-thumb-hover: var(--gray-muted);
+  --scrollbar-track: var(--gray-sidebar);
 }
 
 /* 官网与登录是品牌门面：深色主题下仍保持原深蓝阶梯，不随工作台变灰。 */
@@ -288,6 +297,10 @@ body[data-theme="glass"] {
   --orange: var(--dark-warning);
   --orange-bg: color-mix(in srgb, var(--dark-warning) 16%, transparent);
   --danger: var(--dark-danger);
+  /* 玻璃滚动条：半透明星光白滑块、透明轨道。 */
+  --scrollbar-thumb: color-mix(in srgb, var(--brand-text) 34%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand-text) 54%, transparent);
+  --scrollbar-track: transparent;
   /* 极光背景：青 / 蓝 / 紫 / 品红四团柔光叠在深蓝底上，固定不随滚动。 */
   background:
     radial-gradient(ellipse 62% 46% at 12% -4%, color-mix(in srgb, var(--brand-cyan) 30%, transparent), transparent 70%),
@@ -322,15 +335,54 @@ body[data-theme="glass"] .chat-layout {
 
 ::selection { background: color-mix(in srgb, var(--brand-violet) 72%, var(--surface)); color: var(--brand-text); }
 :focus-visible { outline-color: var(--primary); }
-html { scrollbar-color: color-mix(in srgb, var(--primary) 55%, var(--line)) transparent; }
+/* 滚动条全站跟随主题：此前只在 html 上用 --primary 上色，而主题变量
+   定义在 body 上，html 取到的是 :root 浅色蓝，黑灰深色下仍是亮蓝。
+   现在滑块 / 轨道走 --scrollbar-* 变量（浅 / 深 / 玻璃各一套，
+   「系统」已解析进 body[data-theme]）；视口滚动条在 html 上，
+   用 :has 把当前主题的变量同步到 html。细滚动条、无上下箭头、
+   悬停加深，Firefox 与 Chromium 都覆盖；聊天会话列表与官网
+   atlas-nav 的专属滚动条规则特异性更高，不受影响。 */
+:root:has(> body[data-theme="dark"]) {
+  --scrollbar-thumb: var(--gray-line-strong);
+  --scrollbar-thumb-hover: var(--gray-muted);
+  --scrollbar-track: var(--gray-sidebar);
+}
+:root:has(> body[data-theme="glass"]) {
+  --scrollbar-thumb: color-mix(in srgb, var(--brand-text) 34%, transparent);
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--brand-text) 54%, transparent);
+  --scrollbar-track: transparent;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: var(--scrollbar-thumb);
+}
+*::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover); }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-corner { background: var(--scrollbar-track); }
 
-/* 品牌字标的英文行与图标同渐变。 */
+/* 品牌字标英文行：官网 / 登录门面保留品牌渐变；工作台侧栏字标
+   跟随主题改单色（深色中性灰、浅色深灰、玻璃星光白次级色），
+   「宙桥」中文行本就用 --text，随主题变色。 */
 .brand-caption,
 .auth-brand .brand-caption {
   background: var(--brand-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+.brand-name .brand-caption {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: var(--muted);
 }
 
 /* 导航选中态全站一致：柔和底色 + 指示条 + 圆点，不再整条彩虹胶囊
@@ -406,26 +458,30 @@ body[data-theme="dark"] #workflow-board {
 .usage-chart:has([data-usage-series="calls"]) .usage-legend span::before { background: var(--cyan-accent); }
 .usage-chart:has([data-usage-series="calls"]) .usage-legend span + span::before { background: var(--pink); }
 
-/* 品牌图标跟随界面主题：浅色主题显示浅色版图标（qiaozora-light.svg，
-   白→星光白底、同一套青蓝紫品红圆环），深色主题保持原深色图标。
-   「系统」由 applyTheme 解析进 body[data-theme]，自动跟随实际深 / 浅；
-   玻璃主题底偏深，保持深色图标。
-   官网 atlas 与登录弹窗是始终深色的表面，其图标保持深色版，
-   与所在界面的实际主题一致。 */
+/* 工作台品牌图标跟随界面主题改单色：同一圆环 + 轨道形状，
+   浅色用深灰近黑版（qiaozora-mono-on-light.svg，白底），
+   黑灰深色与玻璃用近白版（qiaozora-mono-on-dark.svg，半透明深底 +
+   细高光描边），不再保留青蓝紫品红彩色。「系统」由 applyTheme
+   解析进 body[data-theme]，自动跟随实际深 / 浅。共用 .product-icon
+   的聊天空状态中心图标一并跟随。官网 atlas 与登录弹窗是品牌门面，
+   图标保持原彩色版；浏览器标签页 favicon 不动。 */
 body:not([data-theme="dark"]):not([data-theme="glass"]) .product-icon:not(.atlas-brand-icon):not(.atlas-core-icon):not(.auth-logo) {
-  content: url("./qiaozora-light.svg");
+  content: url("./qiaozora-mono-on-light.svg");
+}
+body:is([data-theme="dark"], [data-theme="glass"]) .product-icon:not(.atlas-brand-icon):not(.atlas-core-icon):not(.auth-logo) {
+  content: url("./qiaozora-mono-on-dark.svg");
 }
 
-/* 外观设置预览卡：浅色卡显示浅色图标、深色卡显示深色图标，
+/* 外观设置预览卡：浅色卡显示单色深版图标、深色与玻璃卡显示单色浅版图标，
    位置对应侧栏顶部的品牌图标；玻璃卡为极光底 + 半透明侧栏条；系统卡为深浅拼图，不放图标。 */
 .theme-choice[data-id="light"] .theme-preview::before {
-  background: url("./qiaozora-light.svg") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
+  background: url("./qiaozora-mono-on-light.svg") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
 }
 .theme-choice[data-id="dark"] .theme-preview::before {
-  background: url("./qiaozora.png") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
+  background: url("./qiaozora-mono-on-dark.svg") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
 }
 .theme-choice[data-id="glass"] .theme-preview::before {
-  background: url("./qiaozora.png") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
+  background: url("./qiaozora-mono-on-dark.svg") center 6px / 20px 20px no-repeat, var(--preview-sidebar);
   border-right: 1px solid var(--preview-line);
   -webkit-backdrop-filter: blur(6px) saturate(1.5);
   backdrop-filter: blur(6px) saturate(1.5);

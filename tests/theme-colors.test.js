@@ -40,6 +40,21 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少玻璃主题 ${token}`);
   assert.doesNotMatch(theme, /--sidebar-glow: #/);
 
+  // 滚动条跟随主题：滑块 / 轨道变量三套主题齐全，视口滚动条经 :has
+  // 同步 html，不再用 html 上的 --primary（取到 :root 浅色蓝）。
+  for (const token of [
+    "--scrollbar-thumb: color-mix(in srgb, var(--light-muted) 42%, var(--light-line))",
+    "--scrollbar-thumb: var(--gray-line-strong)",
+    "--scrollbar-track: var(--gray-sidebar)",
+    "--scrollbar-thumb: color-mix(in srgb, var(--brand-text) 34%, transparent)",
+    ':root:has(> body[data-theme="dark"])',
+    ':root:has(> body[data-theme="glass"])',
+    "scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track)",
+    "*::-webkit-scrollbar-thumb",
+    "*::-webkit-scrollbar-button { display: none;",
+  ]) assert.ok(theme.includes(token), `brand-theme.css 缺少滚动条主题 ${token}`);
+  assert.doesNotMatch(theme, /html \{ scrollbar-color: color-mix\(in srgb, var\(--primary\)/);
+
   // 色板最后加载，覆盖所有界面样式。
   const sheets = [...index.matchAll(/href="\.\/([a-z-]+\.css)"/g)].map((m) => m[1]);
   assert.equal(sheets.at(-1), "brand-theme.css");
