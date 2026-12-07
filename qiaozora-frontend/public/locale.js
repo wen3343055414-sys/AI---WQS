@@ -151,6 +151,7 @@ const english = {
   "视频生成": "Video generation",
   "创作灵感": "Creative ideas",
   "数据中心": "Data center",
+  "数据": "Data",
   "工作空间概览": "Workspace overview",
   "新增对话": "New conversations",
   "每日新增对话": "New conversations by day",
