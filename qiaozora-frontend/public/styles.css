@@ -2171,7 +2171,7 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 .settings-card .settings-actions { margin-top: 10px; }
 .settings-appearance { grid-area: appearance; }
 .settings-appearance .theme-setting { display: grid; gap: 9px; padding-block-end: 0; }
-.theme-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.theme-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .theme-choice {
   --preview-surface: var(--light-raised);
   --preview-sidebar: var(--light-sidebar);
@@ -2210,6 +2210,14 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   --preview-surface: var(--dark-surface);
   --preview-sidebar: var(--dark-sidebar);
   --preview-line: var(--dark-line);
+}
+.theme-choice[data-id="glass"] {
+  --preview-surface: linear-gradient(135deg,
+    color-mix(in srgb, var(--brand-cyan) 34%, var(--dark-surface)),
+    color-mix(in srgb, var(--brand-violet) 38%, var(--dark-surface)) 58%,
+    color-mix(in srgb, var(--brand-magenta) 30%, var(--dark-surface)));
+  --preview-sidebar: color-mix(in srgb, var(--brand-text) 16%, transparent);
+  --preview-line: color-mix(in srgb, var(--brand-text) 42%, transparent);
 }
 .theme-choice[data-id="system"] {
   --preview-surface: linear-gradient(110deg, var(--light-raised) 50%, var(--dark-surface) 50%);

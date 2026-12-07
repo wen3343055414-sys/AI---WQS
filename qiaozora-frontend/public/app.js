@@ -1836,7 +1836,7 @@ function morePage() {
           ["#settings/profile", "个人资料", "user", ""],
           ["#settings/security", "账号安全与登录", "shield", ""],
           ["#settings/plan", "套餐使用情况", "crown", "套餐与额度"],
-          ["#settings/appearance", "外观", "sun", "浅色、深色与系统主题"],
+          ["#settings/appearance", "外观", "sun", "浅色、深色、玻璃与系统主题"],
           ["#settings/language", "语言选择", "languages", ""],
           ["#settings/notifications", "通知", "bell", ""],
           ["#settings/data", "数据管理", "layers", "备份与恢复"],
@@ -4356,7 +4356,7 @@ async function handleAction(target) {
       break;
     }
     case "theme":
-      if (["light", "dark", "system"].includes(id)) {
+      if (["light", "dark", "glass", "system"].includes(id)) {
         mutate((next) => {
           next.settings.theme = id;
         });
