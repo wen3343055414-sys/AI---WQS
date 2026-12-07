@@ -2396,7 +2396,8 @@ function chatSessionActions(session, { room = false, inRow = true } = {}) {
     button("pin-session", t(session.pinned ? "取消置顶" : "置顶会话"), "pin", "btn btn-quiet", target),
     ...(room ? [button("room-favorite", t(session.favorite ? "取消收藏" : "收藏会话"), "star", "btn btn-quiet", target),
       button("room-archive", t(session.archived ? "恢复会话" : "归档会话"), "folder", "btn btn-quiet", target)] : []),
-    button("delete-session", t("删除会话"), "trash", "btn btn-quiet menu-danger", target));
+    button("delete-session", t("删除会话"), "trash", "btn btn-quiet menu-danger", target))
+    .replace("<summary ", '<summary aria-haspopup="menu" aria-expanded="false" ');
 }
 function roomTranscript(session) {
   return MessageList(session, { ...chatMemberTools(), userName: accountView.displayName || t("你") }, chatWelcome(chatSetup(session).mode));
@@ -3318,6 +3319,7 @@ function fitConversationActions(menu = app.querySelector(`:is(${conversationRail
   const row = menu.parentElement.getBoundingClientRect();
   if (!row.height || row.bottom <= rail.top || row.top >= rail.bottom) {
     menu.open = false;
+    menu.querySelector("summary")?.setAttribute("aria-expanded", "false");
     return;
   }
   const list = menu.querySelector(".row-action-list");
@@ -4446,6 +4448,7 @@ app.addEventListener("toggle", event => {
   const detail = event.target;
   if (!detail.isConnected) return;
   if (detail.matches(".new-chat-list-entry > .row-actions, .room-session-entry > .row-actions")) {
+    detail.querySelector(":scope > summary")?.setAttribute("aria-expanded", String(detail.open));
     fitConversationActions(detail);
     return;
   }
@@ -4548,6 +4551,7 @@ document.addEventListener("click", (event) => {
   document.querySelectorAll(".row-actions[open]").forEach(menu => {
     if (menu.contains(event.target) && !target) return;
     menu.open = false;
+    menu.querySelector("summary")?.setAttribute("aria-expanded", "false");
     if (menu.contains(target)) menu.querySelector("summary").focus();
   });
   if (target) handleAction(target).catch((error) => toast(error.message, true));
@@ -4980,6 +4984,7 @@ document.addEventListener("keydown", (event) => {
     if (menu) {
       event.preventDefault();
       menu.open = false;
+      menu.querySelector("summary")?.setAttribute("aria-expanded", "false");
       menu.querySelector("summary").focus();
       return;
     }
