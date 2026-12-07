@@ -15,13 +15,25 @@ test("production frontend has no demo/local-mode entry points", () => {
   const banned = [
     /enterDemo/, /demoReply/, /recordExchange/, /打开工作台演示/,
     /静态演示版/, /静态版 · 浏览器保存/, /mode === "local"/, /mode !== "local"/,
-    /previewOnly/, /界面验收环境/, /敬请期待/,
+    /previewOnly/, /界面验收环境/,
   ];
   for (const file of productionFiles) {
     const text = readFileSync(path.join(root, file), "utf8");
     for (const pattern of banned)
       assert.doesNotMatch(text, pattern, `${file} must not contain ${pattern}`);
   }
+  // 用户明确要求「更多」主区域只显示大字「敬请期待」：仅允许该页渲染与语言包
+  // 两处出现，其余生产文件仍禁止敬请期待占位。
+  const comingSoonFiles = productionFiles
+    .filter(file => readFileSync(path.join(root, file), "utf8").includes("敬请期待"))
+    .map(file => file.split(path.sep).join("/")).sort();
+  assert.deepEqual(comingSoonFiles, [
+    "qiaozora-frontend/public/app.js",
+    "qiaozora-frontend/public/locale.js",
+  ]);
+  const app = readFileSync(path.join(root, "qiaozora-frontend/public/app.js"), "utf8");
+  assert.match(app, /more-coming-soon[\s\S]*?t\("敬请期待"\)/);
+  assert.equal(app.split("敬请期待").length - 1, 1);
   assert.equal("demoReply" in core, false);
   assert.equal("recordExchange" in core, false);
 });

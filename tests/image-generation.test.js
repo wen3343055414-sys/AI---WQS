@@ -13,7 +13,9 @@ test("image generation rename keeps the old route and drops contradictory copy",
   ]);
   assert.match(studio, /\["image-design", "图像生成", "image"\]/);
   assert.doesNotMatch(studio, /这里不直接生成图片/);
-  assert.match(app, /\["#image-design", "图像生成"/);
+  // 「更多」枢纽入口已按用户要求删除（主区域只剩敬请期待）；旧路由仍保留，
+  // app 内仍有指向 #image-design 的真实入口。
+  assert.match(app, /href="#image-design"/);
   assert.match(locale, /"图像生成": "Image Generation"/);
   for (const source of [studio, app, locale, home]) assert.doesNotMatch(source, /图像提示词/);
 });
