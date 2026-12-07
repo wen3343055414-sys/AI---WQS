@@ -617,7 +617,26 @@ try {
   const creativeSidebarItems = ["new-chat", "#chat", "#todo", "#projects", "#office", "#copywriting", "#image-design", "#video-generation", "#creative-ideas"];
   assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
   await page.mouse.move(850, 110);
-  assert.match(await homeNav.evaluate(link => getComputedStyle(link).backgroundImage), /linear-gradient/);
+  const homeNavStyle = await homeNav.evaluate(link => {
+    const style = getComputedStyle(link);
+    const inactive = getComputedStyle(document.querySelector('#sidebar nav a[href="#models"]'));
+    return {
+      image: style.backgroundImage,
+      color: style.backgroundColor,
+      shadow: style.boxShadow,
+      inactiveColor: inactive.backgroundColor,
+    };
+  });
+  assert.equal(homeNavStyle.image, "none",
+    "Active navigation uses a soft solid tint, not a gradient pill");
+  assert.notEqual(homeNavStyle.color, "rgba(0, 0, 0, 0)",
+    "Active navigation keeps a visible tinted background");
+  assert.notEqual(homeNavStyle.color, homeNavStyle.inactiveColor,
+    "Active navigation background differs from inactive items");
+  assert.match(homeNavStyle.shadow, /inset/,
+    "Active navigation keeps its inset indicator bar");
+  assert.match(homeNavStyle.shadow, /rgb\(0, 230, 255\)/,
+    "Active navigation indicator bar stays brand cyan");
   await homeNav.hover();
   await homeSidebar.waitFor();
   await homeSidebar.hover();

@@ -99,9 +99,9 @@ try {
     context.waitForEvent('page'),
     page.locator('.server-access').getByRole('button', { name: '登录', exact: true }).click(),
   ]);
+  await workspace.locator('#sidebar').waitFor();
   await page.close();
   page = pageForFailure = workspace;
-  await page.locator('#sidebar').waitFor();
   await page.goto(base + '/#settings');
   const versions = page.getByRole('region', { name: '版本与更新', exact: true });
   const update = versions.getByRole('link', { name: '检查更新', exact: true });
