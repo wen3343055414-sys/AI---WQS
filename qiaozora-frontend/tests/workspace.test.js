@@ -16,7 +16,7 @@ import {
   removePromptProject,
   setPromptProjectPrompts,
 } from "../public/core.js";
-import { recordLegacyDemoExchange as recordExchange } from "../../tests/legacy-history-fixture.js";
+import { recordLegacyDemoExchange as recordExchange } from "./legacy-history-fixture.js";
 
 const memory = () => {
   const entries = new Map();
