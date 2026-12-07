@@ -45,7 +45,6 @@ import { activeWorkspace, documentKind, restoreError, restoreRecycleItem, takeRe
 import { RecycleBinView } from "./recycle-bin.js";
 import { PRODUCT_NAME, productIcon, productWordmark, syncProductFavicon } from "./brand.js";
 import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
-import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
 import { AutomationView, automationPages } from "./automation-center.js";
 import { CreativeStudio, creativePages } from "./creative-studio.js";
@@ -192,7 +191,7 @@ const sectionPages = Object.entries(pageSidebarPages).filter(([id]) => id !== "h
   .flatMap(([id, pages]) => pages.filter(page => page !== id));
 const settingsPages = ["settings", "tasks", "knowledge", "recycle-bin"];
 const mainSidebarPages = nav.filter(([id]) => !settingsPages.includes(id) && !sectionPages.includes(id));
-const internalPageTitles = { prompts: "提示词库", intelligence: "信息收集与分析", "recycle-bin": "回收站" };
+const internalPageTitles = { prompts: "提示词库", "recycle-bin": "回收站" };
 const homeShortcuts = [["chat", "blue"], ["projects", "purple"], ["workflows", "cyan"], ["knowledge", "green"]];
 const CREATION_BRIEF_LIMIT = 4000;
 const creationModes = {
@@ -242,7 +241,6 @@ const searchCommands = [
   { id: "new-chat", title: "新对话", name: "chat", run: startNewConversation },
   { id: "new-todo", title: "新建任务", name: "plus", run: () => todoEditor() },
   { id: "new-prompt", title: "新建提示词", name: "pen", run: () => promptEditor() },
-  { id: "intelligence", title: "信息收集与分析", name: "globe", run: () => go("intelligence") },
 ];
 const searchIcons = { prompt: "layers", session: "chat", document: "file", task: "history", todo: "list", model: "orbit", agent: "users" };
 const categoryStyle = {
@@ -337,8 +335,6 @@ const newChatVoice = new NewChatVoice({ app, send: sendChat, toast, checkModel()
 } });
 const settingsView = new SettingsView({ app, getSync: () => sync, account: accountView, home: homeControls,
   icon, button, heading, localAdminUrl });
-const intel = new IntelligenceView({ getSync: () => sync, getModelReady: () => activeModel().ready || modelConfig.ready,
-  icon, toast, openDialog, closeDialog, copy, download });
 const workflows = new WorkflowsView({ host: app, dialog, getState: () => state, getRoute: route,
   getSync: () => sync, getConfig: () => modelConfig, flush: () => flushWorkspace(chatAccountCycle),
   icon, toast, openDialog, closeDialog, confirmDialog, go, mutate, copy, download });
@@ -569,7 +565,6 @@ function refreshModelConfig(force = false) {
           if (focusedClose) roster.querySelector(".chat-members-close")?.focus();
         }
         syncChatAvatars();
-        intel.update();
         workflows.configChanged();
         usage.update();
         if (route().page === "agent-collaboration") automationView.paint();
@@ -2620,7 +2615,7 @@ function render() {
   if (page === "projects" && location.hash.startsWith("#prompts/")) {
     history.replaceState(history.state, "", current.id ? `#projects/${current.id}` : "#projects");
   }
-  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", intelligence: " main-intel", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", office: " main-office", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
+  const pageLayout = { home: " main-home", creation: " main-creation", chat: " main-chat", "new-chat": " main-new-chat", usage: " main-usage", todo: " main-todo", workflows: " main-flow", knowledge: " main-materials", "data-center": " main-data-center", settings: " main-settings", office: " main-office", computer: " main-coming-soon", more: " main-coming-soon" }[page] || "";
   applyTheme();
   setUiLanguage(state.settings.language);
   document.documentElement.lang = language;
@@ -2650,7 +2645,7 @@ function render() {
             <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
             <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
           </div>
-          ${{ ...studioViews, home: homePage, creation: creationPage, usage: () => usage.render(), intelligence: () => intel.render(), todo: todoPage, plugins: pluginsPage,
+          ${{ ...studioViews, home: homePage, creation: creationPage, usage: () => usage.render(), todo: todoPage, plugins: pluginsPage,
             computer: comingSoonPage, more: comingSoonPage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: () => settingsView.render(current.id, state.settings.theme) }[page]()}
         </main>
       </div>
@@ -2669,7 +2664,6 @@ function render() {
   automationView.mount();
   creativeStudio.mount();
   officeHub.mount();
-  intel.mount();
   usage.mount();
   if (page === "chat") {
     updateRoomPanels();
@@ -2909,8 +2903,6 @@ function updateSearch(value) {
       if (agents.length >= 8) break;
     }
   }
-  const feed = searchScope === "all" && query && sync?.authenticated
-    ? [{ kind: "feed-search", id: "intelligence", title: "在信息流中搜索", name: "globe", excerpt: query }] : [];
   let index = 0;
   const group = (label, items, heading = true) => items.length ? `<div class="global-search-group" role="group" aria-label="${label}">
     ${heading ? `<p aria-hidden="true">${label}</p>` : ""}
@@ -2933,9 +2925,9 @@ function updateSearch(value) {
     const items = [...results, ...attachments];
     list.innerHTML = actionResults + sidebarSearchGroups.map(([label, groupKinds]) =>
       group(t(label), items.filter(item => groupKinds.includes(item.kind)))).join("") +
-      modelResults + group("信息流", feed, false);
+      modelResults;
   } else {
-    list.innerHTML = actionResults + modelResults + group(query ? "工作空间" : "最近更新", results) + group("信息流", feed, false);
+    list.innerHTML = actionResults + modelResults + group(query ? "工作空间" : "最近更新", results);
   }
   const input = dialog.querySelector("#global-search");
   list.hidden = !index;
@@ -4132,10 +4124,6 @@ async function handleAction(target) {
           if (sessionId) go(conversationPage(state.sessions.find(item => item.id === sessionId)), sessionId);
           break;
         }
-        case "feed-search":
-          intel.setView("feed", query);
-          go("intelligence");
-          break;
       }
       break;
     }
@@ -5013,7 +5001,6 @@ function clearAccountView() {
   planQuota.close();
   newChatVoice.stop();
   newChatModelsPaused = false;
-  intel.clear();
   usage.clear();
   dataCenterDays = 7;
   workflows.clear();
@@ -5088,7 +5075,7 @@ sync = new WorkspaceSync({
   onStatus() {
     if (sync?.mode === "server" && !sync.authenticated) planQuota.close();
     if (route().page === "recycle-bin") void recycleView.load();
-    refreshModelConfig(); refreshPlugins(); intel.mount(); usage.mount(); automationView.mount();
+    refreshModelConfig(); refreshPlugins(); usage.mount(); automationView.mount();
     const { page } = route();
     if (page === "home") {
       void accountView.load();
