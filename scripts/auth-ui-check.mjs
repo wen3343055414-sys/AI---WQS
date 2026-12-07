@@ -2181,6 +2181,60 @@ try {
       await page.screenshot({ path: path.join(output, "settings-plan-usage.png") });
     }
   }
+  // 设置区重新设计：10 页共用卡片语言，详情面板按内容高度分布，
+  // 版本页两块瓷砖并排且不再拉成整屏空面板；深 / 浅 / 窄屏各留截图。
+  await page.goto(base + "/#settings/version");
+  await page.locator("[data-server-version]").waitFor();
+  const versionLayout = await page.evaluate(() => {
+    const card = document.querySelector(".settings-version");
+    const rows = [...card.querySelectorAll(".setting-row")];
+    const main = document.querySelector("#main");
+    return {
+      radius: parseFloat(getComputedStyle(card).borderTopLeftRadius),
+      cardHeight: card.getBoundingClientRect().height,
+      mainHeight: main.getBoundingClientRect().height,
+      rowsSideBySide: Math.abs(rows[0].getBoundingClientRect().top -
+        rows[1].getBoundingClientRect().top) < 2,
+      overflow: document.documentElement.scrollWidth > innerWidth + 1,
+    };
+  });
+  assert.ok(versionLayout.radius >= 16, "Settings cards should use the redesigned radius");
+  assert.ok(versionLayout.cardHeight < versionLayout.mainHeight * 0.8,
+    "Version card should not stretch into a full-height empty panel");
+  assert.ok(versionLayout.rowsSideBySide, "Version rows should sit side by side on desktop");
+  assert.equal(versionLayout.overflow, false);
+  await page.screenshot({ path: path.join(output, "settings-redesign-version-dark.png") });
+  await page.goto(base + "/#settings");
+  await page.locator(".settings-grid").waitFor();
+  assert.equal(await page.locator(".settings-grid > .settings-card").count(), 7);
+  await page.screenshot({ path: path.join(output, "settings-redesign-overview-dark.png") });
+  await page.goto(base + "/#settings/profile");
+  await page.locator("[data-profile-content]").waitFor();
+  await page.screenshot({ path: path.join(output, "settings-redesign-profile-dark.png") });
+  await page.goto(base + "/#settings/appearance");
+  await page.locator(".theme-options").waitFor();
+  await page.screenshot({ path: path.join(output, "settings-redesign-appearance-dark.png") });
+  await page.getByRole("button", { name: "浅色", exact: true }).click();
+  await page.waitForFunction(() => document.body.dataset.theme === "light");
+  await page.goto(base + "/#settings");
+  await page.locator(".settings-grid").waitFor();
+  await page.screenshot({ path: path.join(output, "settings-redesign-overview-light.png") });
+  await page.goto(base + "/#settings/version");
+  await page.locator("[data-server-version]").waitFor();
+  await page.screenshot({ path: path.join(output, "settings-redesign-version-light.png") });
+  await page.goto(base + "/#settings/appearance");
+  await page.getByRole("button", { name: "深色", exact: true }).click();
+  await page.waitForFunction(() => document.body.dataset.theme === "dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "/#settings/version");
+  await page.locator("[data-server-version]").waitFor();
+  assert.equal(await page.evaluate(() =>
+    document.documentElement.scrollWidth > innerWidth + 1), false,
+    "Settings version page should not overflow horizontally on narrow screens");
+  await page.screenshot({ path: path.join(output, "settings-redesign-version-mobile-390.png") });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto(base + "/#settings/version");
+  await page.locator("[data-server-version]").waitFor();
   await page.reload();
   await settingsSidebar.waitFor();
   assert.equal(await settingsResize.getAttribute("aria-valuenow"), String(settingsWidth));
