@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, mkdir, rm, readFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, readFile, appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -1978,7 +1978,6 @@ try {
   await moreNav.click();
   await assertUtilityHub(page, "more", "更多");
   await page.screenshot({ path: path.join(output, "more-dark.png") });
-  await new Promise(resolve => setTimeout(resolve, 20000)); // stage pre-sweep
   // 满屏扫查：主侧栏与全部副侧栏按钮进入的非首页路由逐个断言（深色桌面）。
   const fullbleedRoutes = [
     "creation", "chat", "new-chat", "todo", "projects", "prompts",
@@ -2343,7 +2342,7 @@ try {
       return result.state?.todos?.some(item => item.title === "首页联调待办已编辑");
     }, undefined, { polling: 150 });
   } finally { await settingsContext.close(); }
-  if (fullbleedFailures.length) console.log("Full-bleed sweep failures (diagnostic):\n" + fullbleedFailures.join("\n"));
+  assert.deepEqual(fullbleedFailures, [], "Full-bleed sweep failures:\n" + fullbleedFailures.join("\n"));
   assert.deepEqual(errors, []);
   console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
   console.log("Page sidebars passed: global Home, AI Studio, Automation and Data center hover, retained focus and drafts, pinned panel restoration, separate widths, and keyboard and mobile drawer access.");
@@ -2361,6 +2360,12 @@ try {
   console.log("Settings sections passed: grouped navigation, resize persistence, mobile drawer, dedicated pages, shared notification preferences and live account usage.");
   console.log("Plan and quota passed: global sidebar trigger, compact anchored popup, real plan, budget, upgrade, cross-page hover, Escape and narrow layouts.");
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
+} catch (error) {
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY,
+      "## auth-ui-check failure\n\n```\n" + String(error?.stack || error).slice(0, 6000) + "\n```\n").catch(() => {});
+  }
+  throw error;
 } finally {
   if (browser) await browser.close();
   if (child.exitCode === null && child.signalCode === null) { const stopped = once(child, "exit"); child.kill(); await stopped; }
