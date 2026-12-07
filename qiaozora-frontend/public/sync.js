@@ -17,10 +17,12 @@ export class WorkspaceSync {
     this.auth = new AuthDialog({
       request: (...args) => this.request(...args),
       onAuthenticated: session => this.finishWebsiteLogin(session),
+      onSubmitStart: () => this.reserveWorkspaceTab(),
+      onSubmitFailed: () => this.closeReservedTab(),
     });
     this.dialog = this.auth.element;
     this.home = new PublicHome(document.querySelector("#public-home"), {
-      login: register => this.openLogin(register),
+      login: (register, switchAccount) => this.openLogin(register, switchAccount),
       enterDemo: () => {
         this.unlock();
         if (!location.hash) location.hash = "#home";
@@ -29,6 +31,11 @@ export class WorkspaceSync {
     });
     document.body.classList.add("server-locked");
     window.addEventListener("online", () => this.connect());
+    const recheckWebsite = () => {
+      if (!document.hidden && !this.home.root.hidden && !this.dialog.open && this.mode === "server") this.connect();
+    };
+    window.addEventListener("focus", recheckWebsite);
+    document.addEventListener("visibilitychange", recheckWebsite);
     window.addEventListener("beforeunload", event => {
       if (this.pending || this.accountDrafts.size) { event.preventDefault(); event.returnValue = ""; }
     });
@@ -67,25 +74,15 @@ export class WorkspaceSync {
   showHome(mode, setupRequired = false) {
     document.body.classList.add("server-locked");
     this.auth.close();
-    this.home.show(mode, setupRequired);
+    this.home.show(mode, setupRequired, mode === "guest" && !!this.lastStatus?.authenticated);
   }
-  async openLogin(register) {
-    if (this.mode !== "server" || this.authenticated || this.connecting || this.auth.busy) return;
-    if (this.lastStatus?.authenticated) {
-      this.connecting = true;
-      try {
-        this.lastStatus = await this.request("/api/status");
-        if (this.lastStatus.authenticated && Number.isSafeInteger(this.lastStatus.user?.id)) {
-          this.openWorkspaceTab();
-          return;
-        }
-        this.home.setWorkspaceLink();
-      } catch (error) {
-        this.callbacks.onNotice?.(error.message, true);
-        return;
-      } finally {
-        this.connecting = false;
-      }
+  openLogin(register, switchAccount = false) {
+    if (this.mode !== "server" || this.authenticated || this.auth.busy) return;
+    if (this.lastStatus?.authenticated && !switchAccount) {
+      // Open synchronously inside the click so the browser does not block the new page;
+      // if the session has expired, the new page itself shows the login form.
+      this.openWorkspaceTab();
+      return;
     }
     this.auth.open({ register, legacyAccount: this.lastStatus?.legacyAccount,
       smsEnabled: this.lastStatus?.authMethods?.sms, cancellable: true });
@@ -97,8 +94,38 @@ export class WorkspaceSync {
       throw Object.assign(new Error("登录会话未建立，请重新登录。"), { status: 401 });
     }
     this.lastStatus = status;
+    this.home.setAuthenticated(true);
     this.auth.close();
     this.openWorkspaceTab();
+  }
+  schedulePendingWorkspace() {
+    if (this.pendingTimer) return;
+    this.pendingAttempts = (this.pendingAttempts || 0) + 1;
+    if (this.pendingAttempts > 120) {
+      const url = new URL(location.href);
+      url.searchParams.delete("workspace");
+      history.replaceState(history.state, "", url);
+      return;
+    }
+    this.pendingTimer = setTimeout(() => {
+      this.pendingTimer = 0;
+      this.connect();
+    }, 1000);
+  }
+  reserveWorkspaceTab() {
+    if (this.reservedTab && !this.reservedTab.closed) return;
+    // Reserve a real page during the submit click: blank popups are blocked by some
+    // browsers, while a same-site page opens reliably and is redirected after login.
+    const url = new URL(location.href);
+    url.searchParams.set("view", "website");
+    url.searchParams.set("workspace", "pending");
+    const tab = window.open(url.href, "_blank");
+    this.reservedTab = tab && !tab.closed ? tab : null;
+  }
+  closeReservedTab() {
+    const tab = this.reservedTab;
+    this.reservedTab = null;
+    if (tab && !tab.closed) tab.close();
   }
   openWorkspaceTab() {
     const websiteUrl = new URL(location.href);
@@ -108,8 +135,11 @@ export class WorkspaceSync {
     websiteUrl.searchParams.set("view", "website");
     history.replaceState(history.state, "", websiteUrl);
 
-    // Detach the opener before navigation while retaining the handle needed to detect popup blocking.
-    const tab = window.open("", "_blank");
+    // Reuse the page reserved during the login click; detach the opener before navigation
+    // while retaining the handle needed to detect popup blocking.
+    const reserved = this.reservedTab;
+    this.reservedTab = null;
+    const tab = reserved && !reserved.closed ? reserved : window.open("", "_blank");
     if (!tab || tab.closed) {
       this.home.setWorkspaceLink(workspaceUrl.href);
       return;
@@ -117,6 +147,7 @@ export class WorkspaceSync {
     tab.opener = null;
     tab.location.replace(workspaceUrl.href);
     this.home.setWorkspaceLink();
+    this.home.setAuthenticated(true);
   }
   unlock() {
     const onPublicHome = !this.home.root.hidden;
@@ -128,6 +159,7 @@ export class WorkspaceSync {
   lock() {
     this.authCycle++;
     this.authenticated = false;
+    if (this.lastStatus) this.lastStatus = { ...this.lastStatus, authenticated: false, user: null };
     clearInterval(this.timer);
     this.status("请登录账号");
     this.showHome("guest");
@@ -149,7 +181,9 @@ export class WorkspaceSync {
       await configureApi();
       const response = await apiFetch("/api/status", { signal: AbortSignal.timeout(5000) });
       if (cycle !== this.authCycle) return;
-      const websiteOnly = new URLSearchParams(location.search).get("view") === "website";
+      const params = new URLSearchParams(location.search);
+      const websiteOnly = params.get("view") === "website";
+      const pendingWorkspace = websiteOnly && params.get("workspace") === "pending";
       if (response.status === 404 && usingDefaultApi() && (this.mode === "connecting" || this.mode === "local")) {
         this.mode = "local";
         if (location.hash && !websiteOnly) this.unlock();
@@ -163,13 +197,24 @@ export class WorkspaceSync {
       if (status.mode !== "server") throw new Error("连接响应无法识别。");
       this.mode = "server";
       this.lastStatus = status;
+      if (pendingWorkspace && status.authenticated) {
+        // The reserved page can finish the jump itself, even if the website
+        // page that started the login has already been closed.
+        const workspaceUrl = new URL(location.href);
+        workspaceUrl.searchParams.delete("view");
+        workspaceUrl.searchParams.delete("workspace");
+        if (!workspaceUrl.hash) workspaceUrl.hash = "#home";
+        location.replace(workspaceUrl.href);
+        return;
+      }
       this.callbacks.onPlatform?.(status.platform);
       this.serverId = status.serverId;
       this.version = status.version;
       this.authenticated = status.authenticated && !websiteOnly;
       if (!this.authenticated) {
         this.status(status.authenticated ? "已登录" : "请登录账号");
-        this.showHome("guest", status.setupRequired);
+        if (!this.dialog.open) this.showHome("guest", status.setupRequired);
+        if (pendingWorkspace && !status.authenticated) this.schedulePendingWorkspace();
         return;
       }
       if (!status.user || !Number.isSafeInteger(status.user.id)) throw new Error("登录信息无法识别，请刷新重试。");
@@ -389,6 +434,7 @@ export class WorkspaceSync {
     try {
       await this.request("/api/logout", { method: "POST" });
       this.authenticated = false;
+      if (this.lastStatus) this.lastStatus = { ...this.lastStatus, authenticated: false, user: null };
       document.body.classList.add("server-locked");
       this.callbacks.onSignedOut?.();
       this.showHome("guest");
