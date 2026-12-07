@@ -121,3 +121,9 @@
   --model-ink: #101736;
   --model-blue: #2563ff;
 }
+
+/* 服务器运维登录区是浅色界面，品牌图标用浅色版（qiaozora-light.svg）；
+   侧栏是深色表面，侧栏图标保持原深色版，与所在界面主题一致。 */
+.operations-page .auth-brand .brand-icon {
+  content: url("/qiaozora-light.svg");
+}

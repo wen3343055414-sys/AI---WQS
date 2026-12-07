@@ -43,7 +43,7 @@ import {
 import { WorkspaceSync } from "./sync.js";
 import { activeWorkspace, documentKind, restoreError, restoreRecycleItem, takeRecycleItem, visibleRecycleItems } from "./recycle-bin-core.js";
 import { RecycleBinView } from "./recycle-bin.js";
-import { PRODUCT_NAME, productIcon, productWordmark } from "./brand.js";
+import { PRODUCT_NAME, productIcon, productWordmark, syncProductFavicon } from "./brand.js";
 import { LANGUAGES, language, setUiLanguage, t } from "./locale.js";
 import { IntelligenceView } from "./intel.js";
 import { WorkflowsView } from "./workflows.js";
@@ -849,6 +849,7 @@ function applyTheme() {
         ? "dark"
         : "light"
       : state.settings.theme;
+  syncProductFavicon(document.body.dataset.theme);
 }
 const dateOptions = { month: "2-digit", day: "2-digit", timeZone: "Asia/Shanghai" };
 const shortDate = new Intl.DateTimeFormat("zh-CN", dateOptions);
