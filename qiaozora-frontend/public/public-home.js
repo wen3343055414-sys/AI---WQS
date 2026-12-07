@@ -11,6 +11,41 @@ const arrow = '<span aria-hidden="true">↗</span>';
 const wordmark = productIcon("atlas-brand-icon") + `<span>${productWordmark}</span>`;
 const defaultSubtitle = "探索来自全球的对话、推理、图像与视频模型，在一个工作空间里把想法变成作品。";
 const modelImage = model => '<img src="' + e(modelBrandImage(model.brand)) + '" alt="" width="32" height="32">';
+const providerCount = new Set(MODEL_UNIVERSE.map(model => model.provider)).size;
+const CAPABILITY_COPY = {
+  dialogue: { title: "对话、推理与长文档", text: "从日常问答到数学推理、代码理解和多模态内容处理，先在这里找到适合的通用模型家族。", points: ["多轮对话与写作", "推理与代码辅助", "长文档阅读理解"] },
+  development: { title: "开发、检索与行业应用", text: "面向应用开发、企业知识检索和本地部署的模型家族，适合把 AI 接进自己的产品与工作流。", points: ["应用与智能体开发", "企业知识检索", "开放权重与本地部署"] },
+  creative: { title: "图像、视频与设计创作", text: "从海报和插画到短片与镜头设计，用文字和参考画面生成视觉作品。", points: ["文生图与图像编辑", "文生视频与图生视频", "海报、排版与设计素材"] },
+};
+const PROMPT_CATEGORIES = [
+  ["all", "全部提示"], ["writing", "写作"], ["coding", "编程"], ["analysis", "分析"], ["creative", "创作"],
+];
+const PROMPTS = [
+  { id: "product-intro", category: "writing", title: "产品介绍", text: "请为一款面向中小团队的 AI 工作台写一段 200 字左右的产品介绍，突出多模型选择、资料整理和自动化工作流，语气专业但不夸张。" },
+  { id: "weekly-report", category: "writing", title: "周报整理", text: "把下面零散的工作记录整理成一份周报，按已完成、进行中、风险与下周计划四部分输出，每条不超过两句话：" },
+  { id: "code-review", category: "coding", title: "代码审查", text: "请审查这段代码，指出可能的 bug、性能问题和可读性问题，按严重程度排序，并给出修改后的代码片段：" },
+  { id: "debug-help", category: "coding", title: "报错定位", text: "我遇到了下面的报错信息。请先解释最可能的原因，再给出排查步骤和修复方案，并说明如何验证修复成功：" },
+  { id: "doc-summary", category: "analysis", title: "文档摘要", text: "请阅读这份文档，提炼核心结论、关键数据和待办事项，用条目形式输出，并标注每条结论出自文档的哪一部分：" },
+  { id: "compare-options", category: "analysis", title: "方案对比", text: "请对比下面两个方案的成本、风险、实施难度和长期收益，用表格呈现，最后给出你的推荐和理由：" },
+  { id: "poster-idea", category: "creative", title: "海报创意", text: "为一场城市夜跑活动设计海报创意：给出主视觉描述、配色、标题文案和排版建议，并写一段可直接用于文生图模型的提示词。" },
+  { id: "video-script", category: "creative", title: "短视频脚本", text: "请写一个 30 秒短视频脚本，主题是 AI 模型聚合平台，包含分镜、旁白、字幕和结尾行动号召，节奏明快。" },
+];
+const FAQS = [
+  ["宙桥 QIAOZORA 是什么？", "宙桥是把全球 AI 模型汇集到一个工作空间的平台。你可以在官网浏览模型家族，登录后在工作台里对话、创作、整理资料并编排自动化工作流。"],
+  ["模型目录里的 38 个模型都能直接用吗？", "目录介绍的是全球主要模型家族。某个模型在你的工作空间里是否可用，取决于管理员是否已接入对应服务商，登录后在模型广场查看当前已接入的模型。"],
+  ["如何开始使用？", "点击右上角「开始使用」创建账号，或用已有账号登录。进入工作台后先到模型广场确认可用模型，再发起新对话或创作。"],
+  ["套餐与额度在哪里看？", "登录后在工作台左侧「套餐与额度」或设置里的「套餐使用情况」查看当前套餐、本月额度和用量预算。"],
+  ["如何接入自己的模型服务商？", "管理员在模型广场的接入设置中填写服务商接口协议、地址、模型 ID 和 API Key，验证通过后模型会出现在工作台。API Key 只保存在服务端配置中，不要发给他人。"],
+  ["遇到问题如何联系？", "如果站点配置了客服邮箱，页脚会显示「联系客服」入口。也可以先查看工作台设置里的使用帮助。"],
+];
+const CONFIG_EXAMPLE = [
+  "{",
+  '  "protocol": "openai",',
+  '  "baseUrl": "https://api.example.com/v1",',
+  '  "model": "your-model-id",',
+  '  "apiKey": "由管理员在接入设置中填写"',
+  "}",
+].join("\n");
 
 function nodeMarkup(model) {
   return `<button type="button" class="orbit-node" data-model="${model.id}" data-orbit="${model.orbit}"
@@ -30,7 +65,10 @@ function homeMarkup() {
     <nav class="atlas-nav" aria-label="官网导航">
       <a href="#model-orbit" data-section="model-orbit">模型宇宙</a>
       <a href="#model-directory" data-section="model-directory">模型目录</a>
-      <a href="#work-space" data-section="work-space">工作空间</a>
+      <a href="#capabilities" data-section="capabilities">能力中心</a>
+      <a href="#prompt-library" data-section="prompt-library">场景提示</a>
+      <a href="#developers" data-section="developers">开发者</a>
+      <a href="#faq" data-section="faq">常见问题</a>
     </nav>
     <div class="atlas-account">
       <button id="public-login" class="atlas-button atlas-button-quiet" type="button" data-portal="login">登录</button>
@@ -48,6 +86,13 @@ function homeMarkup() {
         <button class="atlas-button atlas-button-outline" type="button" data-portal="enter">进入工作台 ${arrow}</button>
       </div>
       <p class="atlas-connection" role="status" hidden></p>
+      <p class="atlas-announcement" role="status" hidden></p>
+      <ul class="atlas-stats" aria-label="平台概览">
+        <li><strong>${MODEL_UNIVERSE.length}</strong><span>模型家族</span></li>
+        <li><strong>${MODEL_ORBITS.length}</strong><span>能力生态环</span></li>
+        <li><strong>${providerCount}</strong><span>服务商</span></li>
+        <li><strong>1</strong><span>统一工作空间</span></li>
+      </ul>
     </section>
     <section class="atlas-orbit" id="model-orbit" aria-labelledby="orbit-title">
       <header class="atlas-orbit-header">
@@ -88,10 +133,33 @@ function homeMarkup() {
           <button type="button" data-orbit-filter="all" aria-pressed="true">全部</button>
           ${MODEL_ORBITS.map(orbit => `<button type="button" data-orbit-filter="${orbit.id}" aria-pressed="false">${orbit.label}</button>`).join("")}
         </div>
-        <p class="atlas-result-count" role="status"></p>
+        <div class="atlas-directory-meta">
+          <p class="atlas-result-count" role="status"></p>
+          <button type="button" class="atlas-compare-jump" data-section="model-compare">模型对比 <span data-compare-count>0</span>/3</button>
+        </div>
       </div>
       <div class="atlas-models">${MODEL_UNIVERSE.map(cardMarkup).join("")}</div>
       <p class="atlas-empty" hidden>没有匹配的模型。试试其他关键词或分类。</p>
+    </section>
+    <section id="model-compare" class="atlas-section" aria-labelledby="compare-title">
+      <div class="atlas-section-heading">
+        <div><h2 id="compare-title" tabindex="-1">模型对比</h2>
+          <p>在模型小宇宙选中模型后点「加入对比」，最多同时对比 3 个模型家族。</p></div>
+        <button type="button" class="atlas-button atlas-button-outline" data-compare-clear hidden>清空对比</button>
+      </div>
+      <p class="atlas-compare-status" role="status"></p>
+      <div class="atlas-compare-grid"></div>
+      <p class="atlas-empty atlas-compare-empty">还没有加入对比的模型。先在上方小宇宙或目录里选一个模型。</p>
+    </section>
+    <section id="capabilities" class="atlas-section" aria-labelledby="capabilities-title">
+      <div class="atlas-section-heading">
+        <div><h2 id="capabilities-title" tabindex="-1">能力中心</h2>
+          <p>按能力生态环浏览模型家族，点任意模型回到小宇宙查看详情。</p></div>
+      </div>
+      <div class="atlas-capability-tabs" role="group" aria-label="能力分类">
+        ${MODEL_ORBITS.map(orbit => `<button type="button" data-capability="${orbit.id}" data-orbit="${orbit.id}" aria-pressed="false">${orbit.label} · ${MODEL_UNIVERSE.filter(model => model.orbit === orbit.id).length}</button>`).join("")}
+      </div>
+      <div class="atlas-capability-panel"></div>
     </section>
     <section id="work-space" class="atlas-section atlas-workspace" aria-labelledby="workspace-title">
       <div class="atlas-section-heading">
@@ -102,16 +170,78 @@ function homeMarkup() {
         <article><span class="atlas-use-icon" aria-hidden="true">✦</span><h3>AI 对话</h3><p>开始一段单聊，或组织多个模型一起讨论。</p></article>
         <article><span class="atlas-use-icon" aria-hidden="true">◈</span><h3>AI 创作</h3><p>起草文案、图像提示词和视频脚本。</p></article>
         <article><span class="atlas-use-icon" aria-hidden="true">⌘</span><h3>自动化</h3><p>将重复步骤编排为工作流，追踪节点与结果。</p></article>
+        <article><span class="atlas-use-icon" aria-hidden="true">▦</span><h3>项目</h3><p>把对话、资料和任务按项目归档，方便持续推进。</p></article>
+        <article><span class="atlas-use-icon" aria-hidden="true">▤</span><h3>资料空间</h3><p>查找对话生成的文件与上传资料，随时复用。</p></article>
+        <article><span class="atlas-use-icon" aria-hidden="true">◎</span><h3>模型广场</h3><p>查看工作空间已接入的模型与服务商接入状态。</p></article>
       </div>
       <div class="atlas-start">
         <div><h3>开始使用宙桥</h3><p>登录后，在模型广场查看当前工作空间已接入的模型。</p></div>
         <button class="atlas-button atlas-button-primary" type="button" data-portal="enter">进入工作台 ${arrow}</button>
       </div>
     </section>
+    <section id="prompt-library" class="atlas-section" aria-labelledby="prompt-title">
+      <div class="atlas-section-heading">
+        <div><h2 id="prompt-title" tabindex="-1">场景与提示词</h2>
+          <p>常用场景的提示词模板，复制后粘贴到工作台对话里即可使用。</p></div>
+        <button class="atlas-button atlas-button-outline" type="button" data-portal="enter">进入工作台 ${arrow}</button>
+      </div>
+      <div class="atlas-prompt-filters" role="group" aria-label="提示词分类">
+        ${PROMPT_CATEGORIES.map(([id, label]) => `<button type="button" data-prompt-filter="${id}" aria-pressed="${id === "all"}">${label}</button>`).join("")}
+      </div>
+      <p class="atlas-prompt-status" role="status"></p>
+      <div class="atlas-prompt-grid">
+        ${PROMPTS.map(prompt => `<article class="atlas-prompt-card" data-prompt-category="${prompt.category}">
+          <div class="atlas-prompt-head"><h3>${prompt.title}</h3><span>${PROMPT_CATEGORIES.find(([id]) => id === prompt.category)[1]}</span></div>
+          <p>${e(prompt.text)}</p>
+          <button type="button" class="atlas-button atlas-button-outline" data-copy-prompt="${prompt.id}" aria-label="复制提示词：${prompt.title}">复制提示词</button>
+        </article>`).join("")}
+      </div>
+    </section>
+    <section id="developers" class="atlas-section" aria-labelledby="developers-title">
+      <div class="atlas-section-heading">
+        <div><h2 id="developers-title" tabindex="-1">开发者与接入</h2>
+          <p>管理员接入服务商后，工作空间成员即可在模型广场选用对应模型。</p></div>
+      </div>
+      <div class="atlas-developer-grid">
+        <div class="atlas-developer-cards">
+          <article><h3>服务商接入</h3><p>在模型广场的接入设置中填写接口协议、地址、模型 ID 与 API Key，保存时先发起一次推理验证，成功后模型才进入工作台。</p></article>
+          <article><h3>接口协议</h3><p>支持 OpenAI 兼容、Anthropic Messages 与 Gemini 原生等协议，覆盖主流云端与自托管模型服务。</p></article>
+          <article><h3>套餐与额度</h3><p>成员在工作台查看当前套餐、本月额度与 Token 用量，并可设置月度预算，避免超支。</p></article>
+          <article><h3>账号与权限</h3><p>注册、登录与管理员权限在服务端校验；API Key 只保存在服务端配置中，不出现在浏览器页面里。</p></article>
+        </div>
+        <div class="atlas-config-example">
+          <div class="atlas-config-head"><h3>接入配置示例</h3>
+            <button type="button" class="atlas-button atlas-button-outline" data-copy-config>复制示例</button></div>
+          <pre><code>${e(CONFIG_EXAMPLE)}</code></pre>
+          <p>示例仅说明字段含义。真实接口地址与密钥由管理员在接入设置中填写，不要把密钥发到聊天或公开页面。</p>
+        </div>
+      </div>
+    </section>
+    <section id="faq" class="atlas-section atlas-faq" aria-labelledby="faq-title">
+      <div class="atlas-section-heading">
+        <div><h2 id="faq-title" tabindex="-1">常见问题</h2>
+          <p>关于模型可用性、套餐额度与服务商接入的说明。</p></div>
+      </div>
+      <div class="atlas-faq-list">
+        ${FAQS.map(([question, answer]) => `<details><summary>${question}</summary><p>${answer}</p></details>`).join("")}
+      </div>
+      <div class="atlas-start">
+        <div><h3>准备好开始了吗</h3><p>进入工作台，选一个已接入的模型，发出你的第一条消息。</p></div>
+        <button class="atlas-button atlas-button-primary" type="button" data-portal="enter">进入工作台 ${arrow}</button>
+      </div>
+    </section>
   </main>
   <footer class="atlas-footer">
     <a class="atlas-brand" href="#public-main" data-section="public-main" aria-label="宙桥 QIAOZORA 首页">${wordmark}</a>
-    <span><a class="atlas-support" hidden>联系客服</a><span>模型标识归各服务商所有。</span></span>
+    <nav class="atlas-footer-nav" aria-label="页脚导航">
+      <a href="#model-orbit" data-section="model-orbit">模型宇宙</a>
+      <a href="#model-directory" data-section="model-directory">模型目录</a>
+      <a href="#capabilities" data-section="capabilities">能力中心</a>
+      <a href="#prompt-library" data-section="prompt-library">场景提示</a>
+      <a href="#developers" data-section="developers">开发者</a>
+      <a href="#faq" data-section="faq">常见问题</a>
+    </nav>
+    <span class="atlas-footer-meta"><a class="atlas-support" hidden>联系客服</a><span>© ${new Date().getFullYear()} 宙桥 QIAOZORA · 模型标识归各服务商所有。</span></span>
   </footer>`;
 }
 
@@ -137,6 +267,12 @@ export class PublicHome {
     this.tour = false;
     this.selected = "deepseek";
     this.filter = "all";
+    this.capability = "dialogue";
+    this.promptFilter = "all";
+    try {
+      const saved = JSON.parse(localStorage.getItem("qiaozora-home-compare") || "[]");
+      this.compare = Array.isArray(saved) ? saved.filter(id => modelById.has(id)).slice(0, 3) : [];
+    } catch { this.compare = []; }
     this.stars = starField();
     this.orbitTime = 0;
     this.tourTime = 0;
@@ -184,6 +320,9 @@ export class PublicHome {
       this.queueFrame();
     });
     this.filterModels();
+    this.renderCapability();
+    this.renderCompare();
+    this.filterPrompts();
     this.select(this.selected);
     this.updateControls();
   }
@@ -206,7 +345,7 @@ export class PublicHome {
   }
 
   setSite(site) {
-    const changed = ['name', 'tagline', 'email', 'registration'].some(key => this.site?.[key] !== site?.[key]);
+    const changed = ['name', 'tagline', 'email', 'registration', 'announcement', 'maintenance', 'push'].some(key => this.site?.[key] !== site?.[key]);
     this.site = site;
     if (changed && this.scene) this.applySite();
   }
@@ -236,6 +375,11 @@ export class PublicHome {
     support.hidden = !email;
     if (email) support.href = 'mailto:' + encodeURIComponent(email).replace('%40', '@');
     else support.removeAttribute('href');
+    const announcement = this.root.querySelector('.atlas-announcement');
+    const notice = this.site?.maintenance ? "工作台正在维护，请稍后重试。"
+      : [this.site?.push?.title, this.site?.push?.body || this.site?.announcement].filter(Boolean).join("：");
+    announcement.hidden = !notice;
+    announcement.textContent = notice;
     this.root.querySelector('#public-login').hidden = !guest || this.setupRequired && registration;
     this.root.querySelector('#public-register').hidden = !guest || !registration;
   }
@@ -263,8 +407,30 @@ export class PublicHome {
     }
     const control = event.target.closest("button");
     if (!control) return;
-    const { model, fromDirectory, orbitAction, orbitFilter, portal } = control.dataset;
-    if (model) {
+    const { model, fromDirectory, orbitAction, orbitFilter, portal, capability, compareToggle, compareRemove, promptFilter, copyPrompt } = control.dataset;
+    if (capability) {
+      this.capability = capability;
+      this.renderCapability();
+    } else if (compareToggle) {
+      this.toggleCompare(compareToggle);
+    } else if (compareRemove) {
+      this.compare = this.compare.filter(id => id !== compareRemove);
+      this.saveCompare();
+      this.renderCompare();
+      this.select(this.selected);
+    } else if (control.hasAttribute("data-compare-clear")) {
+      this.compare = [];
+      this.saveCompare();
+      this.renderCompare();
+      this.select(this.selected);
+    } else if (promptFilter) {
+      this.promptFilter = promptFilter;
+      this.filterPrompts();
+    } else if (copyPrompt) {
+      void this.copyText(PROMPTS.find(prompt => prompt.id === copyPrompt)?.text || "", control, ".atlas-prompt-status");
+    } else if (control.hasAttribute("data-copy-config")) {
+      void this.copyText(CONFIG_EXAMPLE, control, ".atlas-prompt-status");
+    } else if (model) {
       this.select(model);
       if (fromDirectory !== undefined) this.jump("model-orbit");
     } else if (orbitFilter) {
@@ -299,8 +465,106 @@ export class PublicHome {
     detail.innerHTML = `<span class="atlas-model-icon">${modelImage(model)}</span>
       <div class="orbit-detail-text"><div><strong>${e(model.name)}</strong><span>${e(model.provider)} · ${orbitById.get(model.orbit).label}</span></div>
       <p>${e(model.description)}</p></div>
-      <a class="atlas-button atlas-button-outline" href="${e(model.website)}" target="_blank" rel="noopener noreferrer">官方资料 ${arrow}</a>`;
+      <a class="atlas-button atlas-button-outline" href="${e(model.website)}" target="_blank" rel="noopener noreferrer">官方资料 ${arrow}</a>
+      <button type="button" class="atlas-button atlas-button-outline" data-compare-toggle="${model.id}" aria-pressed="${this.compare.includes(model.id)}">${this.compare.includes(model.id) ? "已加入对比" : "加入对比"}</button>`;
     this.draw();
+  }
+
+  saveCompare() {
+    try { localStorage.setItem("qiaozora-home-compare", JSON.stringify(this.compare)); } catch { /* 对比选择仅保存在本页 */ }
+  }
+
+  toggleCompare(id) {
+    const status = this.root.querySelector(".atlas-compare-status");
+    if (this.compare.includes(id)) {
+      this.compare = this.compare.filter(item => item !== id);
+      status.textContent = "";
+    } else if (this.compare.length >= 3) {
+      status.textContent = "最多同时对比 3 个模型，先移除一个再添加。";
+      return;
+    } else {
+      this.compare = [...this.compare, id];
+      status.textContent = "";
+    }
+    this.saveCompare();
+    this.renderCompare();
+    this.select(this.selected);
+  }
+
+  renderCompare() {
+    const grid = this.root.querySelector(".atlas-compare-grid");
+    if (!grid) return;
+    grid.innerHTML = this.compare.map(id => {
+      const model = modelById.get(id);
+      return `<article class="atlas-compare-card" data-orbit="${model.orbit}">
+        <div class="atlas-compare-head"><span class="atlas-model-icon">${modelImage(model)}</span>
+          <div><strong>${e(model.name)}</strong><small>${e(model.provider)}</small></div></div>
+        <p class="atlas-compare-orbit">${orbitById.get(model.orbit).label}</p>
+        <p>${e(model.description)}</p>
+        <div class="atlas-compare-actions">
+          <a class="atlas-button atlas-button-outline" href="${e(model.website)}" target="_blank" rel="noopener noreferrer">官方资料 ${arrow}</a>
+          <button type="button" class="atlas-button atlas-button-outline" data-compare-remove="${model.id}" aria-label="从对比中移除 ${e(model.name)}">移除</button>
+        </div>
+      </article>`;
+    }).join("");
+    this.root.querySelector(".atlas-compare-empty").hidden = this.compare.length !== 0;
+    this.root.querySelector("[data-compare-clear]").hidden = this.compare.length === 0;
+    this.root.querySelector("[data-compare-count]").textContent = String(this.compare.length);
+  }
+
+  renderCapability() {
+    const panel = this.root.querySelector(".atlas-capability-panel");
+    if (!panel) return;
+    for (const control of this.root.querySelectorAll("[data-capability]")) {
+      control.setAttribute("aria-pressed", String(control.dataset.capability === this.capability));
+    }
+    const orbit = orbitById.get(this.capability);
+    const copy = CAPABILITY_COPY[this.capability];
+    const models = MODEL_UNIVERSE.filter(model => model.orbit === this.capability);
+    panel.dataset.orbit = this.capability;
+    panel.innerHTML = `<div class="atlas-capability-copy">
+        <h3>${copy.title}</h3><p>${copy.text}</p>
+        <ul>${copy.points.map(point => `<li>${point}</li>`).join("")}</ul>
+      </div>
+      <div class="atlas-capability-models" aria-label="${orbit.label}模型">
+        ${models.map(model => `<button type="button" class="atlas-capability-model" data-model="${model.id}" data-from-directory>
+          <span class="atlas-model-icon">${modelImage(model)}</span>
+          <span><strong>${e(model.name)}</strong><small>${e(model.provider)}</small></span>
+        </button>`).join("")}
+      </div>`;
+  }
+
+  filterPrompts() {
+    for (const control of this.root.querySelectorAll("[data-prompt-filter]")) {
+      control.setAttribute("aria-pressed", String(control.dataset.promptFilter === this.promptFilter));
+    }
+    for (const card of this.root.querySelectorAll(".atlas-prompt-card")) {
+      card.hidden = this.promptFilter !== "all" && card.dataset.promptCategory !== this.promptFilter;
+    }
+  }
+
+  async copyText(text, button, statusSelector) {
+    const status = this.root.querySelector(statusSelector);
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.append(area);
+      area.select();
+      try { copied = document.execCommand("copy"); } catch { copied = false; }
+      area.remove();
+    }
+    if (status) status.textContent = copied ? "已复制到剪贴板。" : "复制失败，请手动选中文本复制。";
+    if (copied && button) {
+      const label = button.textContent;
+      button.textContent = "已复制";
+      setTimeout(() => { button.textContent = label; }, 1600);
+    }
   }
 
   filterModels() {
