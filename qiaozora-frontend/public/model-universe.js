@@ -1,7 +1,7 @@
 export const MODEL_ORBITS = Object.freeze([
-  { id: "dialogue", label: "通用与推理", radius: 0.41, duration: 78, direction: 1, phase: -0.77, color: "#72c5ff" },
-  { id: "development", label: "开发与行业", radius: 0.70, duration: 126, direction: -1, phase: 0.21, color: "#9f98ff" },
-  { id: "creative", label: "图像与视频", radius: 1, duration: 184, direction: 1, phase: -0.17, color: "#71e2d1" },
+  { id: "dialogue", label: "通用与推理", radius: 0.41, duration: 78, direction: 1, phase: -0.77, color: "#00e6ff" },
+  { id: "development", label: "开发与行业", radius: 0.70, duration: 126, direction: -1, phase: 0.21, color: "#a597ff" },
+  { id: "creative", label: "图像与视频", radius: 1, duration: 184, direction: 1, phase: -0.17, color: "#d244ff" },
 ]);
 
 // Product families and their publishers. This directory is independent of configured endpoints.

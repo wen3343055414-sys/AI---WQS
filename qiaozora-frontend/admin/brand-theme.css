@@ -1,0 +1,123 @@
+/* 宙桥 QIAOZORA 品牌主题层：管理后台与服务器运维共用，最后加载。
+   色值取自左上角图标（qiaozora.png / favicon.svg）：
+   青 #00e6ff → 蓝 #2563ff → 紫 #b244ff → 品红 #d244ff，
+   薰衣草 #a597ff、粉 #e9b5ff、深蓝黑底 #060a26、星光白 #e6f0ff。
+   成功 / 警告 / 危险等语义色不在此层改动。
+   --teal 是 console.css 的历史变量名，现承载品牌主色。 */
+
+:root {
+  --brand-cyan: #00e6ff;
+  --brand-blue: #2563ff;
+  --brand-violet: #b244ff;
+  --brand-magenta: #d244ff;
+  --brand-lavender: #a597ff;
+  --brand-pink: #e9b5ff;
+  --brand-background: #060a26;
+  --brand-gradient: linear-gradient(115deg, #00e6ff 0%, #2563ff 38%, #b244ff 72%, #d244ff 100%);
+  --brand-gradient-soft: linear-gradient(115deg, #7df3ff 0%, #8fb0ff 38%, #d18cff 72%, #ec8cff 100%);
+
+  /* 管理后台浅色主题。 */
+  --background: #eef1ff;
+  --paper: #fff;
+  --sheet: #f3f5ff;
+  --border: #d9def5;
+  --line: #e3e7fa;
+  --text: #101736;
+  --muted: #55628a;
+  --subtle: #55628a;
+  --teal: #2563ff;
+  --teal-hover: #9333ea;
+  --teal-light: #e6ebff;
+  --sidebar: #060a26;
+  --sidebar-text: #c9d4ff;
+  --sidebar-label: #8b97c9;
+  --badge-blue: #e3ebff;
+  --badge-blue-text: #1d4fe0;
+  --badge-teal: #fae8ff;
+  --badge-teal-text: #a21caf;
+}
+
+:root[data-theme="dark"] {
+  --background: #060a26;
+  --paper: #0c1233;
+  --sheet: #121a42;
+  --border: #26306b;
+  --line: #1e2860;
+  --text: #e6f0ff;
+  --muted: #a9b6e0;
+  --subtle: #a9b6e0;
+  --teal: #00e6ff;
+  --teal-hover: #e9b5ff;
+  --teal-light: #1b2060;
+  --badge-blue: #16265e;
+  --badge-blue-text: #8fb0ff;
+  --badge-teal: #3d1a4d;
+  --badge-teal-text: #ec8cff;
+}
+
+::selection { background: #b244ff; color: #fff; }
+:focus-visible { outline-color: #b244ff; }
+
+/* 管理后台：主按钮、品牌标记、导航选中与窗口栏。 */
+.button.primary {
+  background: var(--brand-gradient-soft);
+  color: #060a26;
+  border-color: transparent;
+  font-weight: 650;
+}
+.button.primary:hover:not(:disabled) {
+  background: var(--brand-gradient-soft);
+  border-color: transparent;
+  box-shadow: 0 0 0 3px #b244ff40;
+}
+.brand-mark { background: var(--brand-gradient-soft); color: #060a26; }
+.nav-item:hover { background: #121a42; color: #fff; }
+.nav-item[aria-current="page"] {
+  background: linear-gradient(105deg, #063a5e, #1d2a7a 55%, #3d1666);
+  color: #fff;
+  box-shadow: inset 3px 0 0 #00e6ff;
+}
+.window-bar { background: #060a26; border-bottom-color: #26306b; }
+.login {
+  background:
+    radial-gradient(ellipse 60% 50% at 15% 0%, #00e6ff26, transparent),
+    radial-gradient(ellipse 60% 50% at 85% 100%, #d244ff26, transparent),
+    var(--background);
+}
+
+/* 服务器运维（operations.html）：与管理后台同一套图标色。 */
+.operations-page {
+  --bg: #eef1ff;
+  --surface: #fff;
+  --ink: #101736;
+  --muted: #626f92;
+  --line: #e0e4f7;
+  --blue: #2563ff;
+  --tint: linear-gradient(105deg, #d9f6ff, #e9e2ff 55%, #f7e2ff);
+}
+.operations-page .sidebar .nav-item.active {
+  background: var(--tint);
+  color: #5b21b6;
+  box-shadow: inset 3px 0 0 #00b8d9;
+}
+.operations-page .btn.primary {
+  background: var(--brand-gradient-soft);
+  color: #060a26;
+  border-color: transparent;
+}
+.operations-page .btn.primary:hover {
+  background: var(--brand-gradient-soft);
+  box-shadow: 0 0 0 3px #b244ff40;
+}
+.operations-page .metric-icon.green { color: #0088a8; background: #e0f7ff; }
+.operations-page .metric-icon.blue { color: #2563ff; background: #e3ebff; }
+.operations-page .metric-icon.violet { color: #9d2fe0; background: #f3e8ff; }
+.operations-page .metric-icon.amber { color: #c026d3; background: #fae8ff; }
+.operations-page #chart-line { stroke: #7c3aed; }
+.operations-page .mini-chart { stroke: #2563ff; }
+.operations-page .legend i { background: #b244ff; }
+.operations-page #model-management {
+  --model-line: #e0e4f7;
+  --model-ink: #101736;
+  --model-blue: #2563ff;
+}
