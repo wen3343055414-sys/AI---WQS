@@ -12,7 +12,7 @@
 }
 .chat-center {
   --room-card: color-mix(in srgb, var(--surface) 80%, var(--chat-rail));
-  --room-cyan: #057985;
+  --room-cyan: var(--cyan-accent);
   grid-template-columns: clamp(208px, 20%, 282px) minmax(0, 1fr) clamp(224px, 21%, 290px);
   flex: 1;
   height: auto;
@@ -21,12 +21,6 @@
   border-inline: 0;
   border-block-start: 0;
   box-shadow: none;
-}
-[data-theme="dark"] .chat-center {
-  --chat-rail: #142034;
-  --chat-canvas: #101a2a;
-  --chat-sent: #223a64;
-  --room-cyan: #81d8dc;
 }
 .chat-center .chat-header {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -387,13 +381,13 @@ body:has(.workspace-body[data-threads-sidebar="drawer"]) { overflow: hidden; }
   inset: var(--threads-top) 0 0;
   z-index: 29;
   width: 100%;
-  background: #10182752;
+  background: color-mix(in srgb, var(--dark-bg) 32%, transparent);
 }
 @media (max-width: 760px) {
   .workspace-body { --threads-top: 62px; }
 }
 
-:is(.tile-icon, .chat-model-avatar):has(> .model-brand-image:not([hidden])) { background: #f0f4fc; }
+:is(.tile-icon, .chat-model-avatar):has(> .model-brand-image:not([hidden])) { background: var(--light-raised); }
 .model-brand-image {
   width: 68%;
   height: 68%;

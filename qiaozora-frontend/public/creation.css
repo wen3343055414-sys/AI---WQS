@@ -14,9 +14,9 @@
   min-height: clamp(178px, 20cqi, 252px);
   padding: 28px clamp(23px, 5.3cqi, 68px);
   overflow: hidden;
-  border: 1px solid #344267;
+  border: 1px solid var(--dark-line);
   border-radius: 20px;
-  background: radial-gradient(ellipse at 61% 80%, #292748, transparent 68%), #111b30;
+  background: radial-gradient(ellipse at 61% 80%, var(--dark-tint), transparent 68%), var(--dark-raised);
   box-shadow: var(--panel-shadow);
 }
 .creation-hero img {
@@ -30,12 +30,12 @@
   mask-image: linear-gradient(90deg, transparent, #000 26%);
 }
 .creation-hero h1 {
-  color: #f4f2ff;
+  color: var(--dark-text);
   font-size: clamp(32px, 5.4cqi, 61px);
   font-weight: 750;
   letter-spacing: -.035em;
   line-height: 1.1;
-  text-shadow: 0 3px 21px #0c142c;
+  text-shadow: 0 3px 21px var(--dark-surface);
 }
 .creation-layout {
   display: grid;
