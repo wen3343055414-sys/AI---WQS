@@ -2359,6 +2359,7 @@ try {
   console.log("General settings passed: removed workspace counts, switched display language, saved across reload, downloaded a JSON backup, and restored it using the renamed controls.");
   console.log("Settings sections passed: grouped navigation, resize persistence, mobile drawer, dedicated pages, shared notification preferences and live account usage.");
   console.log("Plan and quota passed: global sidebar trigger, compact anchored popup, real plan, budget, upgrade, cross-page hover, Escape and narrow layouts.");
+  await new Promise(resolve => setTimeout(resolve, 20000)); // diagnostic stage marker
   console.log("Navigation and conversation history passed: removed sidebar note, primary new conversation, retained drafts, unique session entries, body search, continue/export/reload, and mobile navigation. QIAOZORA homepage, model ecosystem and authentication passed, including recovery guidance, clear unavailable SMS state and account-only remembering: three login methods, registration, account/email login, legacy data, account isolation, password visibility, keyboard tabs, and 320/390px layouts.");
 } finally {
   if (browser) await browser.close();
