@@ -119,7 +119,21 @@ try {
     await form.getByRole('button', { name: '新建会话', exact: true }).click();
     await root.getByRole('heading', { name: title, exact: true }).waitFor();
     assert.equal(await root.locator('.chat-mode-switch, .chat-starters').count(), 0);
-    assert.equal(await root.locator('.chat-quick-prompts .chat-starter').count(), 4);
+    // 空状态只删左右漂浮图标块与四张快捷提问卡；中心图标、轨道、问候、
+    // 标题、模型副标题与输入框保留。
+    const welcome = root.locator('.chat-welcome');
+    await welcome.locator('.chat-welcome-greeting').waitFor();
+    assert.equal(await welcome.locator('.chat-hero-left, .chat-hero-right').count(), 0);
+    assert.equal(await welcome.locator('.chat-quick-prompts, .chat-starter').count(), 0);
+    assert.equal(await welcome.locator('.chat-hero-center').count(), 1);
+    assert.equal(await welcome.locator('.chat-hero-orbit').count(), 2);
+    assert.match(await welcome.locator('.chat-welcome-greeting').innerText(),
+      /^(夜深了|早上好|上午好|中午好|下午好|晚上好)$/);
+    assert.equal(await welcome.locator('h2').innerText(), {
+      single: '今天想聊点什么？', group: '想和大家聊点什么？', collaborate: '想一起完成什么？',
+    }[mode]);
+    assert.match(await welcome.locator('.chat-welcome-subtitle').innerText(), /随时开始|位成员已就绪/);
+    await composer.locator('textarea').waitFor();
     assert.equal(await root.locator('.chat-header .row-actions').count(), mode === 'collaborate' ? 1 : 0);
     assert.equal(await composer.locator('select, [data-action="attach"], [data-action="plugin-picker"], [data-action="room-option"]').count(), 0);
   };
