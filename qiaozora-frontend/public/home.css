@@ -439,22 +439,6 @@
 .home-quota-progress::-webkit-progress-value { background: var(--primary-gradient); border-radius: 20px; }
 .home-quota-progress::-moz-progress-bar { background: var(--primary-gradient); border-radius: 20px; }
 .home-quota-caption { display: block; margin-top: 3px; }
-.home-sidebar-account {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 5px;
-  padding: 9px 9px 4px;
-  border-top: 1px solid var(--line);
-  color: var(--sidebar-label);
-}
-.home-sidebar-account-copy { flex: 1; min-width: 0; }
-.home-sidebar-account :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-sidebar-account strong { color: var(--text); font-size: 13px; }
-.home-sidebar-account small { font-size: 11px; }
-.home-sidebar-account:hover strong { color: var(--primary); }
-.sidebar-collapsed .home-sidebar-account-copy { display: none; }
-.sidebar-collapsed .home-sidebar-account { justify-content: center; padding-inline: 0; }
 .home-budget-summary { padding: 10px 12px; border-radius: 8px; background: var(--soft); }
 
 @media (max-width: 875px) {

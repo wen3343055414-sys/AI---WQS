@@ -2732,7 +2732,6 @@ function workspaceNavItem([id, label, name], page, primary = false, sidebar = ""
 }
 
 function workspaceSidebar(page) {
-  const home = page === "home";
   return `<aside class="sidebar" id="sidebar" aria-label="${t("主导航")}">
     <div class="sidebar-header">
       <button type="button" class="brand brand-toggle" data-action="toggle-sidebar" data-menu-button
@@ -2746,7 +2745,6 @@ function workspaceSidebar(page) {
     </nav>
     <div class="sidebar-bottom">${planQuota.sidebarButton()}<div class="sidebar-settings-wrap">
       ${workspaceNavItem(nav.find(([id]) => id === "settings"), page, true)}
-      ${home ? homeControls.sidebarProfile() : ""}
     </div></div>
   </aside>`;
 }
