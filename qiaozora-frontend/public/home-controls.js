@@ -105,12 +105,6 @@ export class HomeControls {
       ${budget && used != null ? `<progress class="home-quota-progress" max="${budget}" value="${Math.min(used, budget)}" aria-label="${t("月度预算使用进度")}"></progress>` :
         `<div class="home-quota-track"></div><small class="home-quota-caption">${t(budget ? "暂无用量数据" : "未设置预算")}</small>`}`;
   }
-  sidebarProfile() {
-    return `<a href="#settings" class="home-sidebar-account" aria-label="${t("个人资料")}">
-      <span class="home-avatar" aria-hidden="true" data-home-avatar>${this.avatar()}</span>
-      <span class="home-sidebar-account-copy"><strong data-home-name>${e(this.getProfile().name)}</strong><small>${this.spaceLabel}</small></span>
-    </a>`;
-  }
   paintProfile() {
     const profile = this.getProfile();
     for (const target of this.app.querySelectorAll("[data-home-name]")) target.textContent = profile.name;

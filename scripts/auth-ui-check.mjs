@@ -1593,9 +1593,9 @@ try {
   await page.goto(base + "/#home");
   assert.equal(await page.getByText("我的工作空间", { exact: true }).count(), 0);
   assert.equal(await page.locator('#sidebar a.sidebar-settings').count(), 1);
-  const sidebarProfile = page.locator("#sidebar .home-sidebar-account");
-  assert.equal(await sidebarProfile.getAttribute("href"), "#settings");
-  await sidebarProfile.click();
+  assert.equal(await page.locator("#sidebar .home-sidebar-account").count(), 0);
+  assert.equal(await page.locator(".home-account-trigger").count(), 1);
+  await page.locator("#sidebar a.sidebar-settings").click();
   await page.getByRole("heading", { name: "账号安全与登录", exact: true }).waitFor();
   await page.getByRole("heading", { name: "个人资料", exact: true }).waitFor();
   const general = page.getByRole("region", { name: "常规设置", exact: true });
@@ -1895,14 +1895,12 @@ try {
     assert.ok(await homeNav.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Tab");
     assert.ok(await creationNav.evaluate(element => element === document.activeElement));
-    const drawerProfile = page.locator("#sidebar .home-sidebar-account");
+    assert.equal(await page.locator("#sidebar .home-sidebar-account").count(), 0);
     await drawerSettings.focus();
-    await page.keyboard.press("Tab");
-    assert.ok(await drawerProfile.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Tab");
     assert.ok(await drawerBrand.evaluate(element => element === document.activeElement));
     await page.keyboard.press("Shift+Tab");
-    assert.ok(await drawerProfile.evaluate(element => element === document.activeElement));
+    assert.ok(await drawerSettings.evaluate(element => element === document.activeElement));
     await page.getByRole("button", { name: "收起侧边栏", exact: true }).click();
     await page.waitForFunction(() => document.querySelector("#sidebar").inert);
     assert.equal(await page.locator(".main").evaluate(element => element.inert), false);
@@ -1925,10 +1923,9 @@ try {
     assert.ok(await page.locator("#sidebar").evaluate(element => {
       const quota = element.querySelector("[data-plan-quota-trigger]").getBoundingClientRect();
       const settings = element.querySelector(".sidebar-settings").getBoundingClientRect();
-      const profile = element.querySelector(".home-sidebar-account").getBoundingClientRect();
-      return quota.bottom <= settings.top + 1 && settings.bottom <= profile.top + 1 &&
-        profile.bottom <= innerHeight + 1 && profile.bottom >= innerHeight - 35;
-    }), "The Home sidebar footer should keep quota, Settings and the profile in order at the bottom");
+      return quota.bottom <= settings.top + 1 &&
+        settings.bottom <= innerHeight + 1 && settings.bottom >= innerHeight - 100;
+    }), "The Home sidebar footer should keep quota and Settings in order at the bottom");
     await page.screenshot({ path: path.join(output, "navigation-menu-mobile-" + width + ".png") });
     await quotaTrigger.click();
     await quotaPopup.waitFor();
