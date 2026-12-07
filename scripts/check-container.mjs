@@ -16,7 +16,6 @@ try {
   assert.equal(typeof status.serverId, "string");
   assert.equal((await get("/api/workspace")).status, 401);
   assert.equal((await get("/api/platform/plan-usage")).status, 401);
-  assert.equal((await get("/api/intelligence")).status, 401);
 
   const home = await get("/");
   assert.equal(home.status, 200);
@@ -36,8 +35,6 @@ try {
     ["/model-universe.js", "javascript"],
     ["/model-logos/gemini.svg", "image/svg+xml"],
     ["/model-logos/kling.svg", "image/svg+xml"],
-    ["/intel.js", "javascript"],
-    ["/intel.css", "text/css"],
     ["/styles.css", "text/css"],
     ["/new-chat-tools.css", "text/css"],
     ["/new-chat-tools.js", "javascript"],
