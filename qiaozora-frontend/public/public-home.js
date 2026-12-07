@@ -432,10 +432,9 @@ export class PublicHome {
     this.updateControls();
   }
 
-  show(mode, setupRequired = false, authenticated = false) {
+  show(mode, setupRequired = false) {
     this.mode = mode;
     this.setupRequired = setupRequired;
-    this.authenticated = authenticated && mode === "guest";
     if (!this.scene) this.mount();
     this.applySite();
     for (const control of this.root.querySelectorAll('[data-portal="enter"]')) {
@@ -448,11 +447,6 @@ export class PublicHome {
     document.title = `${this.site?.name || PRODUCT_NAME} · 全球 AI 模型生态`;
     this.measure();
     this.queueFrame();
-  }
-
-  setAuthenticated(authenticated) {
-    this.authenticated = !!authenticated && this.mode === "guest";
-    if (this.scene) this.applySite();
   }
 
   setSite(site) {
@@ -491,11 +485,8 @@ export class PublicHome {
       : [this.site?.push?.title, this.site?.push?.body || this.site?.announcement].filter(Boolean).join("：");
     announcement.hidden = !notice;
     announcement.textContent = notice;
-    const login = this.root.querySelector('#public-login'), register = this.root.querySelector('#public-register');
-    login.hidden = !guest || this.setupRequired && registration && !this.authenticated;
-    login.textContent = this.authenticated ? "切换账号" : "登录";
-    register.hidden = !guest || !registration && !this.authenticated;
-    register.innerHTML = (this.authenticated ? "进入工作台" : "开始使用") + " " + arrow;
+    this.root.querySelector('#public-login').hidden = !guest || this.setupRequired && registration;
+    this.root.querySelector('#public-register').hidden = !guest || !registration;
   }
 
   hide() {
@@ -580,8 +571,7 @@ export class PublicHome {
     } else if (portal) {
       if (this.mode === "demo") this.enterDemo();
       else if (this.mode === "offline") this.retry();
-      else this.login(this.site?.registration !== false && !this.authenticated && (portal === "register" || this.setupRequired),
-        portal === "login" && this.authenticated);
+      else this.login(this.site?.registration !== false && (portal === "register" || this.setupRequired));
     }
   }
 
@@ -876,7 +866,7 @@ export class PublicHome {
     if (ctx) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = "#c9ddff";
+      ctx.fillStyle = "#e6f0ff"; // --dark-text in brand-theme.css
       for (const [x, y, radius, opacity] of this.stars) {
         ctx.globalAlpha = opacity;
         ctx.beginPath();
