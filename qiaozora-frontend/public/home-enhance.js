@@ -138,17 +138,18 @@ function enhanceShortcuts(main) {
       copy.append(strong);
       const small = document.createElement("small");
       small.textContent = note;
+      small.setAttribute("aria-hidden", "true");
       copy.append(small);
     }
   }
   for (const [id, label, glyph, tone, note] of extraShortcuts) {
     if (grid.querySelector(`a[href="#${id}"]`)) continue;
     const card = document.createElement("a");
-    card.className = `home-shortcut home-tone-${tone}`;
+    card.className = `home-shortcut-extra home-tone-${tone}`;
     card.href = `#${id}`;
     card.innerHTML = `
       <span class="home-shortcut-icon">${iconGlyph(glyph)}</span>
-      <span class="home-shortcut-copy"><strong>${label}</strong><small>${note}</small></span>
+      <span class="home-shortcut-copy"><strong>${label}</strong><small aria-hidden="true">${note}</small></span>
       ${iconGlyph("arrow")}`;
     grid.append(card);
   }
