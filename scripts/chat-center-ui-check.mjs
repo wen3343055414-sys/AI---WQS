@@ -244,7 +244,9 @@ try {
     await page.waitForFunction(() => {
       const chat = document.querySelector('.chat-center').getBoundingClientRect();
       const top = document.querySelector('.topbar').getBoundingClientRect();
-      return Math.abs(chat.left - top.left) < 2 && Math.abs(chat.top - top.bottom) < 2 &&
+      const workspace = document.querySelector('.workspace').getBoundingClientRect();
+      // 非首页桌面顶栏隐藏（矩形为零），左缘以工作区为准；窄屏顶栏保留占 62px。
+      return Math.abs(chat.left - workspace.left) < 2 && Math.abs(chat.top - top.bottom) < 2 &&
         Math.abs(chat.right - innerWidth) < 2 && Math.abs(chat.bottom - innerHeight) < 2;
     });
     await page.screenshot({ path: path.join(output, 'chat-center-' + width + '.png') });
