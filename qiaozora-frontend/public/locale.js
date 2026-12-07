@@ -172,6 +172,7 @@ const english = {
   "此时段暂无新增对话": "No new conversations in this period",
   "资料分类": "Material types",
   "更多": "More",
+  "敬请期待": "Coming soon",
   "运行环境": "Runtime",
   "本机服务": "Local services",
   "正在连接": "Connecting",
