@@ -323,6 +323,14 @@ a.utility-row:hover { background: var(--tint); }
     background: color-mix(in srgb, var(--surface) 94%, var(--bg));
   }
   .workspace-fullbleed > .workspace-body { --threads-top: 62px; }
+  /* 新对话抽屉必须落在顶栏下方且可点击：显式固定偏移与层级，
+     不依赖 --threads-top 变量在满屏骨架中的解析结果。 */
+  .workspace-fullbleed > .workspace-body[data-threads-sidebar="drawer"] .new-chat-rail {
+    top: 62px;
+    height: calc(100dvh - 62px);
+    z-index: 32;
+  }
+  .workspace-fullbleed .new-chat-list-backdrop:not([hidden]) { top: 62px; }
   .main.main-fullbleed {
     padding: 18px 14px 22px;
   }
