@@ -52,7 +52,7 @@ try {
       getComputedStyle(document.querySelector(".workspace > .topbar")).display === "none";
   }), "Office should fill its workspace from the top");
   await page.screenshot({ path: output + "/office-desktop.png" });
-  await page.getByRole("button", { name: /^新建文档/ }).click();
+  await page.locator(".office-nav .office-create-card", { hasText: "新建文档" }).click();
   await page.getByLabel("文件名称", { exact: true }).fill("办公编辑验收");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForURL(/office-editor\.html/);

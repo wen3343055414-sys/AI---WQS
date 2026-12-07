@@ -132,6 +132,7 @@ export class WorkflowsView {
     return `<h1 id="page-title" class="visually-hidden" tabindex="-1">${t("智能工作流")}</h1>
       <section class="flow-sheet" aria-labelledby="page-title">
         <div class="flow-toolbar">
+          <a class="btn flow-back" href="#automation">${this.icon("chevron")}${t("自动化总览")}</a>
           <div class="flow-title-group">${this.icon("workflow")}
           ${preview ? `<strong>${e(flow.name)}</strong>` :
             `<select class="input flow-select" data-flow-select aria-label="${t("切换工作流")}">${items.map(item =>
