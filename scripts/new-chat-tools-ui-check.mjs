@@ -165,6 +165,9 @@ try {
   assert.equal(bridge.state.calls.length, 1);
   assert.deepEqual(errors, []);
   console.log("New chat passed: connected brand icons, rightward motion, pause, model selection, native effort, dictation, voice replies, navigation cleanup and 320/390px layouts.");
+} catch (error) {
+  console.log("::error title=new-chat-tools-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
+  throw error;
 } finally {
   await browser?.close();
   await Promise.all([frontend, backend].map(server => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); })));

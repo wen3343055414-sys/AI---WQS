@@ -161,6 +161,9 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log('Intelligence browser checks passed: collection and search, bookmark, sourced brief and export, private subscriptions and unread alerts, custom RSS, persistence and 320/390px widths.');
+} catch (error) {
+  console.log("::error title=intel-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
+  throw error;
 } finally {
   if (browser) await browser.close();
   intelligence.stop();

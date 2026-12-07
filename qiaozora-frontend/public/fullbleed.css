@@ -1,0 +1,351 @@
+/* 非首页满屏布局层（最后加载）。
+   作用域只覆盖 .workspace-fullbleed / .main-fullbleed，即登录后工作台除首页外的
+   全部路由（含主侧栏与各副侧栏按钮进入的功能界面）。首页与官网首页不带这两个
+   类名，布局、文案与功能保持原样。颜色沿用品牌变量（图标青→蓝→紫→品红），
+   深浅两套主题共用同一套规则。 */
+
+/* ---------- 骨架：侧栏右侧剩余视口全宽全高 ---------- */
+.workspace-fullbleed {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace-fullbleed > .topbar {
+  display: none;
+  border: 0;
+  background: transparent;
+}
+.workspace-fullbleed > .workspace-body {
+  --threads-top: 0px;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.workspace-fullbleed > .workspace-body[data-threads-sidebar="docked"] {
+  display: grid;
+  grid-template-columns: var(--threads-width) minmax(0, 1fr);
+}
+.workspace-fullbleed .new-chat-rail {
+  height: 100%;
+}
+.main.main-fullbleed {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: clamp(18px, 2.4vw, 34px) clamp(16px, 2.6vw, 40px) clamp(18px, 2.4vw, 36px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.main-fullbleed > * {
+  /* 只禁止收缩以便主区内部滚动；各页原有的 flex-grow（如对话区）保持不变。 */
+  flex-shrink: 0;
+  min-width: 0;
+}
+.main-fullbleed > .sync-banner {
+  width: 100%;
+  margin: 0 0 14px;
+}
+/* 末尾内容区吃满剩余高度，面板不再悬在页面上半部。 */
+.main-fullbleed > :is(
+  .settings-grid, .settings-detail, .todo-panel, .material-library,
+  .creation-layout, .data-center-grid, .workspace-studio,
+  #model-square-results, #prompt-results, #project-results,
+  #document-results, .conversation-list, .plugin-discover,
+  .recycle-list, .utility-hub, .empty, .todo-empty
+) {
+  flex: 1 0 auto;
+}
+
+/* ---------- 各页原有窄容器放开 ---------- */
+.main-fullbleed.main-creation,
+.main-fullbleed.main-data-center,
+.main-fullbleed.main-usage,
+.main-fullbleed.main-todo,
+.main-fullbleed.main-materials,
+.main-fullbleed.main-chat {
+  max-width: none;
+}
+.main-fullbleed .settings-detail { max-width: none; display: flex; flex-direction: column; }
+.main-fullbleed .settings-detail-panels {
+  flex: 1;
+  align-content: stretch;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+}
+.main-fullbleed .settings-detail-panels > .settings-card { height: 100%; }
+.main-fullbleed .settings-grid {
+  /* 设置总览是命名区域两列布局，原样铺满即可，不用 auto-fit 增列。 */
+  align-content: start;
+}
+.main-fullbleed .workspace-studio {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  align-content: start;
+}
+.main-fullbleed .studio-layout { align-items: stretch; }
+.main-fullbleed .settings-detail .theme-options { width: 100%; }
+
+/* 对话 / 工作流 / 办公原本按「视口减顶栏」算高度，顶栏隐藏后改为填满主区。 */
+.main-fullbleed.main-chat,
+.main-fullbleed.main-flow,
+.main-fullbleed.main-office {
+  height: auto;
+  min-height: 0;
+  padding: 0;
+}
+.main-fullbleed.main-new-chat {
+  --new-chat-height: 100%;
+  /* 输入框保持原有阅读宽度，主区本身仍全宽全高。 */
+  padding: 0;
+}
+.main-fullbleed .chat-center,
+.main-fullbleed #workflow-board,
+.main-fullbleed .office-hub {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.main-fullbleed .office-hub { min-height: 100%; }
+.main-fullbleed .chat-center .chat-transcript,
+.main-fullbleed .chat-center .room-composer {
+  max-width: min(1180px, 100%);
+}
+
+/* ---------- 内容网格随宽度伸展，宽屏多列 ---------- */
+.main-fullbleed .plugin-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.main-fullbleed .plugin-connections,
+.main-fullbleed .plugin-catalog {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+}
+.main-fullbleed .prompt-grid,
+.main-fullbleed .prompt-project-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+.main-fullbleed .material-items {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+}
+.main-fullbleed .material-items[data-view="list"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.main-fullbleed .model-square-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.main-fullbleed .data-center-overview,
+.main-fullbleed .usage-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.main-fullbleed .data-center-grid { align-items: stretch; }
+.main-fullbleed .data-center-panel { height: 100%; }
+.main-fullbleed .usage-insights { align-items: stretch; }
+.main-fullbleed .creation-layout { align-items: stretch; }
+.main-fullbleed .creation-form { display: flex; flex-direction: column; }
+.main-fullbleed .creation-form textarea { flex: 1; min-height: 160px; }
+.main-fullbleed .todo-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.main-fullbleed #todo-results { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.main-fullbleed .material-library {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.main-fullbleed #document-results { flex: 1; min-height: 0; }
+.main-fullbleed .empty,
+.main-fullbleed .todo-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 220px;
+  text-align: center;
+}
+.main-fullbleed table { width: 100%; }
+.main-fullbleed :is(.usage-table-scroll, .room-table-scroll) { overflow-x: auto; max-width: 100%; }
+
+/* ---------- 更多 / 电脑操作中心枢纽页 ---------- */
+.main-fullbleed.main-utility { padding-block-start: clamp(18px, 2.4vw, 34px); }
+.utility-intro { margin-bottom: 18px; }
+.utility-intro > div { min-width: 0; }
+.utility-intro > .btn { flex: none; }
+.utility-intro p { color: var(--muted); font-size: 13px; margin-top: 6px; max-width: 72ch; }
+.utility-hub {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-height: 0;
+}
+.utility-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.utility-metric {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background:
+    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--brand-violet) 14%, transparent), transparent 65%),
+    var(--surface);
+  box-shadow: var(--panel-shadow);
+  color: var(--text);
+}
+a.utility-metric:hover { border-color: var(--primary); }
+.utility-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.utility-metric-label .icon { width: 16px; height: 16px; color: var(--primary); }
+.utility-metric strong {
+  font-size: clamp(20px, 2vw, 28px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.utility-metric small { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.utility-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.utility-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+.utility-panel > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+.utility-panel > h2 .icon { width: 17px; height: 17px; color: var(--primary); }
+.utility-links { display: grid; gap: 4px; }
+.utility-link {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 11px;
+  min-height: 52px;
+  padding: 8px;
+  border-radius: 10px;
+  color: var(--text);
+}
+.utility-link:hover { background: var(--tint); }
+.utility-link-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--primary);
+}
+.utility-link-icon .icon { width: 17px; height: 17px; }
+.utility-link strong, .utility-link small { display: block; min-width: 0; }
+.utility-link strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.utility-link small { color: var(--muted); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.utility-link > .icon { width: 15px; height: 15px; color: var(--muted); }
+.utility-rows { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.utility-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px;
+  border-radius: 10px;
+  color: var(--text);
+}
+a.utility-row:hover { background: var(--tint); }
+.utility-row strong, .utility-row small { display: block; min-width: 0; overflow-wrap: anywhere; }
+.utility-row strong { font-size: 13px; font-weight: 600; }
+.utility-row small { color: var(--muted); font-size: 11px; }
+.utility-row time, .utility-row > span:last-child { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.utility-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 150px;
+  padding: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+.utility-empty .icon { width: 26px; height: 26px; color: var(--primary); }
+.utility-note { color: var(--muted); font-size: 12px; line-height: 1.8; }
+
+/* ---------- 登录 / 注册弹窗：只放宽，不改功能 ---------- */
+.server-access { width: min(640px, calc(100vw - 28px)); }
+
+/* ---------- 窄屏：顶栏保留菜单按钮，主区填满其余高度 ---------- */
+@media (max-width: 760px) {
+  .workspace-fullbleed > .topbar {
+    display: flex;
+    position: static;
+    flex: none;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 94%, var(--bg));
+  }
+  .workspace-fullbleed > .workspace-body { --threads-top: 62px; }
+  /* 新对话抽屉必须落在顶栏下方且可点击：显式固定偏移与层级，
+     不依赖 --threads-top 变量在满屏骨架中的解析结果。 */
+  .workspace-fullbleed > .workspace-body[data-threads-sidebar="drawer"] .new-chat-rail {
+    top: 62px;
+    height: calc(100dvh - 62px);
+    z-index: 32;
+  }
+  .workspace-fullbleed .new-chat-list-backdrop:not([hidden]) { top: 62px; }
+  .main.main-fullbleed {
+    padding: 18px 14px 22px;
+  }
+  .main-fullbleed.main-chat,
+  .main-fullbleed.main-flow,
+  .main-fullbleed.main-office,
+  .main-fullbleed.main-new-chat {
+    padding: 0;
+  }
+  .main-fullbleed .page-intro { flex-wrap: wrap; }
+  .main-fullbleed .data-center-overview,
+  .main-fullbleed .usage-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main-fullbleed .material-items:not([data-view="list"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .utility-groups { grid-template-columns: minmax(0, 1fr); }
+  .server-access { width: calc(100vw - 20px); }
+}
