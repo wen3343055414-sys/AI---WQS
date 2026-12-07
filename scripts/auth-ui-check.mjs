@@ -340,11 +340,16 @@ try {
       const nav = panel.querySelector(".page-sidebar-nav");
       const first = panel.querySelector(".page-sidebar-nav .nav-link");
       const bounds = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
       return element.tagName === "H2" && bounds.width > 0 && bounds.height > 0 &&
         bounds.top >= panelBounds.top && Math.abs(bounds.left - panelBounds.left - 24) < 1 &&
         (!nav || bounds.bottom <= nav.getBoundingClientRect().top) &&
-        (!first || bounds.bottom <= first.getBoundingClientRect().top);
-    }, kind), `${kind} sidebar group title "${name}" should sit above the navigation items`);
+        (!first || bounds.bottom <= first.getBoundingClientRect().top) &&
+        // 分组标题放大黑字 + 浅色胶囊衬底：深浅主题与窄屏抽屉都清晰可见。
+        parseFloat(style.fontSize) >= 16 && style.color === "rgb(0, 0, 0)" &&
+        style.backgroundImage.includes("linear-gradient") &&
+        parseFloat(style.borderTopLeftRadius) >= 16;
+    }, kind), `${kind} sidebar group title "${name}" should sit above the navigation items as large black text on a light capsule`);
   };
   const assertCreationGroupTitle = () => assertSidebarGroupTitle("creation", "创作");
   const creationNewChat = creationSidebar.getByRole("button", { name: "新对话", exact: true });
