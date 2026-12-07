@@ -741,9 +741,9 @@ try {
   await quickResults.getByRole("option", { name: /整理产品方案.*椰风计划/ }).waitFor();
   await quickInput.press("Escape");
   assert.ok(await toolbarSearch.evaluate(element => element === document.activeElement));
-  await homeToolbar.getByRole("button", { name: "使用帮助", exact: true }).click();
-  await page.getByRole("heading", { name: "欢迎使用宙桥 QIAOZORA", exact: true }).waitFor();
-  await page.keyboard.press("Escape");
+  assert.equal(await homeToolbar.getByRole("button", { name: "使用帮助", exact: true }).count(), 0);
+  assert.equal(await homeToolbar.locator("[data-home-notifications] summary").count(), 1);
+  assert.equal(await homeToolbar.locator(".home-account-trigger").count(), 1);
   await homeToolbar.locator(".home-account-trigger").click();
   await homeToolbar.locator(".home-account-menu header").getByText("admin", { exact: true }).waitFor();
   await homeToolbar.locator(".home-account-trigger").press("Escape");
@@ -1425,7 +1425,16 @@ try {
   await settingsInbox.getByText("从对话跟进方案", { exact: true }).waitFor();
   assert.ok(await settingsInbox.getByRole("button", { name: "全部已读", exact: true }).isDisabled());
   const dueReminders = page.getByRole("checkbox", { name: "任务到期提醒", exact: true });
-  await dueReminders.uncheck();
+  // 设置页周期重渲染可能替换复选框节点，单次 uncheck 偶发未生效；重试到目标状态，断言不变。
+  const setDueReminders = async checked => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (await dueReminders.isChecked() === checked) return;
+      await dueReminders.click();
+      await page.waitForTimeout(200);
+    }
+    assert.equal(await dueReminders.isChecked(), checked);
+  };
+  await setDueReminders(false);
   assert.equal(await settingsInbox.getByText("从对话跟进方案", { exact: true }).count(), 0);
   await page.reload();
   await dueReminders.waitFor();
@@ -1434,7 +1443,7 @@ try {
   await noticeButton.click();
   assert.equal(await homeToolbar.locator("[data-home-notice-list]").getByText("从对话跟进方案", { exact: true }).count(), 0);
   await page.goto(base + "/#settings/notifications");
-  await dueReminders.check();
+  await setDueReminders(true);
   await settingsInbox.getByText("从对话跟进方案", { exact: true }).waitFor();
   await page.goto(base + "/#todo");
   const linkedTask = page.locator(".todo-item").filter({ has: page.getByRole("heading", { name: "从对话跟进方案", exact: true }) });

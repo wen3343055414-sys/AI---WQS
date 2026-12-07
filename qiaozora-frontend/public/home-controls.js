@@ -79,7 +79,6 @@ export class HomeControls {
           ${this.icon("search")}<span>${search}</span><kbd aria-hidden="true">${/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd></button>
       </div>
       <div class="home-toolbar-actions">
-        ${this.button("help", "", "help", "home-tool home-icon-tool", `aria-label="${t("使用帮助")}" title="${t("使用帮助")}"`)}
         <details class="home-dropdown" name="home-toolbar-menu" data-home-menu data-home-notifications>
           <summary class="home-tool home-icon-tool" aria-label="${t("通知")}" title="${t("通知")}">${this.icon("bell")}
             <span class="home-unread" data-home-unread hidden></span></summary>
