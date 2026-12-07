@@ -55,7 +55,6 @@ export class AuthDialog {
       }
       if (["register", "login", "recover"].includes(action)) {
         this.capture();
-    this.onSubmitStart?.();
         this.registration = action === "register";
         this.recovery = action === "recover";
         this.render();
@@ -208,7 +207,6 @@ export class AuthDialog {
       button.textContent = "60s 后重试";
       this.error("");
     } catch (error) {
-      this.onSubmitFailed?.();
       this.error(this.friendly(error));
       if (button.isConnected) button.disabled = false;
     }
@@ -224,6 +222,7 @@ export class AuthDialog {
       return;
     }
     this.capture();
+    this.onSubmitStart?.();
     const registration = this.registration;
     const method = this.method;
     const payload = registration ? { account: data.account.trim(), email: data.email.trim(), password: data.password }
@@ -250,6 +249,7 @@ export class AuthDialog {
       this.registrationDrafts = {};
       form.reset();
     } catch (error) {
+      this.onSubmitFailed?.();
       this.error(this.friendly(error));
       if (!registration && error.status === 401 && form.isConnected) form.elements.password?.focus();
     } finally {
