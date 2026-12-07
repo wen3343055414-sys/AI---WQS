@@ -2390,8 +2390,8 @@ function chatMemberRows(session) {
 function chatWelcome(mode) {
   const title = { single: "今天想聊点什么？", group: "想和大家聊点什么？", collaborate: "想一起完成什么？" }[mode];
   return `<div class="chat-welcome"><div class="chat-hero" data-mode="${mode}" aria-hidden="true">
-    <div class="chat-hero-orbit"></div><div class="chat-hero-node chat-hero-left">${icon("waves")}</div>
-    <div class="chat-hero-node chat-hero-center">${mode === "single" ? productIcon("chat-hero-logo") : icon(chatModeIcon[mode])}</div><div class="chat-hero-node chat-hero-right">${icon("diamond")}</div>
+    <div class="chat-hero-orbit"></div>
+    <div class="chat-hero-node chat-hero-center">${mode === "single" ? productIcon("chat-hero-logo") : icon(chatModeIcon[mode])}</div>
     </div><h2>${title}</h2></div>`;
 }
 function chatTranscript(session) {
