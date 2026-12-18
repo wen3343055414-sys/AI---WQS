@@ -22,6 +22,13 @@ import zipfile
 
 LOCAL_HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 MAX_ADMIN_ATTEMPTS = 3
+# The office editor image is several gigabytes on first download. Its start
+# must stay bounded well inside the scheduled task's 20-minute limit and the
+# admin job's 18-minute limit, and a failed attempt must back off instead of
+# re-entering compose every minute: an unbounded pull inside the deployment
+# lock once blocked every version update behind it for over an hour.
+OFFICE_START_TIMEOUT_SECONDS = 600
+OFFICE_RETRY_SECONDS = 600
 
 
 class AdminUnavailableError(RuntimeError):
@@ -55,15 +62,22 @@ def write_json(path, value):
         Path(temporary).unlink(missing_ok=True)
 
 
-def run(arguments, capture=False, env=None):
-    result = subprocess.run([str(item) for item in arguments], env=env, text=True,
-                            encoding="utf-8", errors="replace", capture_output=True,
-                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+def run(arguments, capture=False, env=None, timeout=None):
+    try:
+        result = subprocess.run([str(item) for item in arguments], env=env, text=True,
+                                encoding="utf-8", errors="replace", capture_output=True, timeout=timeout,
+                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"命令执行超时（{timeout} 秒）已终止：{Path(str(arguments[0])).name}") from error
     if result.stderr:
         print(result.stderr.rstrip(), flush=True)
     if result.stdout and (not capture or result.returncode):
         print(result.stdout.rstrip(), flush=True)
-    result.check_returncode()
+    if result.returncode:
+        # Keep the actionable tail of the output in the error itself: job
+        # records show the message, not the full command line or log.
+        detail = (result.stderr or result.stdout or "").strip()[-500:]
+        raise RuntimeError(f"命令执行失败（退出码 {result.returncode}）" + (f"：{detail}" if detail else ""))
     return result.stdout
 
 
@@ -81,6 +95,10 @@ def push_ci_status(data, sha, branch):
 
 @contextlib.contextmanager
 def deployment_lock(path):
+    # An OS file lock: it is released automatically when the holding process
+    # exits, so contention always means a live holder, never a stale file.
+    # The holder records pid/start time past the locked first byte so a busy
+    # message can say who holds it and since when.
     with path.open("a+b") as stream:
         if stream.tell() == 0:
             stream.write(b"0")
@@ -91,16 +109,35 @@ def deployment_lock(path):
             try:
                 msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
             except OSError as error:
-                raise BlockingIOError("Another deployment is running") from error
+                raise BlockingIOError("Another deployment is running" + _lock_owner(stream)) from error
         else:
             import fcntl
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as error:
+                raise BlockingIOError("Another deployment is running" + _lock_owner(stream)) from error
+        try:
+            stream.seek(1)
+            stream.truncate()
+            stream.write(json.dumps({"pid": os.getpid(), "startedAt": now()}).encode())
+            stream.flush()
+        except OSError:
+            pass
         try:
             yield
         finally:
             if os.name == "nt":
                 stream.seek(0)
                 msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def _lock_owner(stream):
+    try:
+        stream.seek(1)
+        owner = json.loads(stream.read().decode("utf-8", "replace"))
+        return f" (pid {owner['pid']} since {owner['startedAt']})"
+    except Exception:
+        return ""
 
 
 class Deployment:
@@ -191,6 +228,16 @@ class Deployment:
                 write_json(marker_path, {'sha': sha, 'port': self.office_port(),
                                          'state': 'connected', 'updatedAt': now()})
             return True
+        if marker.get('state') == 'failed' and marker.get('sha') == sha \
+                and marker.get('port') == self.office_port():
+            try:
+                failed_at = dt.datetime.fromisoformat(marker.get('updatedAt', ''))
+            except ValueError:
+                failed_at = None
+            if failed_at and (dt.datetime.now(dt.timezone.utc) - failed_at).total_seconds() < OFFICE_RETRY_SECONDS:
+                # Back off after a failed start instead of holding the
+                # deployment lock in compose again every minute.
+                return False
         # Record and log the attempt before compose runs: its output is
         # captured until it finishes, so a first-run image download would
         # otherwise leave no visible trace in the update log or admin UI.
@@ -199,9 +246,11 @@ class Deployment:
         print('Office editor starting; the first run downloads its image and can take several minutes.', flush=True)
         try:
             # Including frontend/backend recreates them once when the editor
-            # environment first appears; later runs are a no-op check.
+            # environment first appears; later runs are a no-op check. The
+            # hard timeout bounds the image pull as well as the health wait.
             self.compose(sha, ["up", "--no-build", "--detach", "--wait", "--wait-timeout", "300",
-                               "frontend", "backend", "office-docs"])
+                               "frontend", "backend", "office-docs"],
+                         timeout=OFFICE_START_TIMEOUT_SECONDS)
             deadline = time.monotonic() + 30
             while True:
                 try:
@@ -221,7 +270,7 @@ class Deployment:
         print('Office editor connected on loopback port', self.office_port(), flush=True)
         return True
 
-    def docker(self, arguments, capture=False, sha=None):
+    def docker(self, arguments, capture=False, sha=None, timeout=None):
         environment = {**os.environ, "APP_VERSION": sha or "local",
                        "WORKBENCH_PORT": str(self.config["port"]), "WORKBENCH_BIND": "127.0.0.1",
                        "MODEL_BRIDGE_TOKEN_PATH": str(self.root.parent / 'AI-WQS-admin/data/model-bridge-token')}
@@ -233,14 +282,14 @@ class Deployment:
                 "QIAOZORA_OFFICE_JWT_SECRET": self.office_secret(),
             })
         return run([self.config["docker"], "--context", self.config["context"], *arguments],
-                   capture=capture, env=environment)
+                   capture=capture, env=environment, timeout=timeout)
 
     def release(self, sha):
         if not re.fullmatch(r"[0-9a-f]{40}", sha):
             raise ValueError("Invalid release SHA")
         return self.root / "releases" / sha
 
-    def compose(self, sha, arguments, capture=False):
+    def compose(self, sha, arguments, capture=False, timeout=None):
         release = self.release(sha)
         extra = []
         if self.config.get('modelIntegration'):
@@ -256,7 +305,7 @@ class Deployment:
             extra = [*extra, '-f', self.release(sha) / 'compose.office.yaml']
         return self.docker(["compose", "--project-name", self.config["project"],
                             "--project-directory", release, "-f", release / "compose.yaml", *extra, *arguments],
-                           capture=capture, sha=sha)
+                           capture=capture, sha=sha, timeout=timeout)
 
     def native_release(self, sha):
         marker = read_json(self.release(sha) / 'ops/windows/release.json')
@@ -407,9 +456,9 @@ class Deployment:
         self.compose(sha, ["up", "--no-build", "--detach", "--wait", "--wait-timeout", "90",
                            "--remove-orphans", "frontend", "backend"])
         self.health(sha)
-        # The editor downloads and warms up separately; its failure is
-        # retried by maintain() and must not roll back the workbench.
-        self.ensure_office(sha)
+        # The editor is started separately by update()/control actions, after
+        # the release decision: its first image download must never sit
+        # between a healthy workbench and activation or the next update.
 
     def maintain(self, current):
         if not current.get("sha"):
@@ -421,10 +470,6 @@ class Deployment:
             self.health(current["sha"])
         except Exception:
             self.start(current["sha"])
-        else:
-            # Also covers the first run of a newly deployed updater, which
-            # the previous release's updater started without the editor.
-            self.ensure_office(current["sha"])
         previous_backup = dt.datetime.fromisoformat(current.get("lastBackup", current["updatedAt"]))
         if (dt.datetime.now(dt.timezone.utc) - previous_backup).total_seconds() >= 86400:
             self.backup(current["sha"])
@@ -539,6 +584,10 @@ class Deployment:
                 return {'status': 'blocked', 'candidateSha': sha, 'currentSha': current.get('sha'), 'reason': reason}
         if current.get("sha") == sha:
             print("Already current:", sha)
+            # No update is pending, so the bounded editor start may use the
+            # lock now; it also covers the first run of a newly deployed
+            # updater, which the previous release started without the editor.
+            self.ensure_office(sha)
             return {'status': 'current', 'currentSha': sha}
         # During CI, a check needs only one API call. Confirm ancestry before
         # building once the configured branch's push CI passes.
@@ -570,6 +619,9 @@ class Deployment:
         if candidate['verification'] == 'verified':
             self.failed_path.unlink(missing_ok=True)
         print('Deployed:' if candidate['verification'] == 'verified' else 'Containers ready; admin verification queued:', sha, flush=True)
+        # Only after activation: a slow editor download can delay the next
+        # check by at most its bounded timeout, never this deployment.
+        self.ensure_office(sha)
         return {'status': 'updated', 'currentSha': sha}
 
     def rollback(self):
@@ -580,6 +632,7 @@ class Deployment:
         self.backup_admin()
         self.start(current["previous"])
         self.activate(current['previous'], current)
+        self.ensure_office(current['previous'])
         write_json(self.failed_path, {"sha": current["sha"], "at": now()})
         print("Rolled back to:", current["previous"])
 

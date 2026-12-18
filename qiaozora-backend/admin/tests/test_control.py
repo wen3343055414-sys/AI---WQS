@@ -31,6 +31,7 @@ class ControlTests(unittest.TestCase):
             def validate_release(self, release): pass
             def compose(self, sha, arguments): test.events.append(("compose", arguments[0]))
             def start(self, sha): test.events.append(("start", sha))
+            def ensure_office(self, sha): test.events.append(("office", sha))
             def backup(self, sha): test.events.append(("backup", sha))
             def update(self): test.events.append(("update",))
             def rollback(self): test.events.append(("rollback",))
@@ -77,6 +78,7 @@ class ControlTests(unittest.TestCase):
         self.state_path.write_text(json.dumps({"stoppedByAdmin": True, "previousUpdateEnabled": True}))
         self.task_enabled = False
         self.execute("start")
+        self.assertLess(self.events.index(("start", "a" * 40)), self.events.index(("office", "a" * 40)))
         self.assertLess(self.events.index(("start", "a" * 40)), self.events.index(("task", "enable")))
         self.assertTrue(self.task_enabled)
         self.assertFalse(json.loads(self.state_path.read_text())["stoppedByAdmin"])

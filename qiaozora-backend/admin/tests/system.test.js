@@ -106,3 +106,17 @@ test('office editor state is reported from the deployment marker', async t => {
   assert.equal(data.office.state, 'failed');
   assert.ok(!data.office.error.includes('fixture-secret'));
 });
+test('timed-out management action reports the reason instead of the raw command line', async t => {
+  const manager = await fixture(t, async () => {
+    const error = new Error('Command failed: python-fixture.exe C:\\very\\long\\path\\control.py update');
+    error.killed = true; error.signal = 'SIGTERM';
+    error.stdout = ''; error.stderr = 'Office editor starting\npull still running';
+    throw error;
+  });
+  await assert.rejects(manager.action('update'), error => {
+    assert.match(error.message, /执行超时（18 分钟）/);
+    assert.match(error.message, /pull still running/);
+    assert.ok(!error.message.includes('Command failed'));
+    return true;
+  });
+});
