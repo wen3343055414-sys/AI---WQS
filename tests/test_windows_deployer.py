@@ -356,7 +356,7 @@ class WindowsDeploymentTests(unittest.TestCase):
         self.deployment.compose = Mock(side_effect=[None, RuntimeError('editor image unavailable')])
         module.Deployment.start(self.deployment, B)
         self.assertEqual(self.deployment.compose.call_count, 2)
-        self.assertFalse((self.root / 'office-state.json').exists())
+        self.assertEqual(module.read_json(self.root / 'office-state.json')['state'], 'failed')
 
     def test_ensure_office_marks_connected_and_skips_when_healthy(self):
         self.office_release()
