@@ -2256,6 +2256,13 @@ try {
   await page.goto(base + "/#settings/appearance");
   await page.getByRole("button", { name: "深色", exact: true }).click();
   await page.waitForFunction(() => document.body.dataset.theme === "dark");
+  // 首页 hero 星球图在黑灰深色下必须去饱和压暗，不得再是鲜艳蓝块。
+  await page.goto(base + "/#home");
+  await page.waitForFunction(() => document.querySelector(".home-hero-art")?.naturalWidth > 0);
+  const heroArtFilter = await page.locator(".home-hero-art").evaluate(img => getComputedStyle(img).filter);
+  assert.match(heroArtFilter, /grayscale\(0\.88\)/, `Dark home hero art should be desaturated, got ${heroArtFilter}`);
+  assert.match(heroArtFilter, /brightness\(0\.68\)/, `Dark home hero art should be dimmed, got ${heroArtFilter}`);
+  await page.screenshot({ path: path.join(output, "home-hero-dark.png") });
   await page.goto(base + "/#more");
   await assertMoreComingSoon(page);
   await page.locator("#page-title").hover();
