@@ -187,7 +187,16 @@ class Deployment:
         marker_path = self.root / 'office-state.json'
         marker = read_json(marker_path, {})
         if marker.get('sha') == sha and marker.get('port') == self.office_port() and self.office_healthy():
+            if marker.get('state') != 'connected':
+                write_json(marker_path, {'sha': sha, 'port': self.office_port(),
+                                         'state': 'connected', 'updatedAt': now()})
             return True
+        # Record and log the attempt before compose runs: its output is
+        # captured until it finishes, so a first-run image download would
+        # otherwise leave no visible trace in the update log or admin UI.
+        write_json(marker_path, {'sha': sha, 'port': self.office_port(),
+                                 'state': 'starting', 'updatedAt': now()})
+        print('Office editor starting; the first run downloads its image and can take several minutes.', flush=True)
         try:
             # Including frontend/backend recreates them once when the editor
             # environment first appears; later runs are a no-op check.
@@ -203,9 +212,12 @@ class Deployment:
                         raise
                     time.sleep(1)
         except Exception as error:
+            write_json(marker_path, {'sha': sha, 'port': self.office_port(), 'state': 'failed',
+                                     'updatedAt': now(), 'error': str(error)[:300]})
             print('Office editor could not start; the workbench remains available:', error, flush=True)
             return False
-        write_json(marker_path, {'sha': sha, 'port': self.office_port(), 'updatedAt': now()})
+        write_json(marker_path, {'sha': sha, 'port': self.office_port(),
+                                 'state': 'connected', 'updatedAt': now()})
         print('Office editor connected on loopback port', self.office_port(), flush=True)
         return True
 

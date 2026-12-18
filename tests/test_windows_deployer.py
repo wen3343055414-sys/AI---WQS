@@ -369,6 +369,21 @@ class WindowsDeploymentTests(unittest.TestCase):
         self.deployment.compose.reset_mock()
         self.assertTrue(module.Deployment.ensure_office(self.deployment, B))
         self.deployment.compose.assert_not_called()
+        self.assertEqual(module.read_json(self.root / 'office-state.json')['state'], 'connected')
+
+    def test_ensure_office_records_starting_then_failed_state(self):
+        self.office_release()
+        self.deployment.office_healthy = Mock(return_value=False)
+        seen = []
+        def compose(sha, arguments):
+            seen.append(module.read_json(self.root / 'office-state.json')['state'])
+            raise RuntimeError('editor image unavailable')
+        self.deployment.compose = compose
+        self.assertFalse(module.Deployment.ensure_office(self.deployment, B))
+        self.assertEqual(seen, ['starting'])
+        state = module.read_json(self.root / 'office-state.json')
+        self.assertEqual(state['state'], 'failed')
+        self.assertIn('editor image unavailable', state['error'])
 
     def test_admin_failure_restores_containers_and_the_previous_release_pointer(self):
         original = self.current()

@@ -188,7 +188,7 @@ function renderServices(containers, detailed = false) {
     const healthy = container.state === 'running' && container.status.includes('(healthy)');
     const type = healthy ? 'success' : container.state === 'running' ? 'warning' : 'neutral';
     const label = healthy ? '运行正常' : container.state === 'running' ? '健康检查中' : '已停止';
-    const name = container.service === 'backend' ? '后端服务' : '前端代理';
+    const name = { backend: '后端服务', frontend: '前端代理', office: '在线编辑器' }[container.service] || container.service;
     return `<div class="service-row"><span class="service-symbol">${icon(container.service === 'backend' ? 'server' : 'grid')}</span><div class="service-name"><strong>${name}</strong>${detailed ? `<small title="${escape(container.image)}">${escape(container.image)}</small><small>${escape(container.ports || '仅容器内部访问')}</small>` : ''}</div><div class="service-stat"><strong>${escape(metric?.cpu || '—')}</strong>CPU 使用</div><div class="service-stat"><strong>${escape(metric?.memory?.split('/')[0].trim() || '—')}</strong>内存占用</div><div class="service-status"><span class="badge ${type}">${label}</span>${detailed && ['backend', 'frontend'].includes(container.service)
       ? `<button type="button" class="btn service-log" data-log-source="${container.service}" aria-label="查看${name}日志">查看日志</button>` : ''}</div></div>`;
   }).join('');
@@ -314,6 +314,7 @@ function render() {
   $('deployment-details').innerHTML = detailRows([
     ['代码仓库', r.repository], ['前端容器版本', front?.slice(0, 12) || '—'], ['后端容器版本', back?.slice(0, 12) || '—'],
     ['管理服务版本', r.admin.revision?.slice(0, 12) || '—'], ['部署项目', r.project], ['最近备份', date(r.deployment.lastBackup)],
+    ['在线编辑器', { connected: '已连接', starting: '下载/启动中（首次需下载镜像，进度见运行日志）', failed: '启动失败，每分钟自动重试，原因见运行日志' }[r.office?.state] || '未记录'],
   ]);
   const jobsMarkup = renderJobs(r.jobs);
   for (const id of ['recent-jobs', 'deployment-jobs']) {
