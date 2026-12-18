@@ -9,6 +9,7 @@ import importlib.util
 import os
 from pathlib import Path, PurePosixPath
 import re
+import secrets
 import subprocess
 import sqlite3
 import sys
@@ -112,6 +113,7 @@ class Deployment:
             raise ValueError("Invalid GitHub repository")
         self.current_path = self.root / "current.json"
         self.failed_path = self.root / "failed.json"
+        self._office_secret = None
 
     def download(self, url, destination):
         run([self.config["curl"], "--fail", "--silent", "--show-error", "--location",
@@ -125,10 +127,99 @@ class Deployment:
             self.download(f"https://api.github.com/repos/{self.config['repository']}/{suffix}", target)
             return read_json(target)
 
+    def office_enabled(self):
+        # The online editor is part of the default local deployment. Setting
+        # "officeEditor": false in config.json is the explicit opt-out.
+        return self.config.get('officeEditor') is not False
+
+    def office_port(self):
+        port = self.config.get('officePort', 8880)
+        if type(port) is not int or not 1 <= port <= 65535 or port == self.config.get('port'):
+            raise ValueError('Invalid officePort in config.json')
+        return port
+
+    def office_secret(self):
+        # A per-installation signing key, generated once and kept only in the
+        # private deployment directory. It is never printed or committed; an
+        # operator-provided environment value takes precedence.
+        provided = os.environ.get('QIAOZORA_OFFICE_JWT_SECRET', '')
+        if provided:
+            if len(provided) < 32:
+                raise ValueError('QIAOZORA_OFFICE_JWT_SECRET must be at least 32 characters')
+            return provided
+        if self._office_secret:
+            return self._office_secret
+        path = self.root / 'office-jwt-secret'
+        if path.is_file():
+            existing = path.read_text(encoding='utf-8').strip()
+            if len(existing) >= 32:
+                self._office_secret = existing
+                return existing
+        value = secrets.token_hex(32)
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=self.root, delete=False) as stream:
+            stream.write(value + '\n')
+            temporary = stream.name
+        try:
+            os.replace(temporary, path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        self._office_secret = value
+        return value
+
+    def office_active(self, sha):
+        return self.office_enabled() and (self.release(sha) / 'compose.office.yaml').is_file()
+
+    def office_healthy(self):
+        try:
+            with LOCAL_HTTP.open(f'http://127.0.0.1:{self.office_port()}/healthcheck', timeout=3) as response:
+                return response.read().decode('utf-8', 'replace').strip() == 'true'
+        except (OSError, ValueError):
+            return False
+
+    def ensure_office(self, sha):
+        """Start the editor for a release; failure never takes the workbench down."""
+        if not self.office_active(sha):
+            return False
+        marker_path = self.root / 'office-state.json'
+        marker = read_json(marker_path, {})
+        if marker.get('sha') == sha and marker.get('port') == self.office_port() and self.office_healthy():
+            return True
+        try:
+            # Including frontend/backend recreates them once when the editor
+            # environment first appears; later runs are a no-op check.
+            self.compose(sha, ["up", "--no-build", "--detach", "--wait", "--wait-timeout", "300",
+                               "frontend", "backend", "office-docs"])
+            deadline = time.monotonic() + 30
+            while True:
+                try:
+                    self.health(sha)
+                    break
+                except Exception:
+                    if time.monotonic() >= deadline:
+                        raise
+                    time.sleep(1)
+        except Exception as error:
+            print('Office editor could not start; the workbench remains available:', error, flush=True)
+            return False
+        write_json(marker_path, {'sha': sha, 'port': self.office_port(), 'updatedAt': now()})
+        print('Office editor connected on loopback port', self.office_port(), flush=True)
+        return True
+
     def docker(self, arguments, capture=False, sha=None):
         environment = {**os.environ, "APP_VERSION": sha or "local",
                        "WORKBENCH_PORT": str(self.config["port"]), "WORKBENCH_BIND": "127.0.0.1",
                        "MODEL_BRIDGE_TOKEN_PATH": str(self.root.parent / 'AI-WQS-admin/data/model-bridge-token')}
+        if self.office_enabled():
+            environment.update({
+                "QIAOZORA_OFFICE_PORT": str(self.office_port()),
+                "QIAOZORA_OFFICE_ORIGIN": os.environ.get('QIAOZORA_OFFICE_ORIGIN')
+                    or f"http://localhost:{self.office_port()}",
+                "QIAOZORA_OFFICE_JWT_SECRET": self.office_secret(),
+            })
         return run([self.config["docker"], "--context", self.config["context"], *arguments],
                    capture=capture, env=environment)
 
@@ -149,6 +240,8 @@ class Deployment:
                 spec.loader.exec_module(module)
                 release = module.prepare(self.root, release, sha)
                 extra = ['-f', self.root / 'integration/compose.models.yaml']
+        if self.office_active(sha):
+            extra = [*extra, '-f', self.release(sha) / 'compose.office.yaml']
         return self.docker(["compose", "--project-name", self.config["project"],
                             "--project-directory", release, "-f", release / "compose.yaml", *extra, *arguments],
                            capture=capture, sha=sha)
@@ -299,8 +392,12 @@ class Deployment:
         print("Database backup:", result.strip(), flush=True)
 
     def start(self, sha):
-        self.compose(sha, ["up", "--no-build", "--detach", "--wait", "--wait-timeout", "90", "--remove-orphans"])
+        self.compose(sha, ["up", "--no-build", "--detach", "--wait", "--wait-timeout", "90",
+                           "--remove-orphans", "frontend", "backend"])
         self.health(sha)
+        # The editor downloads and warms up separately; its failure is
+        # retried by maintain() and must not roll back the workbench.
+        self.ensure_office(sha)
 
     def maintain(self, current):
         if not current.get("sha"):
@@ -312,6 +409,10 @@ class Deployment:
             self.health(current["sha"])
         except Exception:
             self.start(current["sha"])
+        else:
+            # Also covers the first run of a newly deployed updater, which
+            # the previous release's updater started without the editor.
+            self.ensure_office(current["sha"])
         previous_backup = dt.datetime.fromisoformat(current.get("lastBackup", current["updatedAt"]))
         if (dt.datetime.now(dt.timezone.utc) - previous_backup).total_seconds() >= 86400:
             self.backup(current["sha"])
@@ -394,7 +495,7 @@ class Deployment:
                 raise ValueError('Unsupported Windows release manifest')
             required.extend(['admin/src/server.js', 'admin/public/index.html', 'admin/scripts/control.py',
                              'admin/scripts/secret_store.py', 'admin/scripts/launcher.py', 'ops/windows/update-windows.py',
-                             'ops/windows/compose.models.yaml'])
+                             'ops/windows/compose.models.yaml', 'compose.office.yaml'])
         for name in required:
             if not (directory / name).is_file():
                 raise ValueError(f"Missing release file: {name}")

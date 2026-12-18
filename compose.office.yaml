@@ -1,4 +1,6 @@
-# Opt-in ONLYOFFICE Docs service. Start with compose.yaml and this file.
+# ONLYOFFICE Docs service. The Windows updater includes this file by default;
+# manual deployments start it together with compose.yaml. The editor port is
+# bound to loopback only and JWT verification stays enabled.
 services:
   office-docs:
     image: onlyoffice/documentserver:9.4.0
@@ -21,6 +23,11 @@ services:
       retries: 24
       start_period: 30s
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
   backend:
     environment:
       QIAOZORA_OFFICE_ORIGIN: ${QIAOZORA_OFFICE_ORIGIN:-http://localhost:${QIAOZORA_OFFICE_PORT:-8880}}

@@ -308,6 +308,68 @@ class WindowsDeploymentTests(unittest.TestCase):
         self.assertIn(release, arguments)
         self.assertFalse((self.root / 'integrated').exists())
 
+    def office_release(self):
+        release = self.deployment.release(B)
+        release.mkdir(parents=True, exist_ok=True)
+        (release / 'compose.office.yaml').write_text('services: {}\n', encoding='utf-8')
+        self.deployment.config.update(project='test', port=3000)
+        return release
+
+    def test_office_editor_is_included_by_default_with_generated_secret(self):
+        release = self.office_release()
+        self.deployment.compose = module.Deployment.compose.__get__(self.deployment)
+        with patch.dict('os.environ', {}, clear=True):
+            self.deployment.compose(B, ['config', '--quiet'])
+            secret = self.deployment.office_secret()
+        arguments = self.deployment.docker.call_args.args[0]
+        self.assertIn(release / 'compose.office.yaml', arguments)
+        self.assertGreaterEqual(len(secret), 32)
+        self.assertEqual((self.root / 'office-jwt-secret').read_text(encoding='utf-8').strip(), secret)
+        # The generated key is reused across runs and never enters config.json.
+        other = module.Deployment(self.root)
+        with patch.dict('os.environ', {}, clear=True):
+            self.assertEqual(other.office_secret(), secret)
+        self.assertNotIn(secret, (self.root / 'config.json').read_text(encoding='utf-8'))
+
+    def test_office_editor_can_be_disabled_in_config(self):
+        self.office_release()
+        self.deployment.config['officeEditor'] = False
+        self.deployment.compose = module.Deployment.compose.__get__(self.deployment)
+        self.deployment.compose(B, ['config', '--quiet'])
+        arguments = self.deployment.docker.call_args.args[0]
+        self.assertNotIn(self.deployment.release(B) / 'compose.office.yaml', arguments)
+        self.assertFalse(self.deployment.ensure_office(B))
+
+    def test_docker_environment_carries_office_connection(self):
+        self.deployment.config.update(docker='docker', context='default', port=3000)
+        with patch.object(module, 'run', return_value='') as run, \
+                patch.dict('os.environ', {}, clear=True):
+            module.Deployment.docker(self.deployment, ['info'])
+        environment = run.call_args.kwargs['env']
+        self.assertEqual(environment['QIAOZORA_OFFICE_PORT'], '8880')
+        self.assertEqual(environment['QIAOZORA_OFFICE_ORIGIN'], 'http://localhost:8880')
+        self.assertGreaterEqual(len(environment['QIAOZORA_OFFICE_JWT_SECRET']), 32)
+
+    def test_office_failure_does_not_roll_back_workbench(self):
+        self.office_release()
+        self.deployment.health = Mock()
+        self.deployment.compose = Mock(side_effect=[None, RuntimeError('editor image unavailable')])
+        module.Deployment.start(self.deployment, B)
+        self.assertEqual(self.deployment.compose.call_count, 2)
+        self.assertFalse((self.root / 'office-state.json').exists())
+
+    def test_ensure_office_marks_connected_and_skips_when_healthy(self):
+        self.office_release()
+        self.deployment.health = Mock()
+        self.deployment.office_healthy = Mock(return_value=False)
+        self.assertTrue(module.Deployment.ensure_office(self.deployment, B))
+        self.deployment.compose.assert_called_once()
+        self.assertEqual(module.read_json(self.root / 'office-state.json')['sha'], B)
+        self.deployment.office_healthy = Mock(return_value=True)
+        self.deployment.compose.reset_mock()
+        self.assertTrue(module.Deployment.ensure_office(self.deployment, B))
+        self.deployment.compose.assert_not_called()
+
     def test_admin_failure_restores_containers_and_the_previous_release_pointer(self):
         original = self.current()
         self.deployment.verify_admin = Mock(side_effect=RuntimeError('admin unhealthy'))
