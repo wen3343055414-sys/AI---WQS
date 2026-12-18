@@ -1729,6 +1729,57 @@ try {
   await submitToWorkspace("登录");
   await page.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "bob");
   assert.equal(await page.locator("[data-current-email]").innerText(), "bob@example.test");
+  // 切换账号：设置页入口打开与官网登录一致的大弹窗，失败不影响当前账号，成功原地刷新切换。
+  const switchButton = page.getByRole("button", { name: "切换账号", exact: true });
+  assert.equal(await switchButton.count(), 1);
+  assert.ok(await switchButton.evaluate(element => {
+    const logout = document.querySelector('[data-sync="logout"]');
+    return element.getBoundingClientRect().right <= logout.getBoundingClientRect().left + 1;
+  }));
+  await switchButton.click();
+  await modal.getByRole("heading", { name: "登录", exact: true }).waitFor();
+  assert.equal(await modal.evaluate(element => element.classList.contains("switch-account")), true);
+  const switchBox = await modal.boundingBox();
+  const viewport = page.viewportSize();
+  assert.ok(switchBox.width >= viewport.width * 0.5 && switchBox.width <= viewport.width * 0.7,
+    "switch-account dialog should span about 60% of the viewport width");
+  assert.ok(switchBox.height >= viewport.height * 0.7 && switchBox.height <= viewport.height * 0.9,
+    "switch-account dialog should span about 80% of the viewport height");
+  await page.screenshot({ path: path.join(output, "switch-account-dialog.png") });
+  await page.getByRole("tab", { name: "账号密码", exact: true }).click();
+  await page.locator("#auth-account").fill("admin");
+  await page.locator("#auth-password").fill("fixture-wrong-password");
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
+  await modal.getByRole("alert").filter({ hasText: "账号或密码不正确" }).waitFor();
+  assert.equal((await status()).user.account, "bob");
+  assert.equal(context.pages().length, 1);
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+  assert.equal(await page.locator("[data-current-account]").innerText(), "bob");
+  await switchButton.click();
+  await page.mouse.click(8, 8);
+  await modal.waitFor({ state: "hidden" });
+  assert.equal((await status()).user.account, "bob");
+  await switchButton.click();
+  await modal.getByRole("button", { name: "返回首页", exact: true }).click();
+  await modal.waitFor({ state: "hidden" });
+  assert.equal((await status()).user.account, "bob");
+  await switchButton.click();
+  await page.getByRole("tab", { name: "账号密码", exact: true }).click();
+  await page.locator("#auth-account").fill("admin");
+  await page.locator("#auth-password").fill(password);
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "admin");
+  assert.equal(context.pages().length, 1);
+  assert.equal(new URL(page.url()).searchParams.has("view"), false);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "admin");
+  await page.getByRole("button", { name: "切换账号", exact: true }).click();
+  await page.getByRole("tab", { name: "邮箱密码", exact: true }).click();
+  await page.locator("#auth-email").fill("bob@example.test");
+  await page.locator("#auth-password").fill(bobPassword);
+  await modal.getByRole("button", { name: "登录", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("[data-current-account]")?.textContent === "bob");
   const bobFeatures = await (await context.request.get(base + "/api/workspace")).json();
   assert.equal(bobFeatures.state.todos.length, 0);
   assert.equal((bobFeatures.state.promptProjects || []).length, 0);

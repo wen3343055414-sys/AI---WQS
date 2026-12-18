@@ -30,6 +30,7 @@ export class AuthDialog {
     this.onSubmitStart = onSubmitStart;
     this.onSubmitFailed = onSubmitFailed;
     this.cancellable = false;
+    this.switchAccount = false;
     const remembered = readRemembered();
     this.method = remembered?.method || "account";
     this.registration = false;
@@ -44,6 +45,7 @@ export class AuthDialog {
     this.element.setAttribute("aria-labelledby", "auth-title");
     this.element.addEventListener("cancel", event => { event.preventDefault(); this.cancel(); });
     this.element.addEventListener("click", event => {
+      if (event.target === this.element) { this.cancel(); return; }
       const target = event.target.closest("[data-auth]");
       if (!target || this.busy) return;
       const action = target.dataset.auth;
@@ -70,6 +72,7 @@ export class AuthDialog {
       if (action === "send-code") this.sendCode();
     });
     this.element.addEventListener("keydown", event => {
+      if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); this.cancel(); return; }
       if (this.busy || !event.target.matches('[role="tab"]') || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       const index = this.methods.findIndex(([key]) => key === this.method);
@@ -84,8 +87,10 @@ export class AuthDialog {
     // Only offer sign-in methods the server actually supports.
     return allMethods.filter(([key]) => key !== "sms" || this.smsEnabled);
   }
-  open({ register = false, legacyAccount = "", smsEnabled = false, cancellable = false } = {}) {
+  open({ register = false, legacyAccount = "", smsEnabled = false, cancellable = false, switchAccount = false } = {}) {
     this.cancellable = cancellable;
+    this.switchAccount = switchAccount;
+    this.element.classList.toggle("switch-account", switchAccount);
     this.registration = register;
     this.smsEnabled = smsEnabled;
     if (!smsEnabled && this.method === "sms") this.method = "account";
@@ -99,6 +104,8 @@ export class AuthDialog {
     clearInterval(this.codeTimer);
     this.remaining = 0;
     this.cancellable = false;
+    this.switchAccount = false;
+    this.element.classList.remove("switch-account");
   }
   forgetUser(user) {
     const matches = (field, value) => Boolean(user[field] && value?.toLowerCase() === user[field].toLowerCase());
@@ -161,7 +168,7 @@ export class AuthDialog {
         : this.field("account", "账号", "", "text", "user") + password();
     }
     const heading = `<header class="auth-heading"><h1 id="auth-title">${register ? "创建你的账号" : "登录"}</h1></header>`;
-    const tabs = register ? "" : `<div class="auth-tabs" role="tablist" aria-label="登录方式">${this.methods.map(([key, label]) => `<button type="button" role="tab" id="auth-tab-${key}" aria-controls="auth-form" aria-selected="${this.method === key}" tabindex="${this.method === key ? 0 : -1}" data-auth="method" data-method="${key}">${label}</button>`).join("")}</div>`;
+    const tabs = register ? "" : `<div class="auth-tabs" role="tablist" aria-label="登录方式" style="grid-template-columns:repeat(${this.methods.length},minmax(0,1fr))">${this.methods.map(([key, label]) => `<button type="button" role="tab" id="auth-tab-${key}" aria-controls="auth-form" aria-selected="${this.method === key}" tabindex="${this.method === key ? 0 : -1}" data-auth="method" data-method="${key}">${label}</button>`).join("")}</div>`;
     const options = register || this.method === "sms" ? ""
       : `<div class="auth-login-options"><label class="auth-remember" for="auth-remember"><input id="auth-remember" name="remember" type="checkbox" ${this.remember ? "checked" : ""} />记住账号</label><span class="auth-field-hint">忘记密码请联系管理员重置</span></div>`;
     const form = `<form class="auth-form" id="auth-form" ${register ? 'aria-label="注册账号"' : `role="tabpanel" aria-labelledby="auth-tab-${this.method}"`}>
