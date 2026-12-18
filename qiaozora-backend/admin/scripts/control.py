@@ -82,6 +82,7 @@ def main():
             message = "工作台已停止，自动更新已暂停；数据库和备份已保留。"
         elif action == "start":
             service.start(sha)
+            service.ensure_office(sha)
             if maintenance.get("stoppedByAdmin") and maintenance.get("previousUpdateEnabled"):
                 task("enable")
             deployer.write_json(maintenance_path, {"stoppedByAdmin": False})
@@ -89,6 +90,7 @@ def main():
         elif action == "restart":
             service.compose(sha, ["restart", "--timeout", "30"])
             service.start(sha)
+            service.ensure_office(sha)
             if maintenance.get("stoppedByAdmin") and maintenance.get("previousUpdateEnabled"):
                 task("enable")
             deployer.write_json(maintenance_path, {"stoppedByAdmin": False})

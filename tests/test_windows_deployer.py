@@ -2,6 +2,7 @@ import datetime as dt
 import importlib.util
 import json
 import os
+import sys
 from pathlib import Path
 import tempfile
 import unittest
@@ -353,9 +354,13 @@ class WindowsDeploymentTests(unittest.TestCase):
     def test_office_failure_does_not_roll_back_workbench(self):
         self.office_release()
         self.deployment.health = Mock()
-        self.deployment.compose = Mock(side_effect=[None, RuntimeError('editor image unavailable')])
+        # start() brings up only the workbench; the editor is ensured
+        # separately afterwards so its download cannot block activation.
         module.Deployment.start(self.deployment, B)
-        self.assertEqual(self.deployment.compose.call_count, 2)
+        self.assertEqual(self.deployment.compose.call_count, 1)
+        self.deployment.office_healthy = Mock(return_value=False)
+        self.deployment.compose = Mock(side_effect=RuntimeError('editor image unavailable'))
+        self.assertFalse(module.Deployment.ensure_office(self.deployment, B))
         self.assertEqual(module.read_json(self.root / 'office-state.json')['state'], 'failed')
 
     def test_ensure_office_marks_connected_and_skips_when_healthy(self):
@@ -375,7 +380,7 @@ class WindowsDeploymentTests(unittest.TestCase):
         self.office_release()
         self.deployment.office_healthy = Mock(return_value=False)
         seen = []
-        def compose(sha, arguments):
+        def compose(sha, arguments, timeout=None):
             seen.append(module.read_json(self.root / 'office-state.json')['state'])
             raise RuntimeError('editor image unavailable')
         self.deployment.compose = compose
@@ -435,6 +440,46 @@ class WindowsDeploymentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Missing release file: admin/src/server.js'):
             self.deployment.validate_release(release)
         self.deployment.start.assert_not_called()
+
+
+
+    def test_ensure_office_is_time_bounded_and_backs_off_after_failure(self):
+        self.office_release()
+        self.deployment.health = Mock()
+        self.deployment.office_healthy = Mock(return_value=False)
+        self.deployment.compose = Mock(side_effect=RuntimeError('pull timed out'))
+        self.assertFalse(module.Deployment.ensure_office(self.deployment, B))
+        self.assertEqual(self.deployment.compose.call_args.kwargs['timeout'],
+                         module.OFFICE_START_TIMEOUT_SECONDS)
+        # A fresh failure backs off: no compose (and no lock time) is spent
+        # retrying the editor on the next per-minute check.
+        self.deployment.compose.reset_mock()
+        self.assertFalse(module.Deployment.ensure_office(self.deployment, B))
+        self.deployment.compose.assert_not_called()
+        state = module.read_json(self.root / 'office-state.json')
+        state['updatedAt'] = (dt.datetime.now(dt.timezone.utc)
+                              - dt.timedelta(seconds=module.OFFICE_RETRY_SECONDS + 1)).isoformat()
+        module.write_json(self.root / 'office-state.json', state)
+        self.assertFalse(module.Deployment.ensure_office(self.deployment, B))
+        self.deployment.compose.assert_called_once()
+
+    def test_update_checks_for_a_new_release_before_starting_the_editor(self):
+        self.current()
+        self.deployment.ensure_office = Mock()
+        failed = successful(B)["workflow_runs"][0] | {"conclusion": "failure"}
+        self.deployment.github = Mock(side_effect=[{"object": {"sha": B}}, {"workflow_runs": [failed]}])
+        self.assertEqual(self.deployment.update()['status'], 'ci-failed')
+        self.deployment.ensure_office.assert_not_called()
+        self.deployment.github = Mock(return_value={"object": {"sha": A}})
+        self.assertEqual(self.deployment.update()['status'], 'current')
+        self.deployment.ensure_office.assert_called_once_with(A)
+
+    def test_run_timeout_and_failure_carry_the_actionable_reason(self):
+        with self.assertRaisesRegex(RuntimeError, '命令执行超时（1 秒）'):
+            module.run([sys.executable, '-c', 'import time; time.sleep(5)'], timeout=1)
+        with self.assertRaisesRegex(RuntimeError, '退出码 3.*editor image unavailable'):
+            module.run([sys.executable, '-c',
+                        'import sys; print("editor image unavailable", file=sys.stderr); sys.exit(3)'])
 
 
 if __name__ == "__main__":

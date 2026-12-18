@@ -156,7 +156,15 @@ export class SystemManager {
     } catch (error) {
       let response;
       try { response = JSON.parse(error.stdout || '{}'); } catch { /* Non-JSON failures retain the original message. */ }
-      const failure = new Error(response?.message || error.message);
+      // execFile failures carry the whole command line as their message,
+      // which the job list only shows truncated. Report the actionable
+      // reason instead: an explicit timeout note, or the output tail.
+      const tail = redact(String(error.stderr || '').trim().split(/\r?\n/).filter(Boolean).slice(-3).join('\n')).slice(-500);
+      const timedOut = error.killed || error.signal === 'SIGTERM';
+      const message = response?.message
+        || (timedOut ? `管理操作执行超时（18 分钟）已终止${tail ? `：${tail}` : ''}。自动更新会继续检查，请查看运行日志。`
+          : tail || String(error.message || '管理操作失败。').replace(/^Command failed:.*$/m, '管理操作执行失败，请查看运行日志。'));
+      const failure = new Error(message);
       failure.output = redact(error.stderr || '');
       throw failure;
     } finally { this.cache = this.taskCache = this.backupCache = null; }
