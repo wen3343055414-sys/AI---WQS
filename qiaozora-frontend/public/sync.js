@@ -15,9 +15,9 @@ export class WorkspaceSync {
     this.accountDrafts = new Map();
     this.auth = new AuthDialog({
       request: (...args) => this.request(...args),
-      onAuthenticated: session => this.finishWebsiteLogin(session),
-      onSubmitStart: () => this.reserveWorkspaceTab(),
-      onSubmitFailed: () => this.closeReservedTab(),
+      onAuthenticated: session => this.auth.switchAccount ? this.finishSwitchAccount(session) : this.finishWebsiteLogin(session),
+      onSubmitStart: () => { if (!this.auth.switchAccount) this.reserveWorkspaceTab(); },
+      onSubmitFailed: () => { if (!this.auth.switchAccount) this.closeReservedTab(); },
     });
     this.dialog = this.auth.element;
     this.home = new PublicHome(document.querySelector("#public-home"), {
@@ -38,6 +38,7 @@ export class WorkspaceSync {
       const action = event.target.closest("[data-sync]")?.dataset.sync;
       if (action === "retry") this.connect();
       if (action === "logout") this.logout().catch(error => this.callbacks.onNotice?.(error.message, true));
+      if (action === "switch-account") this.switchAccount();
       if (action === "reload") location.reload();
       if (action === "use-server") this.resolveConflict(false);
       if (action === "use-local") this.resolveConflict(true);
@@ -81,6 +82,22 @@ export class WorkspaceSync {
     }
     this.auth.open({ register, legacyAccount: this.lastStatus?.legacyAccount,
       smsEnabled: this.lastStatus?.authMethods?.sms, cancellable: true });
+  }
+  switchAccount() {
+    if (this.auth.busy || this.auth.element.open) return;
+    if (!this.canChangeAccount("switch-account")) return;
+    this.auth.open({ smsEnabled: this.lastStatus?.authMethods?.sms, cancellable: true, switchAccount: true });
+  }
+  async finishSwitchAccount(session) {
+    const status = await this.request("/api/status");
+    if (session?.authenticated !== true || status.mode !== "server" || status.authenticated !== true ||
+        !Number.isSafeInteger(status.user?.id) || status.user.id !== session.user?.id) {
+      throw Object.assign(new Error("登录会话未建立，请重新登录。"), { status: 401 });
+    }
+    this.auth.close();
+    // Reload in place (keeping the settings hash) so every view, profile and
+    // workspace surface is rebuilt for the new account; no website tab opens.
+    location.reload();
   }
   async finishWebsiteLogin(session) {
     const status = await this.request("/api/status");
@@ -414,6 +431,7 @@ export class WorkspaceSync {
     if (this.mode !== "server" || !this.authenticated) { this.callbacks.onNotice?.("请先连接并登录工作台。", true); return false; }
     if (this.callbacks.canChangeAccount?.(action) === false) {
       const message = action === "delete-account" ? "请先处理未发送内容或等待对话完成，再注销账号。"
+        : action === "switch-account" ? "还有未发送内容，请先保存或清空后再切换账号。"
         : "还有未发送内容，请先保存或清空后再退出账号。";
       this.callbacks.onNotice?.(message, true);
       return false;

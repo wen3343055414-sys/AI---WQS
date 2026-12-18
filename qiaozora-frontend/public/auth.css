@@ -124,3 +124,23 @@
   .auth-tabs button { font-size: 11px; }
   .auth-input-wrap input { font-size: 13px; }
 }
+
+/* 切换账号弹窗：约占屏宽 60%、屏高 80% 的居中大弹窗，内容与官网登录一致。 */
+.server-access.switch-account {
+  width: clamp(min(492px, calc(100vw - 28px)), 60vw, 1180px);
+  height: min(80dvh, calc(100dvh - 28px));
+}
+.server-access.switch-account .auth-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(760px, 100%);
+  min-height: 100%;
+  margin-inline: auto;
+  padding: 40px 48px;
+}
+@media (max-width: 760px) {
+  .server-access.switch-account { width: calc(100vw - 20px); height: calc(100dvh - 20px); }
+  .server-access.switch-account .auth-panel { padding: 26px 21px 24px; justify-content: flex-start; }
+}

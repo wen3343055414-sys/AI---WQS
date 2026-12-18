@@ -314,6 +314,7 @@ const english = {
   "更改手机号": "Change phone number",
   "登录记录": "Active sessions",
   "历史登录记录": "Sign-in history",
+  "切换账号": "Switch account",
   "退出当前账号": "Sign out",
   "注销账号": "Delete account",
   "未设置": "Not set",
