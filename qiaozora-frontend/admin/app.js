@@ -183,7 +183,7 @@ document.addEventListener('click', event => {
 function badge(element, text, type) { element.textContent = text; element.className = `badge ${type}`; }
 function renderServices(containers, detailed = false) {
   if (!containers.length) return '<div class="empty">未找到工作台容器。请检查 Docker 是否已启动。</div>';
-  return containers.map(container => {
+  const rows = containers.map(container => {
     const metric = report.stats.find(row => row.name === container.name);
     const healthy = container.state === 'running' && container.status.includes('(healthy)');
     const type = healthy ? 'success' : container.state === 'running' ? 'warning' : 'neutral';
@@ -191,7 +191,14 @@ function renderServices(containers, detailed = false) {
     const name = { backend: '后端服务', frontend: '前端代理', office: '在线编辑器' }[container.service] || container.service;
     return `<div class="service-row"><span class="service-symbol">${icon(container.service === 'backend' ? 'server' : 'grid')}</span><div class="service-name"><strong>${name}</strong>${detailed ? `<small title="${escape(container.image)}">${escape(container.image)}</small><small>${escape(container.ports || '仅容器内部访问')}</small>` : ''}</div><div class="service-stat"><strong>${escape(metric?.cpu || '—')}</strong>CPU 使用</div><div class="service-stat"><strong>${escape(metric?.memory?.split('/')[0].trim() || '—')}</strong>内存占用</div><div class="service-status"><span class="badge ${type}">${label}</span>${detailed && ['backend', 'frontend'].includes(container.service)
       ? `<button type="button" class="btn service-log" data-log-source="${container.service}" aria-label="查看${name}日志">查看日志</button>` : ''}</div></div>`;
-  }).join('');
+  });
+  // While the editor image downloads, its container does not exist yet;
+  // show the deployer's recorded state instead of omitting the service.
+  if (!containers.some(container => container.service === 'office') && ['starting', 'failed'].includes(report.office?.state)) {
+    const failed = report.office.state === 'failed';
+    rows.push(`<div class="service-row"><span class="service-symbol">${icon('grid')}</span><div class="service-name"><strong>在线编辑器</strong>${detailed ? `<small>${failed ? '启动失败，每分钟自动重试，原因见运行日志' : '镜像下载/启动中，进度见运行日志'}</small>` : ''}</div><div class="service-stat"><strong>—</strong>CPU 使用</div><div class="service-stat"><strong>—</strong>内存占用</div><div class="service-status"><span class="badge ${failed ? 'failed' : 'warning'}">${failed ? '启动失败' : '下载/启动中'}</span></div></div>`);
+  }
+  return rows.join('');
 }
 function renderJobs(jobs) {
   if (!jobs.length) return '<div class="empty">暂无管理任务</div>';
