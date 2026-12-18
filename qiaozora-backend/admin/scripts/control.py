@@ -5,9 +5,46 @@ import importlib.util
 import json
 from pathlib import Path
 import sys
+import time
 from task_control import control_task
 
 ACTIONS = {"start", "stop", "restart", "update", "backup", "rollback", "pause", "resume"}
+# A manual update check waits for the deployment lock instead of failing:
+# the per-minute scheduled updater can hold it for minutes while it
+# downloads or warms up the office editor, and each impatient click used
+# to be recorded as a failed job. The admin action timeout is 18 minutes,
+# so waiting up to 15 still leaves room to run the check afterwards.
+LOCK_WAIT_SECONDS = 15 * 60
+LOCK_POLL_SECONDS = 2
+
+
+@contextlib.contextmanager
+def acquired_lock(deployer, path, wait_seconds):
+    deadline = time.monotonic() + wait_seconds
+    while True:
+        lock = deployer.deployment_lock(path)
+        try:
+            lock.__enter__()
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(min(LOCK_POLL_SECONDS, max(0, deadline - time.monotonic())))
+            continue
+        break
+    try:
+        yield
+    finally:
+        lock.__exit__(None, None, None)
+
+
+def busy_response(action):
+    # Lock contention is not a failure: the scheduled updater keeps
+    # checking every minute, so report the manual action as deferred.
+    if action == "update":
+        message = "另一个更新或管理操作正在执行，本次检查已暂缓；自动更新会继续检查，请稍后查看版本。"
+    else:
+        message = "另一个更新或管理操作正在执行，本次操作未执行，请稍后重试。"
+    return {"ok": True, "status": "deferred", "message": message}
 
 
 def main():
@@ -29,7 +66,8 @@ def main():
         return control_task(operation, schtasks)
 
     result_status = 'success'
-    with deployer.deployment_lock(deployment_root / "update.lock"):
+    with acquired_lock(deployer, deployment_root / "update.lock",
+                       LOCK_WAIT_SECONDS if action == "update" else 0):
         current = deployer.read_json(service.current_path, {})
         maintenance = deployer.read_json(maintenance_path, {})
         sha = current.get("sha")
@@ -134,8 +172,7 @@ if __name__ == "__main__":
             response = main()
         print(json.dumps(response, ensure_ascii=False))
     except BlockingIOError:
-        print(json.dumps({"ok": False, "message": "另一个更新或管理操作正在执行，请稍后重试。"}, ensure_ascii=False))
-        sys.exit(1)
+        print(json.dumps(busy_response(sys.argv[1] if len(sys.argv) > 1 else ""), ensure_ascii=False))
     except Exception as error:
         print(json.dumps({"ok": False, "message": str(error)}, ensure_ascii=False))
         sys.exit(1)

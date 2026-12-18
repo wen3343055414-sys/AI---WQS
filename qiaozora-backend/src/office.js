@@ -159,6 +159,11 @@ export function createOfficeApi(store, readJson, { library = new OfficeLibrary(s
     editorProbe = { at: Date.now(), connected };
     return connected;
   };
+  // A configured editor that has not answered yet is still downloading or
+  // starting (the deployer retries every minute); only a missing
+  // configuration means the editor is genuinely not connected.
+  const editorState = async () => !config ? "unconfigured"
+    : await editorConnected() ? "connected" : "starting";
   const account = (input, user) => {
     if (input !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请刷新后重试。");
   };
@@ -226,7 +231,7 @@ export function createOfficeApi(store, readJson, { library = new OfficeLibrary(s
     const method = request.method;
     const readOnly = method === "GET" || method === "HEAD";
     if (url.pathname === "/api/office" && readOnly) {
-      json(200, { files: library.list(user.id), editor: await editorConnected(), extensions: officeExtensions,
+      json(200, { files: library.list(user.id), editor: await editorConnected(), editorState: await editorState(), extensions: officeExtensions,
         maxBytes: OFFICE_FILE_LIMIT, usage: library.usage(user.id), userId: user.id });
       return true;
     }
@@ -262,7 +267,7 @@ export function createOfficeApi(store, readJson, { library = new OfficeLibrary(s
       }
       if (!action) {
         const file = library.metadata(user.id, id);
-        json(200, { file, editor: await editorConnected(), editable: isOfficeTemplate(file.extension) });
+        json(200, { file, editor: await editorConnected(), editorState: await editorState(), editable: isOfficeTemplate(file.extension) });
         return true;
       }
     }

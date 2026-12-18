@@ -7,6 +7,7 @@ import { join } from "node:path";
 import testRunner from "node:test";
 import { createApi } from "../src/api.js";
 import { OfficeLibrary } from "../src/office-library.js";
+import { createOfficeApi } from "../src/office.js";
 import { WorkspaceStore } from "../src/store.js";
 
 const template = extension => readFile(new URL("../src/office-templates/blank." + extension, import.meta.url));
@@ -96,6 +97,7 @@ testRunner("Office files, signed editor sessions, and revision writes are scoped
   assert.equal((await (await get("/api/office", otherCookie)).json()).files.length, 0);
   const listing = await (await get("/api/office")).json();
   assert.equal(listing.editor, true, "editor is reported connected only after its health check answers");
+  assert.equal(listing.editorState, "connected");
   assert.equal(listing.usage.files, listing.files.length);
   assert.ok(listing.usage.bytes >= listing.files.reduce((sum, entry) => sum + entry.size, 0),
     "usage bytes include revision history");
@@ -103,4 +105,23 @@ testRunner("Office files, signed editor sessions, and revision writes are scoped
   assert.equal(listing.usage.maxBytes, 512 * 1024 * 1024);
   assert.deepEqual((await (await get("/api/office", otherCookie)).json()).usage,
     { files: 0, bytes: 0, maxFiles: 500, maxBytes: 512 * 1024 * 1024 });
+});
+
+testRunner("Editor state distinguishes starting from unconfigured", async () => {
+  const library = { list: () => [], usage: () => ({ files: 0, bytes: 0, maxFiles: 500, maxBytes: 512 * 1024 * 1024 }) };
+  const call = async options => {
+    const api = createOfficeApi(null, async () => ({}), { library, ...options });
+    let body;
+    await api.authenticated({ method: "GET" }, null, new URL("http://localhost/api/office"),
+      (status, value) => { body = value; }, { id: "user-1" });
+    return body;
+  };
+  const config = { secret: "x".repeat(32), publicOrigin: "http://localhost:8880",
+    internalOrigin: "http://office-docs", storageOrigin: "http://backend:3000" };
+  const starting = await call({ config, fetchImpl: async () => { throw new Error("not up yet"); } });
+  assert.equal(starting.editor, false);
+  assert.equal(starting.editorState, "starting",
+    "a configured editor that has not answered is downloading or starting, not disconnected");
+  const unconfigured = await call({ config: null });
+  assert.equal(unconfigured.editorState, "unconfigured");
 });
