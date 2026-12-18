@@ -220,6 +220,24 @@ body[data-theme="dark"] :is(.home-quick:focus-within, .home-chip:hover, .home-st
   border-color: var(--gray-line-strong);
 }
 body[data-theme="dark"] .home-hero :focus-visible { outline-color: var(--gray-accent); }
+/* 首页 hero 右侧星球图跟随主题：原图为鲜艳蓝紫，与黑灰深色割裂。
+   只调图片呈现（filter + 遮罩渐变融合），不换图、不改布局尺寸；
+   静态 filter 无动画，reduced-motion 与性能不受影响。
+   深色黑灰：大幅去饱和并压暗，只留极淡冷意，右缘以灰阶底色收边融合；
+   玻璃：保留品牌蓝紫光泽，略压亮度并与深蓝底融合；
+   浅色（默认）：降饱和提亮，柔和不刺眼。 */
+.home-hero-art { filter: saturate(.72) brightness(1.08) contrast(.96); }
+body[data-theme="dark"] .home-hero-art {
+  filter: grayscale(.88) saturate(.22) brightness(.68) contrast(1.06);
+  opacity: .88;
+}
+body[data-theme="dark"] .home-hero::after {
+  background: linear-gradient(90deg, var(--gray-raised) 12%, color-mix(in srgb, var(--gray-raised) 90%, transparent) 32%, color-mix(in srgb, var(--gray-raised) 42%, transparent) 72%, color-mix(in srgb, var(--gray-raised) 30%, transparent));
+}
+body[data-theme="glass"] .home-hero-art { filter: saturate(1.05) brightness(.92) contrast(1.02); }
+body[data-theme="glass"] .home-hero::after {
+  background: linear-gradient(90deg, var(--dark-raised) 12%, color-mix(in srgb, var(--dark-raised) 88%, transparent) 30%, color-mix(in srgb, var(--dark-raised) 28%, transparent) 68%, color-mix(in srgb, var(--dark-raised) 16%, transparent));
+}
 body[data-theme="dark"] .data-center-bars li > span {
   background: linear-gradient(to top, var(--gray-cat-4), var(--gray-accent));
 }
