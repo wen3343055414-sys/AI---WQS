@@ -19,11 +19,12 @@ test('container discovery scopes by exact project and excludes unrelated contain
     captured = { exe, args, options };
     return { stdout: [
       { Names: 'ai-wqs-server-backend-1', ID: 'abc123', Image: 'backend:version', State: 'running', Status: 'healthy' },
+      { Names: 'ai-wqs-server-office-docs-1', ID: 'def456', Image: 'onlyoffice/documentserver:9.4.0', State: 'running', Status: 'healthy' },
       { Names: 'unrelated-service', ID: 'bad123', State: 'running' },
     ].map(JSON.stringify).join('\n'), stderr: '' };
   });
   const containers = await manager.containers();
-  assert.equal(containers.length, 1); assert.equal(containers[0].service, 'backend');
+  assert.equal(containers.length, 2); assert.equal(containers[0].service, 'backend'); assert.equal(containers[1].service, 'office');
   assert.ok(captured.args.includes('label=com.docker.compose.project=ai-wqs-server'));
   assert.equal(captured.options.shell, undefined); assert.equal(captured.options.windowsHide, true);
 });
@@ -92,4 +93,16 @@ test('log tail bounds output and hides assigned credentials', async t => {
   const result = await tail(file, 2);
   assert.ok(!result.includes('old')); assert.ok(!result.includes('fixture-secret'));
   assert.match(redact('api_key=fake-token'), /已隐藏/);
+});
+
+test('office editor state is reported from the deployment marker', async t => {
+  const manager = await fixture(t, async exe => {
+    if (exe === 'docker-fixture.exe') throw new Error('engine offline');
+    return { stdout: '{"exists":true,"enabled":true}', stderr: '' };
+  });
+  await writeFile(path.join(manager.deploymentRoot, 'office-state.json'),
+    JSON.stringify({ sha: 'a'.repeat(40), port: 8880, state: 'failed', updatedAt: '2026-12-18T12:03:07Z', error: 'pull failed api_key=fixture-secret' }));
+  const data = await manager.overview();
+  assert.equal(data.office.state, 'failed');
+  assert.ok(!data.office.error.includes('fixture-secret'));
 });

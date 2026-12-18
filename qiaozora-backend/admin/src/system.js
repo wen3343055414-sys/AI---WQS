@@ -71,8 +71,8 @@ export class SystemManager {
   async containers() {
     const config = await this.config();
     const listed = await this.docker(['ps', '--all', '--filter', `label=com.docker.compose.project=${config.project}`, '--format', '{{json .}}']);
-    const rows = jsonLines(listed.stdout).filter(row => row.Names === `${config.project}-backend-1` || row.Names === `${config.project}-frontend-1`);
-    return rows.map(row => ({ id: row.ID, name: row.Names, service: row.Names.includes('-backend-') ? 'backend' : 'frontend', image: row.Image, state: row.State, status: row.Status, ports: row.Ports }));
+    const rows = jsonLines(listed.stdout).filter(row => [`${config.project}-backend-1`, `${config.project}-frontend-1`, `${config.project}-office-docs-1`].includes(row.Names));
+    return rows.map(row => ({ id: row.ID, name: row.Names, service: row.Names.includes('-backend-') ? 'backend' : row.Names.includes('-office-docs-') ? 'office' : 'frontend', image: row.Image, state: row.State, status: row.Status, ports: row.Ports }));
   }
   async backups(containers, current) {
     if (this.backupCache && Date.now() - this.backupCache.at < 20000) return this.backupCache.value;
@@ -104,6 +104,13 @@ export class SystemManager {
       result.updateCheck = retryAt > Date.now() / 1000 && retryAt < 8.64e12
         ? { state: 'deferred', retryAt: new Date(retryAt * 1000).toISOString() } : { state: 'ready' };
     } catch { result.updateCheck = { state: 'unknown' }; }
+    try {
+      const office = await jsonFile(path.join(this.deploymentRoot, 'office-state.json'), null);
+      if (office && ['starting', 'failed', 'connected'].includes(office.state)) {
+        result.office = { state: office.state, updatedAt: office.updatedAt || null,
+          ...(office.state === 'failed' && office.error ? { error: redact(String(office.error)).slice(0, 300) } : {}) };
+      }
+    } catch { /* Editor state is informational; absence is not an error. */ }
     const scheduler = this.taskStatus().then(value => { result.scheduler = value; }).catch(error => { result.scheduler = { error: error.message }; });
     try {
       result.containers = await this.containers();

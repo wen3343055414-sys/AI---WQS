@@ -83,6 +83,7 @@ export class OfficeHub {
     this.usage = null;
     this.ready = false;
     this.editor = false;
+    this.editorState = "unconfigured";
     this.active = false;
     this.error = "";
     this.pending = null;
@@ -192,6 +193,7 @@ export class OfficeHub {
       if (this.pending !== request || this.getSync()?.user?.id !== owner || result.userId !== owner) return;
       this.files = result.files;
       this.editor = Boolean(result.editor);
+      this.editorState = result.editorState || (this.editor ? "connected" : "unconfigured");
       this.usage = result.usage || null;
       this.ready = true;
       this.error = "";
@@ -242,7 +244,7 @@ export class OfficeHub {
     const list = this.host.querySelector("[data-office-file-list]");
     if (!list) return;
     const info = this.host.querySelector("[data-office-connection]");
-    info.textContent = this.ready ? t(this.editor ? "在线编辑" : "在线编辑器未连接") : "";
+    info.textContent = this.ready ? t(this.editor ? "在线编辑" : this.editorState === "starting" ? "在线编辑器启动中，首次需下载请稍候" : "在线编辑器未连接") : "";
     info.dataset.connected = String(this.editor);
     const counts = this.counts();
     this.host.querySelectorAll("[data-office-count]").forEach(el => {

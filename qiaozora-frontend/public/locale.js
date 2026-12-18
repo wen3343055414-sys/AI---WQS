@@ -684,6 +684,7 @@ const english = {
   "大小": "Size",
   "在线编辑": "Online editing",
   "在线编辑器未连接": "Editor disconnected",
+  "在线编辑器启动中，首次需下载请稍候": "Editor starting; first run downloads it, please wait",
   "正在读取办公文件…": "Loading office files…",
   "请先登录账号": "Sign in to continue",
   "没有匹配的办公文件": "No matching office files",

@@ -156,6 +156,49 @@ class ControlTests(unittest.TestCase):
         file.write_text(json.dumps({**network, 'branch': 'other'}))
         self.assertEqual(self.execute('update')['status'], 'success')
 
+
+    def busy_lock(self, failures):
+        attempts = []
+        @contextlib.contextmanager
+        def lock(path):
+            attempts.append(path)
+            if len(attempts) <= failures:
+                raise BlockingIOError("Another deployment is running")
+            self.events.append(("lock",))
+            yield
+            self.events.append(("unlock",))
+        self.deployer.deployment_lock = lock
+        return attempts
+
+    def test_manual_update_waits_for_the_deployment_lock_instead_of_failing(self):
+        attempts = self.busy_lock(2)
+        with patch.object(control, "LOCK_WAIT_SECONDS", 5), patch.object(control, "LOCK_POLL_SECONDS", 0.01):
+            result = self.execute("update")
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(len(attempts), 3)
+        self.assertIn(("update",), self.events)
+        self.assertEqual(self.events[-1], ("unlock",))
+
+    def test_manual_update_gives_up_as_deferred_not_failed_when_lock_stays_busy(self):
+        self.busy_lock(10 ** 9)
+        with patch.object(control, "LOCK_WAIT_SECONDS", 0.05), patch.object(control, "LOCK_POLL_SECONDS", 0.01):
+            with self.assertRaises(BlockingIOError):
+                self.execute("update")
+        self.assertNotIn(("update",), self.events)
+        response = control.busy_response("update")
+        self.assertTrue(response["ok"])
+        self.assertEqual(response["status"], "deferred")
+        self.assertIn("已暂缓", response["message"])
+
+    def test_other_actions_do_not_wait_and_report_not_executed_when_busy(self):
+        attempts = self.busy_lock(10 ** 9)
+        with self.assertRaises(BlockingIOError):
+            self.execute("backup")
+        self.assertEqual(len(attempts), 1)
+        response = control.busy_response("backup")
+        self.assertEqual(response["status"], "deferred")
+        self.assertIn("未执行", response["message"])
+
     def test_unknown_action_never_acquires_lock_or_runs_commands(self):
         with self.assertRaisesRegex(ValueError, "不支持"):
             self.execute("delete-database")
