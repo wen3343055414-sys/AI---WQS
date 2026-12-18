@@ -23,7 +23,7 @@ export QIAOZORA_OFFICE_JWT_SECRET="$(openssl rand -hex 32)"
 docker compose -f compose.yaml -f compose.office.yaml up -d --build
 ```
 
-已有 Windows 模型网关的部署在原有 Compose 文件列表末尾加上 `-f compose.office.yaml`，沿用原项目名、数据卷和模型桥配置。将办公环境变量保存在部署的私有配置中，供重启和后续更新复用。
+Windows 本机自动部署默认启用在线编辑器：更新器自动把 `compose.office.yaml` 加入原有 Compose 文件列表（沿用原项目名、数据卷和模型桥配置），首次运行时生成随机 JWT 密钥并保存在部署目录的私有文件中，后续重启和更新自动复用，无需手动填写密钥或地址。编辑器只绑定本机 8880 端口；可在部署 `config.json` 中用 `officePort` 改端口，或用 `"officeEditor": false` 关闭。首次启用需要下载编辑器镜像，连接可能需要几分钟；办公页左下状态在编辑器健康检查通过后才显示已连接，编辑器启动失败不会影响工作台本身，更新器会在后续检查中自动重试。
 
 已有自托管 ONLYOFFICE Docs 时，将它的浏览器访问地址设为 `QIAOZORA_OFFICE_ORIGIN`，将后端可访问的地址设为 `QIAOZORA_OFFICE_INTERNAL_ORIGIN`，将编辑器容器可访问的后端地址设为 `QIAOZORA_OFFICE_STORAGE_ORIGIN`。两端需要相同的 JWT 密钥。通过 HTTPS 对外提供工作台时，编辑器访问地址也使用 HTTPS。前面的代理需保留编辑器的 WebSocket 与文件下载能力。
 

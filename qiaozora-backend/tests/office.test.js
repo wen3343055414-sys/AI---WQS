@@ -29,6 +29,7 @@ testRunner("Office files, signed editor sessions, and revision writes are scoped
   const source = await template("docx");
   const saved = Buffer.concat([source, Buffer.from("office-fixture-save")]);
   const api = createApi(store, "fixture", {}, { officeOptions: { library, config, fetchImpl: async url => {
+    if (url === "http://office-docs/healthcheck") return new Response("true");
     assert.equal(url, "http://office-docs/cache/files/edited.docx");
     return new Response(saved);
   } } });
@@ -94,6 +95,7 @@ testRunner("Office files, signed editor sessions, and revision writes are scoped
   assert.equal((await upload("导入.docx", source)).status, 201);
   assert.equal((await (await get("/api/office", otherCookie)).json()).files.length, 0);
   const listing = await (await get("/api/office")).json();
+  assert.equal(listing.editor, true, "editor is reported connected only after its health check answers");
   assert.equal(listing.usage.files, listing.files.length);
   assert.ok(listing.usage.bytes >= listing.files.reduce((sum, entry) => sum + entry.size, 0),
     "usage bytes include revision history");

@@ -143,6 +143,22 @@ async function editorOutput(config, value, fetchImpl) {
 
 export function createOfficeApi(store, readJson, { library = new OfficeLibrary(store), config = officeConfig(), fetchImpl = fetch } = {}) {
   const pending = new Map();
+  let editorProbe = { at: 0, connected: false };
+  // Report the editor as connected only when it actually answers its
+  // health check; a configured address alone is not a connection.
+  const editorConnected = async () => {
+    if (!config) return false;
+    if (Date.now() - editorProbe.at < 5000) return editorProbe.connected;
+    let connected = false;
+    try {
+      const response = await fetchImpl(config.internalOrigin + "/healthcheck", {
+        signal: AbortSignal.timeout(2500), redirect: "error",
+      });
+      connected = response.ok && (await response.text()).trim() === "true";
+    } catch { connected = false; }
+    editorProbe = { at: Date.now(), connected };
+    return connected;
+  };
   const account = (input, user) => {
     if (input !== user.id) throw new HttpError(401, "account_changed", "账号已切换，请刷新后重试。");
   };
@@ -210,7 +226,7 @@ export function createOfficeApi(store, readJson, { library = new OfficeLibrary(s
     const method = request.method;
     const readOnly = method === "GET" || method === "HEAD";
     if (url.pathname === "/api/office" && readOnly) {
-      json(200, { files: library.list(user.id), editor: Boolean(config), extensions: officeExtensions,
+      json(200, { files: library.list(user.id), editor: await editorConnected(), extensions: officeExtensions,
         maxBytes: OFFICE_FILE_LIMIT, usage: library.usage(user.id), userId: user.id });
       return true;
     }
@@ -246,7 +262,7 @@ export function createOfficeApi(store, readJson, { library = new OfficeLibrary(s
       }
       if (!action) {
         const file = library.metadata(user.id, id);
-        json(200, { file, editor: Boolean(config), editable: isOfficeTemplate(file.extension) });
+        json(200, { file, editor: await editorConnected(), editable: isOfficeTemplate(file.extension) });
         return true;
       }
     }
