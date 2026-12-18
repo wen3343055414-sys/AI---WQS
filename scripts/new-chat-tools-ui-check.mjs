@@ -80,19 +80,41 @@ try {
   const composer = page.locator("#message-form");
   const input = composer.locator("textarea");
   const rail = page.getByRole("region", { name: "已接入模型" });
-  const track = rail.locator(".new-chat-model-track");
-  await track.waitFor();
+  const cards = rail.locator(".new-chat-model-card");
+  await cards.first().waitFor();
   await page.locator("#sidebar [data-menu-button]").click();
   await page.waitForFunction(() => document.body.classList.contains("sidebar-collapsed"));
-  assert.deepEqual(await rail.locator(".new-chat-model-group").first().locator(".new-chat-model-chip").allTextContents().then(values => values.map(value => value.trim())),
-    models.map(model => model.name));
-  await page.waitForFunction(() => [...document.querySelectorAll(".new-chat-model-group:first-child img")].every(icon => icon.naturalWidth > 0));
-  const offset = await track.evaluate(element => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41);
-  await page.waitForFunction(previous => new DOMMatrixReadOnly(getComputedStyle(document.querySelector(".new-chat-model-track")).transform).m41 > previous + 2, offset);
-  const motion = rail.getByRole("button", { name: "暂停模型滚动" });
-  await motion.click();
-  assert.equal(await track.evaluate(element => getComputedStyle(element).animationPlayState), "paused");
-  await motion.click();
+  assert.equal(await cards.count(), models.length);
+  assert.deepEqual(await cards.locator("strong").allTextContents(), models.map(model => model.name));
+  assert.equal((await rail.locator(".new-chat-model-count").textContent()).trim(), String(models.length));
+  await page.waitForFunction(() => [...document.querySelectorAll(".new-chat-model-card img")].every(icon => icon.naturalWidth > 0));
+  // 停靠栏与输入框同宽居中收束，不再横贯全屏；卡片成组不拉满。
+  const dock = await rail.evaluate(element => {
+    const railBox = element.getBoundingClientRect();
+    const composerBox = document.querySelector("#message-form").getBoundingClientRect();
+    const cardBoxes = [...element.querySelectorAll(".new-chat-model-card")].map(card => card.getBoundingClientRect());
+    return { railWidth: railBox.width, composerWidth: composerBox.width,
+      centerDelta: Math.abs((railBox.left + railBox.right) / 2 - (composerBox.left + composerBox.right) / 2),
+      maxCardWidth: Math.max(...cardBoxes.map(box => box.width)),
+      cardsInside: cardBoxes.every(box => box.left >= railBox.left && box.right <= railBox.right) };
+  });
+  assert.ok(Math.abs(dock.railWidth - dock.composerWidth) <= 2, JSON.stringify(dock));
+  assert.ok(dock.centerDelta <= 2, JSON.stringify(dock));
+  assert.ok(dock.maxCardWidth <= 234 && dock.cardsInside, JSON.stringify(dock));
+  // 当前模型卡有明确选中态与「当前使用」，其余为「可用」。
+  const selected = rail.locator(".new-chat-model-card.selected");
+  assert.equal(await selected.count(), 1);
+  assert.match(await selected.textContent(), /当前使用/);
+  assert.equal(await selected.locator(".new-chat-model-check").count(), 1);
+  assert.match(await cards.nth(1).textContent(), /可用/);
+  // 三主题下停靠栏底色随主题变化（黑灰深色为当前主题，抽查浅色与玻璃）。
+  const themeBackgrounds = await rail.evaluate(element => {
+    const read = theme => { document.body.dataset.theme = theme; return getComputedStyle(element).backgroundColor; };
+    const values = { dark: read("dark"), light: read("light"), glass: read("glass") };
+    document.body.dataset.theme = "dark";
+    return values;
+  });
+  assert.equal(new Set(Object.values(themeBackgrounds)).size, 3, JSON.stringify(themeBackgrounds));
   assert.equal(await composer.locator("select, [data-action='data-use']").count(), 0);
   await page.screenshot({ path: path.join(output, "desktop.png") });
 
@@ -155,7 +177,14 @@ try {
           return button.left >= bounds.left && button.right <= bounds.right;
         });
     }));
-    assert.equal(await track.evaluate(element => getComputedStyle(element).animationName), "none");
+    assert.ok(await rail.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      const cardBoxes = [...element.querySelectorAll(".new-chat-model-card")].map(card => card.getBoundingClientRect());
+      return box.left >= 0 && box.right <= innerWidth &&
+        cardBoxes.every(card => card.left >= box.left && card.right <= box.right) &&
+        new Set(cardBoxes.map(card => Math.round(card.left))).size === 1 &&
+        document.documentElement.scrollWidth <= innerWidth;
+    }));
     if (width === 390) await page.screenshot({ path: path.join(output, "mobile.png") });
     await slider.press("Escape");
   }
@@ -164,7 +193,7 @@ try {
   await page.getByText("当前浏览器不支持语音识别。", { exact: true }).waitFor();
   assert.equal(bridge.state.calls.length, 1);
   assert.deepEqual(errors, []);
-  console.log("New chat passed: connected brand icons, rightward motion, pause, model selection, native effort, dictation, voice replies, navigation cleanup and 320/390px layouts.");
+  console.log("New chat passed: model dock cards with count, selected state and theme-aware styling, model selection, native effort, dictation, voice replies, navigation cleanup and 320/390px layouts.");
 } catch (error) {
   console.log("::error title=new-chat-tools-ui-check::" + String(error?.stack || error).slice(0, 3000).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A"));
   throw error;

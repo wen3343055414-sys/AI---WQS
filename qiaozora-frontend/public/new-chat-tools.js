@@ -71,26 +71,28 @@ export function paintEffortValue(details, value, preview = false) {
 }
 
 export function paintModelRail(rail, models, activeKey, pending, icon) {
-  const paused = rail.dataset.paused === "true";
   rail.hidden = pending && !models.length;
-  const chips = models.map(model => `<div class="new-chat-model-chip${model.key === activeKey ? " selected" : ""}">
-    ${modelMark(model, icon)}<span title="${e(model.name || model.id)}">${e(model.name || model.id)}</span></div>`).join("");
+  const cards = models.map(model => {
+    const selected = model.key === activeKey;
+    const name = model.name || model.id;
+    return `<div class="new-chat-model-card${selected ? " selected" : ""}"${selected ? ` aria-current="true"` : ""}>
+      ${modelMark(model, icon)}
+      <span class="new-chat-model-card-text">
+        <strong title="${e(name)}">${e(name)}</strong>
+        <small><i class="new-chat-model-dot" aria-hidden="true"></i>${t(selected ? "当前使用" : "可用")}${model.provider ? ` · ${e(model.provider)}` : ""}</small>
+      </span>
+      ${selected ? `<span class="new-chat-model-check" aria-hidden="true">${icon("check")}</span>` : ""}
+    </div>`;
+  }).join("");
   rail.innerHTML = `<header class="new-chat-model-rail-header">
-      <h2>${icon("orbit")}${t("已接入模型")} <span>${models.length.toLocaleString()}</span></h2>
+      <h2>${icon("orbit")}${t("已接入模型")}<span class="new-chat-model-count">${models.length.toLocaleString()}</span></h2>
       <div class="new-chat-model-rail-actions">
-        ${models.length ? `<button type="button" class="new-chat-tool new-chat-model-motion" data-action="new-chat-model-motion"
-          aria-label="${t("暂停模型滚动")}" aria-pressed="${paused}" title="${t(paused ? "继续模型滚动" : "暂停模型滚动")}">
-          <span data-model-motion-pause>${icon("pause")}</span><span data-model-motion-play>${icon("play")}</span></button>
-          <button type="button" class="new-chat-model-link" data-action="new-chat-model-picker">${t("选择模型")}${icon("chevron")}</button>` :
+        ${models.length ? `<button type="button" class="new-chat-model-link" data-action="new-chat-model-picker">${t("选择模型")}${icon("chevron")}</button>` :
           `<a class="new-chat-model-link" href="#models">${t("前往模型广场")}${icon("chevron")}</a>`}
       </div>
     </header>
-    ${models.length ? `<div class="new-chat-model-viewport">
-      <div class="new-chat-model-track">
-        <div class="new-chat-model-group">${chips}</div><div class="new-chat-model-group" aria-hidden="true">${chips}</div>
-      </div>
-    </div>` : `<p class="new-chat-model-empty">${t("接入的模型会在这里显示。")}</p>`}`;
-  rail.style.setProperty("--model-rail-duration", `${Math.max(36, models.length * 5)}s`);
+    ${models.length ? `<div class="new-chat-model-grid">${cards}</div>` :
+      `<p class="new-chat-model-empty">${t("接入的模型会在这里显示。")}</p>`}`;
 }
 
 export function modelPickerList(models, defaultModel, selectedKey, icon) {

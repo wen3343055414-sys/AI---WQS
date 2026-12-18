@@ -427,6 +427,8 @@ const english = {
   "暂无视频模型": "No video models yet",
   "暂无接入模型": "No connected models yet",
   "已接入模型": "Connected models",
+  "当前使用": "In use",
+  "可用": "Available",
   "选择模型": "Choose model",
   "使用默认模型": "Use default model",
   "前往模型广场": "Open model catalog",
