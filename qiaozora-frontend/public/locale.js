@@ -146,7 +146,7 @@ const english = {
   "插件扩展": "Plugin extensions",
   "电脑操作": "Computer",
   "工作流": "Workflows",
-  "可视化多agent协作": "Agent collaboration",
+  "agent协作": "Agent collaboration",
   "定时任务": "Scheduled runs",
   "触发器中心": "Triggers",
   "执行日志": "Run logs",

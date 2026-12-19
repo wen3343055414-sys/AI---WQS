@@ -2,7 +2,7 @@ import { escapeHtml as e, uid } from "./core.js";
 import { t } from "./locale.js";
 
 export const automationPages = [
-  ["agent-collaboration", "可视化多agent协作", "users"],
+  ["agent-collaboration", "agent协作", "users"],
   ["schedules", "定时任务", "calendar"],
   ["triggers", "触发器中心", "bell"],
   ["run-logs", "执行日志", "list"],
@@ -123,7 +123,7 @@ export class AutomationView {
       ["triggers", "触发器中心", "bell", descriptions.triggers, result ? `已启用 ${count("trigger")} 条` : ""],
       ["run-logs", "执行日志", "list", descriptions["run-logs"], result ? `共 ${result.total} 条记录` : ""],
       ["run-audit", "回放与审计", "history", descriptions["run-audit"], ""],
-      ["agent-collaboration", "可视化多agent协作", "users", descriptions["agent-collaboration"], ""],
+      ["agent-collaboration", "agent协作", "users", descriptions["agent-collaboration"], ""],
     ];
     return `<section class="studio-card"><div class="studio-card-header"><h2>自动化功能</h2></div>
       <div class="automation-entry-grid">${entries.map(([id, title, glyph, description, note]) => `

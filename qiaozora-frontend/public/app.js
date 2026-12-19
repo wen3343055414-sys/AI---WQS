@@ -1807,7 +1807,7 @@ function computerPage() {
       <div class="utility-groups">
         ${utilityPanel("自动化", "workflow", [
           ["#workflows", "工作流", "workflow", "编排并运行自动化流程"],
-          ["#agent-collaboration", "可视化多agent协作", "users", "查看协作任务进度"],
+          ["#agent-collaboration", "agent协作", "users", "查看协作任务进度"],
           ["#schedules", "定时任务", "calendar", "按北京时间运行工作流"],
           ["#triggers", "触发器中心", "bell", "把事件关联到工作流"],
           ["#run-logs", "执行日志", "list", "运行状态、耗时与用量"],
