@@ -166,7 +166,7 @@ export class WorkflowsView {
               <div class="flow-stage-list">${Object.entries(WORKFLOW_STAGES).map(([key, stage]) =>
                 `<button type="button" class="flow-stage flow-tone-${stage.tone}" data-flow-action="add" data-flow-stage="${key}"
                   aria-label="添加${stage.title}" draggable="false"><span class="flow-glyph">${this.icon(stage.icon)}</span>
-                  <span>${stage.title}</span></button>`).join("")}</div>
+                  <span class="flow-stage-name">${stage.title}</span><span class="flow-stage-add" aria-hidden="true">+</span></button>`).join("")}</div>
             </aside>
             ${this.panelButton("palette")}
           </div>
@@ -327,7 +327,7 @@ export class WorkflowsView {
     const end = id => ({ x: positions.get(id).x, y: positions.get(id).y + 54 });
     const highlight = (edge) => edge.from === this.selected || edge.to === this.selected;
     this.world.querySelector("[data-flow-edges]").innerHTML = flow.edges.map(edge =>
-      `<path class="${highlight(edge) ? "flow-edge is-selected" : "flow-edge"}" d="${this.curve(start(edge.from), end(edge.to))}" marker-end="url(#flow-arrow)"/>`).join("") +
+      `<path class="flow-edge${highlight(edge) ? " is-selected" : ""}${running(this.run) ? " is-live" : ""}" d="${this.curve(start(edge.from), end(edge.to))}" marker-end="url(#flow-arrow)"/>`).join("") +
       (this.drag?.kind === "link" && this.drag.moved ? `<path class="flow-edge is-preview" d="${this.curve(start(this.drag.id), this.drag.position)}"/>` : "");
     const hint = this.root.querySelector("[data-flow-link-hint]");
     hint.textContent = this.from ? "选择目标节点的输入端" : "";
@@ -341,11 +341,14 @@ export class WorkflowsView {
     const started = this.run ? Date.parse(this.run.startedAt) : 0;
     const time = started ? timeText((this.run.finishedAt ? Date.parse(this.run.finishedAt) : Date.now()) - started) : "—";
     const tokens = nodes.filter(step => Number.isSafeInteger(step.tokens));
-    const markup = `<div class="flow-progress"><strong>${done} / ${max}</strong><span>完成</span>
+    const pct = max ? Math.round(done / max * 100) : 0;
+    const markup = `<div class="flow-progress"><span class="flow-progress-ring" style="--flow-pct:${pct}" aria-hidden="true"><span>${pct}%</span></span>
+      <strong>${done} / ${max}</strong><span>完成</span>
       <progress aria-label="节点完成进度" max="${max || 1}" value="${done}"></progress></div>
-      <div><strong>${active}</strong><span>并行</span></div><div><strong>${time}</strong><span>用时</span></div>
-      ${tokens.length ? `<div><strong>${tokens.reduce((total, step) => total + step.tokens, 0).toLocaleString("zh-CN")}</strong><span>Token</span></div>` : ""}
-      ${this.run ? `<div class="flow-run-status" data-status="${e(this.run.status)}">${e(WORKFLOW_STATUS[this.run.status] || "—")}</div>` : ""}`;
+      <div class="flow-metric-chip" data-active="${active > 0}"><strong>${active}</strong><span>并行</span></div>
+      <div class="flow-metric-chip"><strong>${time}</strong><span>用时</span></div>
+      ${tokens.length ? `<div class="flow-metric-chip"><strong>${tokens.reduce((total, step) => total + step.tokens, 0).toLocaleString("zh-CN")}</strong><span>Token</span></div>` : ""}
+      ${this.run ? `<div class="flow-run-status" data-status="${e(this.run.status)}"><span class="flow-run-dot" aria-hidden="true"></span>${e(WORKFLOW_STATUS[this.run.status] || "—")}</div>` : ""}`;
     const target = this.root.querySelector("[data-flow-metrics]");
     if (target.dataset.markup !== markup) {
       target.dataset.markup = markup;
@@ -398,7 +401,7 @@ export class WorkflowsView {
       ${flow === this.preview ? "" : this.iconButton("remove-node", "删除节点", "trash", "data-flow-edit " + disabled)}</div>
       <form data-flow-form="node" data-flow-id="${e(node.id)}" class="flow-node-form">
         ${this.nodeFields(draft, disabled)}
-        ${flow === this.preview ? "" : '<button class="btn btn-tinted" type="submit" data-flow-edit ' + disabled + '>保存节点</button>'}
+        ${flow === this.preview ? "" : '<span class="flow-unsaved" data-flow-unsaved ' + (this.drafts.has(node.id) ? "" : "hidden") + '>未保存</span><button class="btn btn-primary flow-save-node" type="submit" data-flow-edit ' + disabled + '>保存节点</button>'}
       </form>
       ${upstream.length ? `<div class="flow-dependencies"><h3>上游节点</h3>${upstream.map(edge => {
         const source = flow.nodes.find(candidate => candidate.id === edge.from);
@@ -448,6 +451,8 @@ export class WorkflowsView {
     if (!form || !this.root?.contains(form) || !this.editable()) return;
     const values = { title: form.elements.title.value, prompt: form.elements.prompt.value, modelKey: form.elements.modelKey.value };
     this.drafts.set(form.dataset.flowId, values);
+    const badge = form.querySelector("[data-flow-unsaved]");
+    if (badge) badge.hidden = false;
   }
   saveDrafts(only = "") {
     const drafts = this.graph().nodes.filter(node => (!only || node.id === only) && this.drafts.has(node.id));

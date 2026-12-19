@@ -343,3 +343,215 @@
   .flow-node-form { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .flow-cursor { animation: none; } }
+
+/* ===== 工作流画布重新设计（2026-12-19）：只改呈现层，颜色全走主题变量，
+   深色黑灰 / 浅色 / 玻璃三主题自动跟随；数据、运行逻辑、接口不变。 ===== */
+.flow-sheet { background: var(--bg); border-block-start: 0; }
+/* 顶栏：工作流名突出，运行钮为视觉主操作 */
+.flow-toolbar {
+  padding: 14px 18px 12px;
+  background: linear-gradient(180deg, var(--soft), var(--surface));
+  border-bottom: 1px solid var(--line);
+}
+.flow-back { border-radius: 999px; }
+.flow-title-group > .icon {
+  width: 34px; height: 34px; flex-basis: 34px; padding: 7px;
+  border-radius: 10px; color: var(--primary);
+  background: var(--tint); border: 1px solid var(--line);
+}
+.flow-title-group .flow-select {
+  padding-block: 9px; font-size: 15px; font-weight: 750; border-radius: 11px;
+  background: var(--surface);
+}
+.flow-title-group .icon-button, .flow-palette-heading .icon-button,
+.flow-inspector-top .icon-button { border-radius: 9px; }
+.flow-title-group .icon-button:hover { color: var(--primary); background: var(--tint); }
+.flow-toolbar-actions .btn { border-radius: 11px; padding-inline: 16px; }
+.flow-run-action .btn-primary { padding-inline: 20px; font-weight: 750; box-shadow: var(--panel-shadow); }
+.flow-run-hint {
+  padding: 5px 10px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, var(--line));
+  color: var(--orange); background: var(--orange-bg);
+}
+/* 状态条：进度环 + 胶囊指标，运行中状态色 */
+.flow-metrics {
+  min-height: 52px; padding: 8px 18px; gap: 10px 14px;
+  background: var(--surface); border-block: 0; border-bottom: 1px solid var(--line);
+}
+.flow-progress { gap: 9px; }
+.flow-progress-ring {
+  --flow-pct: 0;
+  display: inline-grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: conic-gradient(var(--primary) calc(var(--flow-pct) * 1%), var(--tint) 0);
+}
+.flow-progress-ring > span {
+  display: grid; place-items: center;
+  width: 27px; height: 27px; border-radius: 50%;
+  background: var(--surface); color: var(--text);
+  font-size: 9px; font-weight: 750; font-variant-numeric: tabular-nums;
+}
+.flow-progress progress { width: clamp(60px, 9vw, 140px); height: 7px; border-radius: 999px; overflow: hidden; }
+.flow-metric-chip, .flow-run-status {
+  padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--soft);
+}
+.flow-metric-chip[data-active="true"] { border-color: var(--primary); color: var(--primary); }
+.flow-metric-chip[data-active="true"] strong { color: var(--primary); }
+.flow-run-status { align-items: center; font-weight: 700; }
+.flow-run-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.flow-metrics [data-status="running"] .flow-run-dot,
+.flow-metrics [data-status="stopping"] .flow-run-dot { animation: flow-pulse 1.2s ease-in-out infinite; }
+@keyframes flow-pulse { 50% { opacity: .35; transform: scale(.75); } }
+/* 左右面板 */
+.flow-palette, .flow-inspector { padding: 18px 14px; background: var(--surface); }
+.flow-palette h2, .flow-inspector h2 { font-size: 15px; letter-spacing: .02em; }
+.flow-stage-list { gap: 9px; margin-top: 14px; }
+.flow-stage {
+  gap: 10px; padding: 10px; border-radius: 13px;
+  background: linear-gradient(135deg, var(--flow-wash), var(--soft) 70%);
+  font-size: 13px; font-weight: 650;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.flow-stage:not(:disabled):hover {
+  transform: translateY(-1px);
+  border-color: var(--flow-accent);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--flow-accent) 18%, transparent);
+}
+.flow-stage-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-stage-add { color: var(--muted); font-size: 15px; line-height: 1; }
+.flow-stage:not(:disabled):hover .flow-stage-add { color: var(--flow-accent); }
+.flow-glyph {
+  flex-basis: 34px; width: 34px; height: 34px; border-radius: 10px;
+  background: linear-gradient(145deg, var(--flow-wash), color-mix(in srgb, var(--flow-accent) 26%, var(--surface)));
+  border: 1px solid color-mix(in srgb, var(--flow-accent) 35%, var(--line));
+}
+.flow-panel-toggle { border-radius: 999px; box-shadow: var(--panel-shadow); }
+/* 画布：细腻点阵 + 柔光底 */
+.flow-viewport {
+  background-image:
+    radial-gradient(ellipse 70% 55% at 50% 0%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 70%),
+    radial-gradient(color-mix(in srgb, var(--muted) 38%, transparent) 1px, transparent 1.4px);
+  background-size: auto, 22px 22px;
+}
+/* 节点卡 */
+.flow-node {
+  padding: 12px 14px; border-radius: 16px;
+  border-top: 1px solid var(--line);
+  background: linear-gradient(160deg, var(--soft), var(--surface) 62%);
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.flow-node::before {
+  content: ""; position: absolute; inset: 0 14px auto; height: 3px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg, transparent, var(--flow-accent), transparent);
+  opacity: .85;
+}
+.flow-node:hover { border-color: color-mix(in srgb, var(--flow-accent) 55%, var(--line)); }
+.flow-node.is-selected {
+  border-color: var(--flow-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--flow-accent) 55%, transparent),
+    0 14px 30px color-mix(in srgb, var(--flow-accent) 16%, transparent), var(--panel-shadow);
+}
+.flow-node[data-status="running"] {
+  border-color: var(--flow-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--flow-accent) 45%, transparent),
+    0 0 26px color-mix(in srgb, var(--flow-accent) 30%, transparent);
+}
+.flow-node[data-status="success"] { border-color: color-mix(in srgb, var(--green) 55%, var(--line)); }
+.flow-node[data-status="failed"] { border-color: color-mix(in srgb, var(--danger) 65%, var(--line)); }
+.flow-node-handle strong { font-size: 15px; }
+.flow-node-model { margin-top: 7px; }
+.flow-node-state {
+  display: inline-flex; margin-top: 7px; padding: 3px 9px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--soft);
+  font-weight: 650;
+}
+.flow-node[data-status="running"] .flow-node-state {
+  color: var(--flow-accent); border-color: var(--flow-accent); background: var(--flow-wash);
+}
+.flow-node[data-status="running"] .flow-node-state::before { animation: flow-pulse 1.1s ease-in-out infinite; }
+.flow-node[data-status="success"] .flow-node-state { border-color: var(--green); background: var(--green-bg); }
+.flow-node[data-status="failed"] .flow-node-state { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 13%, var(--surface)); }
+.flow-port::before {
+  inset: 5px; border-width: 2.5px;
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--flow-accent) 35%, transparent);
+  transition: transform .14s ease, background .14s ease;
+}
+.flow-port:hover:not(:disabled)::before, .flow-port.is-armed::before { transform: scale(1.18); }
+/* 连线：平滑 + 运行流动光效 */
+.flow-edge {
+  stroke: color-mix(in srgb, var(--muted) 62%, var(--line));
+  stroke-width: 2.2; stroke-linecap: round;
+}
+.flow-edge.is-selected { stroke: var(--primary); stroke-width: 3; }
+.flow-edge.is-live {
+  stroke: var(--primary);
+  stroke-dasharray: 7 6;
+  animation: flow-dash 0.9s linear infinite;
+}
+@keyframes flow-dash { to { stroke-dashoffset: -13; } }
+/* 底部缩放：悬浮胶囊 */
+.flow-controls {
+  position: absolute; inset-inline: 0; bottom: 14px; z-index: 4;
+  justify-content: center; min-height: 0; padding: 0;
+  border-top: 0; background: transparent; pointer-events: none;
+}
+.flow-link-hint {
+  flex: none; pointer-events: auto;
+}
+.flow-link-hint:not(:empty) {
+  padding: 7px 13px; border-radius: 999px; margin-inline-end: 10px;
+  border: 1px solid var(--primary); color: var(--primary); background: var(--surface);
+  box-shadow: var(--panel-shadow);
+}
+.flow-zoom {
+  pointer-events: auto; gap: 2px; padding: 4px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); box-shadow: var(--panel-shadow);
+}
+.flow-zoom .icon-button { border-radius: 999px; }
+.flow-zoom .icon-button:hover { color: var(--primary); background: var(--tint); }
+.flow-zoom span { min-width: 44px; font-size: 12px; font-weight: 700; color: var(--text); }
+/* 右设置面板表单 */
+.flow-node-form { gap: 14px; margin-top: 16px; }
+.flow-node-form label { gap: 6px; color: var(--muted); }
+.flow-node-form .input {
+  padding: 10px 12px; font-size: 13px; border-radius: 11px; color: var(--text);
+  background: var(--soft);
+}
+.flow-node-form .input:focus {
+  border-color: var(--primary); background: var(--surface);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
+  outline: none;
+}
+.flow-node-form textarea.input { min-height: 118px; line-height: 1.65; }
+.flow-unsaved {
+  justify-self: start; align-self: center;
+  padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  color: var(--orange); border: 1px solid color-mix(in srgb, var(--orange) 50%, var(--line));
+  background: var(--orange-bg);
+}
+.flow-save-node { border-radius: 11px; padding-inline: 18px; font-weight: 750; }
+.flow-dependencies > div {
+  padding: 7px 10px; margin-top: 6px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--soft);
+}
+.flow-canvas-empty {
+  top: 38%; left: 50%; width: auto; transform: translateX(-50%);
+  padding: 14px 22px; border-radius: 14px;
+  border: 1px dashed var(--line); background: var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-edge.is-live, .flow-run-dot, .flow-node-state::before { animation: none; }
+  .flow-stage, .flow-node, .flow-port::before { transition: none; }
+}
+.flow-node { padding: 10px 14px; }
+.flow-node .flow-glyph { flex-basis: 30px; width: 30px; height: 30px; }
+.flow-node-model { margin-top: 4px; }
+.flow-node-state { margin-top: 5px; padding: 2px 9px; }
+.flow-workspace { --flow-palette-width: 172px; }
+.flow-stage { padding: 9px; gap: 8px; }
+.flow-stage .flow-glyph { flex-basis: 32px; width: 32px; height: 32px; }
+@container (max-width: 950px) { .flow-workspace { --flow-palette-width: 152px; } }
+@container (max-width: 770px) { .flow-workspace { --flow-palette-width: 146px; } }
