@@ -16,7 +16,7 @@ test("自动化落点是总览，工作流画布保留独立路由与返回入�
   assert.match(app, /\["workflows", "工作流", "workflow"\]/);
   assert.match(
     app,
-    /automation: \["automation", "workflows", "schedules", "triggers", "run-logs", "run-audit", "agent-collaboration", "computer"\]/,
+    /automation: \["automation", "workflows", "agent-collaboration", "computer", "schedules", "run-logs", "triggers", "run-audit"\]/,
   );
   assert.match(app, /automation: \(\) => automationView\.renderOverview\(\)/);
   assert.match(app, /workflows: \(\) => workflows\.render\(\)/);
