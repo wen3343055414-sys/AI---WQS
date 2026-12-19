@@ -9,7 +9,7 @@ const mobile = matchMedia('(max-width: 760px)');
 const state = { page: 'overview', q: {}, data: {}, overview: {}, actor: null, selected: new Set(), ticket: null, draft: null,
   simulation: { type: '文本对话', tier: '专业版', rows: null }, paused: false };
 let csrf = '', authMode = 'login', requests = 0, filterTimer = 0, toastTimer = 0, simulationTimer = 0;
-let opening = null, modalSubmit = null, sidebarCollapsed = false;
+let opening = null, modalSubmit = null;
 const route = () => location.hash.slice(1).split('?')[0];
 const hasPage = name => Boolean(state.actor?.scopes.includes(name) && Object.hasOwn(pages, name));
 const invitation = () => /^#activate=([a-f0-9]{64})$/.exec(location.hash)?.[1] || '';
@@ -25,16 +25,10 @@ syncAdminFavicon();
 
 function sidebar(open) {
   if (mobile.matches) consoleNode.classList.toggle('sidebar-open', open);
-  else {
-    sidebarCollapsed = !open;
-    consoleNode.classList.toggle('sidebar-collapsed', !open);
-  }
-  byId('sidebar').inert = !open;
-  const button = consoleNode.querySelector('[data-act="sidebar"]');
-  button.setAttribute('aria-expanded', String(open));
+  byId('sidebar').inert = mobile.matches && !open;
   if (open && mobile.matches) byId('navigation').querySelector('[aria-current="page"]')?.focus();
 }
-mobile.addEventListener('change', () => sidebar(mobile.matches ? false : !sidebarCollapsed));
+mobile.addEventListener('change', () => sidebar(false));
 
 function notificationText() {
   const view = state.overview;
@@ -239,7 +233,7 @@ async function enter(session) {
   csrf = session.csrf;
   byId('login').hidden = true;
   consoleNode.hidden = false;
-  sidebar(!mobile.matches && !sidebarCollapsed);
+  sidebar(false);
   const page = hasPage(route()) ? route() : state.actor.scopes[0];
   const initial = new URLSearchParams(location.hash.split('?')[1] || '');
   await navigate(page, initial.has('status') ? { status: initial.get('status') } : {}, undefined, { replace: true });
@@ -345,10 +339,6 @@ function notifications() {
   if (failures) alerts.unshift(`<div class="info-row"><span>${num(failures)} 条异常 API 调用</span>${btn('查看日志', 'notify-logs', { small: true })}</div>`);
   modal('通知', alerts.join('') || '<p class="blank">暂无未处理通知</p>');
 }
-function windowMenu() {
-  modal('更多操作', `<div class="row">${btn('刷新当前页面', 'refresh')}${state.actor.owner ? '<a class="button" href="/operations">服务器运维</a>' : ''}
-    ${btn('退出登录', 'logout')}</div>`);
-}
 function draftDirty() {
   if (!state.draft) return false;
   if (state.page === 'routing') return Boolean(state.data.policy &&
@@ -391,7 +381,7 @@ function applyFilter(key, value, wait = false) {
   else void work();
 }
 const localActions = {
-  sidebar: node => sidebar(node.closest('.window-bar') && node.getAttribute('aria-expanded') !== 'true'),
+  sidebar: () => sidebar(false),
   'close-dialog': () => dialog.close(),
   'copy-secret': () => copy(dialog.querySelector('.secret')?.textContent),
   theme: () => {
@@ -401,7 +391,7 @@ const localActions = {
     try { localStorage.setItem('qiaozora-admin-theme', name); } catch { /* Theme is still applied for this visit. */ }
     shell();
   },
-  'window-menu': windowMenu, profile, notifications, search,
+  profile, notifications, search,
   'notify-channels': () => navigate('channels'),
   'notify-logs': () => navigate('logs', { status: 'failed' }),
   'search-backup': () => navigate('settings', {}, () => runControl(ctx, 'backup-start')),
@@ -517,7 +507,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape' && mobile.matches && consoleNode.classList.contains('sidebar-open') && !dialog.open) {
     sidebar(false);
-    consoleNode.querySelector('[data-act="sidebar"]').focus();
+    consoleNode.querySelector('.search-launch').focus();
   }
 });
 setInterval(() => {
