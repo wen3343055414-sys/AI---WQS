@@ -922,6 +922,28 @@ try {
       route + " should link to real feature pages");
     assert.ok((await main.innerText()).trim().length > title.length + 40,
       route + " should have real content, not a placeholder");
+    if (route === "computer") {
+      // AI 智能体控制台三区：任务指挥 / 执行舞台（未连接桌面代理诚实空状态）/ 状态与动作日志。
+      for (const zone of [".agent-command", ".agent-stage", ".agent-log", ".agent-state"]) {
+        assert.equal(await main.locator(zone).count(), 1, "computer console zone " + zone);
+      }
+      assert.equal(await main.locator("#computer-task-input").count(), 1,
+        "computer console should offer a real task input");
+      assert.ok(await main.locator(".agent-example").count() >= 3,
+        "computer console should offer example tasks");
+      assert.equal(await main.locator('[data-action="computer-start"]').count(), 1,
+        "computer console should offer a real dispatch button");
+      for (const href of ["#workflows", "#agent-collaboration", "#schedules", "#triggers",
+        "#run-logs", "#run-audit", "#plugins", "#models", "#usage", "#data-center"]) {
+        assert.ok(await main.locator(`a[href="${href}"]`).count() >= 1,
+          "computer console should retain entry " + href);
+      }
+      const example = main.locator(".agent-example").first();
+      const exampleText = (await example.innerText()).trim();
+      await example.click();
+      assert.equal(await main.locator("#computer-task-input").inputValue(), exampleText,
+        "example task should fill the task input without sending");
+    }
     await assertFullbleed(target, route);
   };
   // 「更多」主区域按用户要求全部删除，只剩居中大字「敬请期待」：无卡片/入口/按钮残留。
@@ -1033,6 +1055,13 @@ try {
   await definition.getByRole("button", { name: "创建工作流", exact: true }).click();
   await page.waitForURL("**/#workflows/workflow-*");
   const workflowHash = new URL(page.url()).hash;
+  // 画布重新设计：进度环、节点状态徽标、悬浮缩放胶囊。
+  await workflowBoard.locator(".flow-progress-ring").waitFor();
+  assert.ok(await workflowBoard.locator(".flow-node .flow-node-state").count() >= 1,
+    "workflow nodes should show status badges");
+  assert.equal(await workflowBoard.locator(".flow-zoom").evaluate(el => getComputedStyle(el).borderRadius), "999px",
+    "workflow zoom should be a floating capsule");
+  await page.screenshot({ path: path.join(output, "workflow-canvas-redesign.png") });
   await hoverSidebarFrom(automationNav, automationSidebar, workflowHash);
   await automationSidebar.getByRole("link", { name: "定时任务", exact: true }).click();
   await schedules.getByRole("button", { name: "新建定时任务", exact: true }).click();

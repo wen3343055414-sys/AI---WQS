@@ -205,3 +205,21 @@ test("automation schedules and workspace triggers queue owned work and keep past
   assert.equal(runner.runRecord(other.id, scheduledRun.id), null);
   assert.throws(() => automation.runNow(other.id, trigger.id), { code: "automation_rule_missing" });
 });
+
+test("工作流画布重新设计：进度环、状态徽标、流动连线与悬浮缩放保留", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const [css, js] = await Promise.all([
+    readFile(new URL("../qiaozora-frontend/public/workflows.css", import.meta.url), "utf8"),
+    readFile(new URL("../qiaozora-frontend/public/workflows.js", import.meta.url), "utf8"),
+  ]);
+  for (const token of [".flow-progress-ring", "conic-gradient(var(--primary)",
+    ".flow-edge.is-live", "@keyframes flow-dash", ".flow-node-state",
+    'data-status="running"] .flow-node-state', ".flow-zoom {",
+    "border-radius: 999px", ".flow-unsaved", "prefers-reduced-motion", ".flow-canvas-empty:not(.flow-empty-state)"])
+    assert.ok(css.includes(token), `workflows.css 缺少 ${token}`);
+  for (const token of ["flow-progress-ring", "is-live", "data-flow-unsaved", "flow-stage-add"])
+    assert.ok(js.includes(token), `workflows.js 缺少 ${token}`);
+  // 呈现层不写死颜色：新设计块只引用主题变量。
+  const block = css.slice(css.indexOf("工作流画布重新设计"));
+  assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, "画布新设计不得写死色值");
+});

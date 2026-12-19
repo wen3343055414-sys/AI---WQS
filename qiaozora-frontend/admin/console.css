@@ -2,7 +2,6 @@
   color-scheme: light;
   font-family: Inter, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
   font-size: clamp(13px, .88vw, 18px);
-  --frame-height: clamp(46px, 3.65vw, 76px);
   --top-height: 4.22rem;
   --sidebar-width: clamp(190px, 14.3vw, 295px);
   --background: #f1f3f5;
@@ -126,43 +125,13 @@ code, .mono { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; f
 .fill { flex: 1 1 12rem; }
 .stack { display: grid; align-content: start; gap: var(--gap); min-width: 0; }
 .nowrap { white-space: nowrap; }
-.window-bar {
-  grid-area: frame;
-  background: #181818;
-  color: #f8fafc;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 1.25rem;
-  border-bottom: 1px solid #2b2b2b;
-  line-height: 1;
-}
-.window-title, .window-actions { display: flex; align-items: center; gap: .96rem; }
-.window-title strong { font-size: 1.12rem; }
-.window-actions { gap: .58rem; }
-.frame-button {
-  display: inline-grid;
-  place-items: center;
-  width: 2.55rem;
-  height: 2.55rem;
-  border: 0;
-  border-radius: .45rem;
-  background: transparent;
-  color: #9a9fa5;
-  font-size: 1.48rem;
-}
-.frame-button:hover { background: #33373b; color: #fff; }
-.frame-layout { display: block; width: 1.4rem; height: 1.16rem; border: 1.5px solid currentColor; border-radius: .28rem; position: relative; }
-.frame-layout::before { content: ""; position: absolute; left: .23rem; top: .13rem; bottom: .13rem; border-left: 1.5px solid currentColor; }
 .console {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0,1fr);
-  grid-template-rows: var(--frame-height) minmax(0,1fr);
-  grid-template-areas: "frame frame" "side work";
+  grid-template-rows: minmax(0,1fr);
+  grid-template-areas: "side work";
   height: 100dvh;
 }
-.console.sidebar-collapsed { grid-template-columns: 0 minmax(0,1fr); }
-.console.sidebar-collapsed .sidebar { visibility: hidden; }
 .sidebar {
   grid-area: side;
   display: grid;
@@ -407,10 +376,10 @@ tbody .empty { color: var(--muted); text-align: center; height: 6rem; white-spac
 }
 @media (max-width: 760px) {
   :root { --page-pad: .9rem; --sidebar-width: min(18rem,80vw); }
-  .console, .console.sidebar-collapsed { grid-template-columns: minmax(0,1fr); grid-template-areas: "frame" "work"; }
-  .sidebar { position: fixed; z-index: 3; top: var(--frame-height); bottom: 0; left: 0; width: var(--sidebar-width); visibility: hidden; }
+  .console { grid-template-columns: minmax(0,1fr); grid-template-areas: "work"; }
+  .sidebar { position: fixed; z-index: 3; top: 0; bottom: 0; left: 0; width: var(--sidebar-width); visibility: hidden; }
   .console.sidebar-open .sidebar { visibility: visible; }
-  .console.sidebar-open .backdrop { display: block; position: fixed; z-index: 2; inset: var(--frame-height) 0 0; border: 0; background: #11182769; }
+  .console.sidebar-open .backdrop { display: block; position: fixed; z-index: 2; inset: 0; border: 0; background: #11182769; }
   .top-actions { gap: .35rem; }
   .search-launch { width: 2.65rem; padding: 0; justify-content: center; font-size: 1.22rem; }
   .search-launch span:nth-child(2), .search-launch kbd, .profile > span:last-child, .breadcrumb > span { display: none; }

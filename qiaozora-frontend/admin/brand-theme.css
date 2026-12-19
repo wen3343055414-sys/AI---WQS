@@ -67,7 +67,7 @@
 ::selection { background: color-mix(in srgb, var(--brand-violet) 72%, var(--paper)); color: var(--dark-text); }
 :focus-visible { outline-color: var(--teal); }
 
-/* 管理后台：主按钮、品牌标记、导航选中与窗口栏。选中态与用户端一致：
+/* 管理后台：主按钮、品牌标记与导航选中。选中态与用户端一致：
    柔和底色 + 青色指示条，不再整条彩虹渐变。 */
 .button.primary {
   background: var(--brand-gradient-soft);
@@ -87,7 +87,6 @@
   color: var(--dark-text);
   box-shadow: inset 3px 0 0 var(--brand-cyan);
 }
-.window-bar { background: var(--dark-sidebar); border-bottom-color: var(--dark-line); }
 .login { background: var(--background); }
 
 /* 服务器运维（operations.html）：与管理后台同一套色板，浅色表面。 */

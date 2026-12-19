@@ -1199,10 +1199,7 @@ function modelSquareResults(models) {
 }
 function modelsPage() {
   const models = modelSquareModels();
-  const admin = localAdminUrl("api-settings");
-  const settings = admin ? `<a class="btn" href="${admin}" target="_blank" rel="noopener noreferrer">${icon("settings")}${t("接入设置")}</a>` :
-    button("connection-help", t("接入设置"), "settings", "btn");
-  return heading("模型广场", settings) + `<div id="model-square-tools" class="toolbar model-square-toolbar">
+  return heading("模型广场") + `<div id="model-square-tools" class="toolbar model-square-toolbar">
     <div id="model-square-tabs">${modelSquareTabs()}</div>
     <div class="model-square-filters" id="model-square-filters" ${models.length ? "" : "hidden"}><select class="input" id="model-square-provider" aria-label="${t("筛选服务商")}">${modelSquareProviders(models)}</select>
       ${searchField("model-square-search", t("搜索模型…"), modelSquareQuery)}</div>
@@ -1790,9 +1787,28 @@ function computerPage() {
   const connected = sync?.mode === "server" && sync.authenticated;
   const admin = localAdminUrl("deployment");
   const history = pluginHistory.slice(0, 5);
-  return utilityIntro("电脑操作", "本机工作台的连接状态与自动化入口汇总。桌面操作通过已连接的插件工具与工作流执行，这里不直接控制你的电脑桌面。",
-      button("plugins-refresh", t("刷新连接"), "refresh", "btn")) +
-    `<div class="utility-hub">
+  const readyPlugins = pluginConnections.filter(pluginReady);
+  const toolReady = connected && readyPlugins.length > 0 && !pluginChatProblem();
+  const agentState = !connected ? ["智能体未连接", "登录后连接模型与插件工具"]
+    : !modelConfig.ready ? ["等待配置模型", modelNote]
+    : toolReady ? ["智能体待命", `可调用 ${readyPlugins.length} 个已连接插件的工具，执行前请求确认`]
+    : ["智能体待命", "当前为纯对话模式，连接插件后可调用工具"];
+  const examples = [
+    "整理我最近的待办，按优先级排好并说明理由",
+    "查看已连接的插件能做什么，列出可用工具",
+    "帮我规划一个自动化工作流：每天汇总未完成待办",
+  ];
+  const callStatus = { success: "已完成", error: "请求失败", unknown: "结果未确认", running: "执行中" };
+  const checkRow = (ok, label, note) => `<li class="agent-check${ok ? " is-ok" : ""}">
+    <span class="agent-check-mark">${icon(ok ? "check" : "close")}</span>
+    <span><strong>${t(label)}</strong><small>${e(t(note))}</small></span></li>`;
+  return `<div class="page-intro utility-intro agent-intro"><div>
+      <h1 tabindex="-1" id="page-title">${t("电脑操作")}</h1>
+      <p>${t("AI 智能体控制台：下发任务后，智能体通过已连接的插件工具与工作流执行，工具操作执行前请求你的确认。")}</p>
+      <p class="agent-state" role="status"><span class="agent-state-dot${connected && modelConfig.ready ? " is-live" : ""}"></span>
+        <strong>${t(agentState[0])}</strong><span>${e(t(agentState[1]))}</span></p>
+    </div>${button("plugins-refresh", t("刷新连接"), "refresh", "btn")}</div>` +
+    `<div class="utility-hub agent-console">
       <ul class="utility-metrics" aria-label="${t("运行状态")}">
         ${[
           ["", "服务连接", "monitor", connected ? "已连接" : "未连接",
@@ -1804,6 +1820,64 @@ function computerPage() {
           ["#settings/version", "版本与更新", "refresh", sync?.versionText || "—", "当前工作台版本"],
         ].map(utilityMetric).join("")}
       </ul>
+      <div class="agent-grid">
+        <section class="utility-panel agent-command" aria-labelledby="agent-command-title">
+          <h2 id="agent-command-title">${icon("send")}${t("任务指挥")}</h2>
+          <label class="agent-task-label" for="computer-task-input">${t("把任务交给智能体")}</label>
+          <textarea class="input agent-task-input" id="computer-task-input" rows="5" maxlength="20000"
+            placeholder="${t("描述要完成的目标，例如：整理待办、查询仓库、运行工作流…")}"></textarea>
+          <div class="agent-examples" aria-label="${t("示例任务")}">
+            ${examples.map(text => button("computer-example", t(text), "", "agent-example",
+              `data-text="${e(t(text))}"`)).join("")}
+          </div>
+          ${button("computer-start", t("交给智能体执行"), "play", "btn btn-primary agent-start")}
+          <div class="agent-command-links">
+            <a class="btn" href="#agent-collaboration">${icon("users")}${t("agent协作")}</a>
+            <a class="btn" href="#workflows">${icon("workflow")}${t("工作流")}</a>
+          </div>
+          <p class="utility-note">${icon("shield")} ${t("任务在新对话中执行；涉及插件工具的操作会先列出具体调用，等你确认后才执行。")}</p>
+        </section>
+        <section class="utility-panel agent-stage" aria-labelledby="agent-stage-title">
+          <h2 id="agent-stage-title">${icon("monitor")}${t("执行舞台")}</h2>
+          <div class="agent-screen">
+            <div class="agent-screen-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="agent-screen-body">
+              ${icon("monitor")}
+              <strong>${t("未连接桌面代理")}</strong>
+              <p>${t("当前没有桌面画面流，智能体不直接控制你的电脑桌面；它通过已连接的插件工具与工作流完成任务。")}</p>
+              <div class="agent-screen-actions">
+                <a class="btn btn-tinted" href="#plugins">${icon("puzzle")}${t("连接插件")}</a>
+                <a class="btn" href="#run-logs">${icon("list")}${t("执行日志")}</a>
+              </div>
+            </div>
+          </div>
+          <ul class="agent-checks">
+            ${checkRow(connected, "工作台服务", connected ? "已登录，任务与记录真实同步" : "未连接，登录后可用")}
+            ${checkRow(Boolean(modelConfig.ready), "智能体模型", modelConfig.ready ? modelValue : modelNote)}
+            ${checkRow(toolReady, "插件工具", toolReady ? `${readyPlugins.length} 个插件就绪，可在对话中调用`
+              : pluginConnections.length ? "插件已连接但当前不可在对话中调用，见插件扩展页" : "尚未连接插件工具")}
+          </ul>
+        </section>
+        <section class="utility-panel agent-log" aria-labelledby="computer-history-title">
+          <h2 id="computer-history-title">${icon("history")}${t("智能体状态与动作日志")}</h2>
+          ${pluginConnections.length ? `<ul class="utility-rows">${pluginConnections.map(connection => `<li>
+            <div class="utility-row"><span><strong>${e(connection.name)}</strong>
+              <small>${connection.toolCount} ${t("项工具")}</small></span>
+              <span class="agent-plugin-state${pluginReady(connection) ? " is-ready" : ""}">${
+                !connection.enabled ? t("已停用") : connection.status === "connected" ? t("已连接") : t("连接异常")}</span>
+            </div></li>`).join("")}</ul>` : ""}
+          <h3 class="agent-log-title">${t("最近插件调用")}</h3>
+          ${history.length ? `<ul class="utility-rows">${history.map(call => `<li>
+            <div class="utility-row"><span><strong>${e(call.pluginName)}</strong>
+              <small>${e(call.toolName)}</small></span>
+              <span>${t(callStatus[call.status] || "已记录")} · <time datetime="${e(call.createdAt)}">${dateText(call.createdAt, true)}</time></span>
+            </div></li>`).join("")}</ul>`
+            : `<div class="utility-empty">${icon("puzzle")}
+              <p>${t(sync?.authenticated ? "暂无插件调用记录" : "登录工作台后可以连接插件。")}</p>
+              <a class="btn btn-tinted" href="#plugins">${icon("puzzle")}${t("连接插件")}</a></div>`}
+          <p class="utility-note">${t("插件工具在对话中执行前会请求你的确认；连接与授权在插件扩展页管理。")}</p>
+        </section>
+      </div>
       <div class="utility-groups">
         ${utilityPanel("自动化", "workflow", [
           ["#workflows", "工作流", "workflow", "编排并运行自动化流程"],
@@ -1821,21 +1895,10 @@ function computerPage() {
           admin ? [admin, "检查更新", "external", "打开本机管理服务的部署页"]
             : ["#settings/version", "版本与更新", "refresh", "检查当前版本与更新"],
         ])}
-        <section class="utility-panel" aria-labelledby="computer-history-title">
-          <h2 id="computer-history-title">${icon("history")}${t("最近插件调用")}</h2>
-          ${history.length ? `<ul class="utility-rows">${history.map(call => `<li>
-            <div class="utility-row"><span><strong>${e(call.pluginName)}</strong>
-              <small>${e(call.toolName)}</small></span>
-              <time datetime="${e(call.createdAt)}">${dateText(call.createdAt, true)}</time>
-            </div></li>`).join("")}</ul>`
-            : `<div class="utility-empty">${icon("puzzle")}
-              <p>${t(sync?.authenticated ? "暂无插件调用记录" : "登录工作台后可以连接插件。")}</p>
-              <a class="btn btn-tinted" href="#plugins">${icon("puzzle")}${t("连接插件")}</a></div>`}
-          <p class="utility-note">${t("插件工具在对话中执行前会请求你的确认；连接与授权在插件扩展页管理。")}</p>
-        </section>
       </div>
     </div>`;
 }
+
 function pluginReady(connection) {
   return Boolean(connection.enabled && connection.status === "connected" && connection.selectedCount > 0);
 }
@@ -3826,6 +3889,40 @@ async function handleAction(target) {
       await refreshPlugins(true);
       render();
       break;
+    case "computer-example": {
+      const input = document.querySelector("#computer-task-input");
+      if (input) { input.value = target.dataset.text || ""; input.focus(); }
+      break;
+    }
+    case "computer-start": {
+      const input = document.querySelector("#computer-task-input");
+      const text = input?.value.trim() || "";
+      if (!text) { input?.focus(); throw new Error("请先输入要交给智能体的任务。"); }
+      if (!sync?.authenticated || sync.mode !== "server")
+        throw new Error("请先登录工作台，再下发任务。");
+      const model = newChatModel();
+      if (!model.ready) throw new Error(model.message || "请先配置模型，再下发任务。");
+      const ready = pluginConnections.filter(pluginReady);
+      if (ready.length && !pluginChatProblem()) {
+        selectedPluginIds.clear();
+        ready.slice(0, 4).forEach(connection => selectedPluginIds.add(connection.id));
+      }
+      startNewConversation();
+      let tries = 0;
+      const fill = () => {
+        const composer = document.querySelector("#message-input");
+        if (composer) {
+          composer.value = text;
+          composer.dispatchEvent(new Event("input", { bubbles: true }));
+          composer.focus();
+          composer.form?.requestSubmit();
+          return;
+        }
+        if (++tries < 40) setTimeout(fill, 100);
+      };
+      fill();
+      break;
+    }
     case "plugin-connect":
       pluginConnector("custom");
       break;
