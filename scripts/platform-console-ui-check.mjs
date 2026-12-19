@@ -42,6 +42,12 @@ try {
   }
   await page.getByRole('heading', { name: '数据概览', exact: true, level: 1 }).waitFor();
   assert.equal(await sidebar.locator('a').count(), 15);
+  // 顶部标题栏已整条删除：无占位，侧栏与工作区顶栏直接贴齐页面顶部。
+  assert.equal(await page.locator('.window-bar').count(), 0);
+  assert.equal(await page.getByRole('button', { name: '切换后台导航' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: '更多操作' }).count(), 0);
+  assert.equal((await page.locator('#sidebar').boundingBox()).y, 0);
+  assert.equal((await page.locator('.topbar').boundingBox()).y, 0);
   await navigate('users', '用户管理');
   await page.getByRole('button', { name: '+ 新增用户' }).click();
   const dialog = page.getByRole('dialog');
@@ -227,13 +233,20 @@ try {
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
   await page.getByRole('button', { name: '切换浅色模式' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: '切换后台导航' }).click();
-  await navigate('users', '用户管理');
+  // 窄屏无顶部标题栏与侧栏开关，页面切换走顶部搜索入口。
+  assert.equal(await page.locator('.window-bar').count(), 0);
+  assert.equal((await page.locator('.topbar').boundingBox()).y, 0);
+  async function searchNavigate(name) {
+    await page.locator('.search-launch').click();
+    await dialog.getByRole('searchbox').fill(name);
+    await dialog.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
+  }
+  await searchNavigate('用户管理');
   assert.equal(await page.locator('#sidebar').evaluate(node => node.inert), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await page.screenshot({ path: path.join(output, 'console-mobile.png') });
-  await page.getByRole('button', { name: '切换后台导航' }).click();
-  await navigate('models', '模型管理');
+  await searchNavigate('模型管理');
   await page.getByRole('button', { name: '+ 接入新模型', exact: true }).click();
   await dialog.getByRole('heading', { name: '服务商API接入设置', exact: true }).waitFor();
   assert.ok((await dialog.boundingBox()).width < 390);
