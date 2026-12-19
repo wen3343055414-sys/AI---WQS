@@ -1033,6 +1033,13 @@ try {
   await definition.getByRole("button", { name: "创建工作流", exact: true }).click();
   await page.waitForURL("**/#workflows/workflow-*");
   const workflowHash = new URL(page.url()).hash;
+  // 画布重新设计：进度环、节点状态徽标、悬浮缩放胶囊。
+  await workflowBoard.locator(".flow-progress-ring").waitFor();
+  assert.ok(await workflowBoard.locator(".flow-node .flow-node-state").count() >= 1,
+    "workflow nodes should show status badges");
+  assert.equal(await workflowBoard.locator(".flow-zoom").evaluate(el => getComputedStyle(el).borderRadius), "999px",
+    "workflow zoom should be a floating capsule");
+  await page.screenshot({ path: path.join(output, "workflow-canvas-redesign.png") });
   await hoverSidebarFrom(automationNav, automationSidebar, workflowHash);
   await automationSidebar.getByRole("link", { name: "定时任务", exact: true }).click();
   await schedules.getByRole("button", { name: "新建定时任务", exact: true }).click();
