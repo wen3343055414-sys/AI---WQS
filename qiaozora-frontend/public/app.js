@@ -179,7 +179,7 @@ const nav = [
 const pageSidebarPages = {
   home: ["new-chat"],
   creation: ["new-chat", "chat", "todo", "projects", ...creativePages.map(([id]) => id)],
-  automation: ["automation", "workflows", "schedules", "triggers", "run-logs", "run-audit", "agent-collaboration", "computer"],
+  automation: ["automation", "workflows", "agent-collaboration", "computer", "schedules", "run-logs", "triggers", "run-audit"],
   "data-center": ["usage"],
   settings: [],
   models: [],

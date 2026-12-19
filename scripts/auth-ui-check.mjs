@@ -981,7 +981,7 @@ try {
   await hoverSidebarFrom(automationNav, automationSidebar, "#data-center");
   await assertSidebarGroupTitle("automation", "自动化");
   assert.deepEqual(await automationSidebar.locator("nav .nav-link").evaluateAll(navigationItems),
-    ["#automation", "#workflows", "#schedules", "#triggers", "#run-logs", "#run-audit", "#agent-collaboration", "#computer"]);
+    ["#automation", "#workflows", "#agent-collaboration", "#computer", "#schedules", "#run-logs", "#triggers", "#run-audit"]);
   await computerNav.click();
   await assertUtilityHub(page, "computer", "电脑操作");
   await moreNav.click();

@@ -14,9 +14,10 @@ test("自动化落点是总览，工作流画布保留独立路由与返回入�
   // 主侧栏「自动化」指向总览；「工作流」是副侧栏中的画布入口。
   assert.match(app, /\["automation", "自动化", "workflow"\]/);
   assert.match(app, /\["workflows", "工作流", "workflow"\]/);
+  // 副侧栏顺序：自动化总览、工作流、agent协作、电脑操作、定时任务、执行日志、触发器中心、回放与审计。
   assert.match(
     app,
-    /automation: \["automation", "workflows", "schedules", "triggers", "run-logs", "run-audit", "agent-collaboration", "computer"\]/,
+    /automation: \["automation", "workflows", "agent-collaboration", "computer", "schedules", "run-logs", "triggers", "run-audit"\]/,
   );
   assert.match(app, /automation: \(\) => automationView\.renderOverview\(\)/);
   assert.match(app, /workflows: \(\) => workflows\.render\(\)/);
