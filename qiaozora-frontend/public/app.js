@@ -1199,10 +1199,7 @@ function modelSquareResults(models) {
 }
 function modelsPage() {
   const models = modelSquareModels();
-  const admin = localAdminUrl("api-settings");
-  const settings = admin ? `<a class="btn" href="${admin}" target="_blank" rel="noopener noreferrer">${icon("settings")}${t("接入设置")}</a>` :
-    button("connection-help", t("接入设置"), "settings", "btn");
-  return heading("模型广场", settings) + `<div id="model-square-tools" class="toolbar model-square-toolbar">
+  return heading("模型广场") + `<div id="model-square-tools" class="toolbar model-square-toolbar">
     <div id="model-square-tabs">${modelSquareTabs()}</div>
     <div class="model-square-filters" id="model-square-filters" ${models.length ? "" : "hidden"}><select class="input" id="model-square-provider" aria-label="${t("筛选服务商")}">${modelSquareProviders(models)}</select>
       ${searchField("model-square-search", t("搜索模型…"), modelSquareQuery)}</div>

@@ -418,7 +418,6 @@ const english = {
   "办公": "Office",
   "学习": "Learning",
   "筛选分类": "Filter by category",
-  "接入设置": "Connection settings",
   "筛选服务商": "Filter by provider",
   "全部服务商": "All providers",
   "搜索模型…": "Search models…",
