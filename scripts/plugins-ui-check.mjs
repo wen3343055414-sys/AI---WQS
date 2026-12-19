@@ -116,7 +116,12 @@ try {
   await modelCards.nth(1).waitFor();
   assert.equal(await modelCards.count(), 2, 'An older bridge can supply the list of usable models');
   assert.equal(await squareLink.getAttribute('aria-current'), 'page');
-  assert.equal(await page.getByRole('link', { name: '接入设置', exact: true }).getAttribute('href'), 'http://127.0.0.1:3100/#api-settings');
+  assert.equal(await page.getByRole('link', { name: '接入设置', exact: true }).count(), 0, 'Model square header must not render the connection settings link');
+  assert.equal(await page.getByRole('button', { name: '接入设置', exact: true }).count(), 0, 'Model square header must not render the connection settings button');
+  assert.equal(await page.locator('.page-intro .btn, .page-intro a').count(), 0, 'Model square header must not leave an empty action placeholder');
+  assert.equal(await page.locator('#model-square-provider').count(), 1, 'Provider filter remains available');
+  assert.equal(await page.locator('#model-square-search').count(), 1, 'Model search remains available');
+  assert.ok(await modelCards.getByRole('button', { name: /开始对话/ }).count() >= 1, 'Start chat actions remain available');
 
   const videoTab = page.getByRole('button', { name: '视频模型', exact: true });
   await videoTab.click();
