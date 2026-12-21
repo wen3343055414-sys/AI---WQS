@@ -47,6 +47,7 @@ import { WorkflowsView } from "./workflows.js";
 import { AutomationView, automationPages } from "./automation-center.js";
 import { CreativeStudio, creativePages } from "./creative-studio.js";
 import { OfficeHub } from "./office-hub.js";
+import { ConnectorsView } from "./connectors.js";
 import { ModelUsageView } from "./usage.js";
 import { usageDate } from "./usage-core.js";
 import { AccountSettingsView } from "./account-settings.js";
@@ -66,6 +67,7 @@ const paths = {
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9Z"/><path d="M9 21v-7h6v7"/>',
   spark:
     '<path d="m14 3 2.5 6.5L23 12l-6.5 2.5L14 21l-2.5-6.5L5 12l6.5-2.5L14 3Z"/><path d="m4 2 .8 2.2L7 5l-2.2.8L4 8l-.8-2.2L1 5l2.2-.8L4 2Z"/>',
+  plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v5"/>',
   puzzle: '<path d="M8 3H3v5a3 3 0 1 1 0 6v7h7a3 3 0 1 1 6 0h5v-7a3 3 0 1 0 0-6V3h-7a3 3 0 1 1-6 0Z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/>',
   rss: '<path d="M4 12a8 8 0 0 1 8 8M4 5a15 15 0 0 1 15 15"/><circle cx="5" cy="19" r="1.2"/>',
@@ -167,6 +169,7 @@ const nav = [
   ["automation", "自动化", "workflow"],
   ["workflows", "工作流", "workflow"],
   ["knowledge", "资料空间", "book"],
+  ["connectors", "连接器", "plug"],
   ["plugins", "插件扩展", "puzzle"],
   ["computer", "电脑操作", "monitor"],
   ["data-center", "数据中心", "layers"],
@@ -183,6 +186,7 @@ const pageSidebarPages = {
   "data-center": ["usage"],
   settings: [],
   models: [],
+  connectors: [],
   plugins: [],
   more: [],
 };
@@ -347,6 +351,8 @@ const creativeStudio = new CreativeStudio({ host: app, icon, button, draftChat, 
   generateImage: payload => sync.request("/api/images/generations", { method: "POST",
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, userId: sync.user?.id }) }) });
 const officeHub = new OfficeHub({ host: app, dialog, getSync: () => sync, icon, openDialog, closeDialog, confirmDialog, toast });
+const connectorsView = new ConnectorsView({ host: app, dialog, getSync: () => sync, icon, button,
+  toast, openDialog, closeDialog, confirmDialog, copy, rerender: () => render() });
 const studioViews = Object.fromEntries([
   ...automationPages.map(([id]) => [id, () => automationView.render(id)]),
   ...creativePages.map(([id]) => [id, () => id === "office" ? officeHub.render() : creativeStudio.render(id)]),
@@ -370,6 +376,7 @@ const pageSidebarLabels = {
   "data-center": { label: "数据中心侧栏", resize: "调整数据中心侧栏宽度", close: "关闭数据中心侧栏", group: "数据" },
   settings: { label: "设置侧栏", resize: "调整设置侧栏宽度", close: "关闭设置侧栏", group: "设置" },
   models: { label: "模型广场侧栏", resize: "调整模型广场侧栏宽度", close: "关闭模型广场侧栏", group: "模型" },
+  connectors: { label: "连接器侧栏", resize: "调整连接器侧栏宽度", close: "关闭连接器侧栏", group: "连接" },
   plugins: { label: "插件扩展侧栏", resize: "调整插件扩展侧栏宽度", close: "关闭插件扩展侧栏", group: "插件" },
   more: { label: "更多侧栏", resize: "调整更多侧栏宽度", close: "关闭更多侧栏", group: "更多" },
 };
@@ -2844,7 +2851,7 @@ function render() {
             <span>${t("新版本已部署。你的输入仍保留，刷新即可使用。")}</span>
             <button type="button" class="btn" data-sync="reload">${t("刷新到新版本")}</button>
           </div>
-          ${{ ...studioViews, home: homePage, creation: creationPage, usage: () => usage.render(), todo: todoPage, plugins: pluginsPage,
+          ${{ ...studioViews, home: homePage, creation: creationPage, usage: () => usage.render(), todo: todoPage, connectors: () => connectorsView.render(), plugins: pluginsPage,
             computer: computerPage, more: morePage, "data-center": dataCenterPage, projects: projectsPage, models: modelsPage, prompts: promptsPage, automation: () => automationView.renderOverview(), workflows: () => workflows.render(), knowledge: knowledgePage, tasks: historyPage, "recycle-bin": () => recycleView.render(), chat: chatPage, "new-chat": () => newChatConversation(session), settings: () => settingsView.render(current.id, state.settings.theme) }[page]()}
         </main>
       </div>
@@ -2869,6 +2876,7 @@ function render() {
   automationView.mount();
   creativeStudio.mount();
   officeHub.mount();
+  connectorsView.mount();
   usage.mount();
   if (page === "chat") {
     updateRoomPanels();
@@ -5267,6 +5275,7 @@ function clearAccountView() {
   automationView.clear();
   creativeStudio.clear();
   officeHub.clear();
+  connectorsView.clear();
   accountView.clear();
   homeControls.clear();
   recycleView.clear();

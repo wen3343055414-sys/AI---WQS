@@ -2,6 +2,7 @@ import { HttpError, WORKSPACE_REQUEST_LIMIT } from "./store.js";
 import { RECYCLE_ID } from "./domain/recycle-bin.js";
 import { MAX_CHAT_REQUEST_BYTES, isReasoningEffort, validateChatImages } from "./domain/workspace.js";
 import { PluginService } from "./plugins.js";
+import { ConnectorService } from "./connectors.js";
 import { PluginAgent } from "./plugin-agent.js";
 import { MATERIAL_ID, previewMime } from "./materials.js";
 import { archiveChatReply } from "./material-assets.js";
@@ -37,6 +38,20 @@ function readJson(request, maximum = limit) {
   });
 }
 
+function readRaw(request, maximum = 262144) {
+  return new Promise((resolve, reject) => {
+    let size = 0, rejected = false;
+    const chunks = [];
+    request.on("data", chunk => {
+      size += chunk.length;
+      if (size > maximum) { if (!rejected) reject(new HttpError(413, "body_too_large", "事件载荷过大。")); rejected = true; return; }
+      if (!rejected) chunks.push(chunk);
+    });
+    request.on("end", () => { if (!rejected) resolve(Buffer.concat(chunks).toString("utf8")); });
+    request.on("error", reject);
+  });
+}
+
 function serveMaterial(request, response, file) {
   const url = new URL(request.url, "http://localhost");
   const forceDownload = url.searchParams.get("download") === "1";
@@ -67,7 +82,7 @@ function serveMaterial(request, response, file) {
   response.end(request.method === "HEAD" ? undefined : file.data.subarray(start, end + 1));
 }
 
-export function createApi(store, version, modelClient, { plugins = new PluginService(store), agent = new PluginAgent(store, plugins, modelClient),
+export function createApi(store, version, modelClient, { plugins = new PluginService(store), connectors = new ConnectorService(store), agent = new PluginAgent(store, plugins, modelClient),
   workflows = new WorkflowRunner(store, modelClient),
   chatRooms = new TaskOrchestrator(store, modelClient), automation = new AutomationCenter(store, workflows),
   boundary = apiBoundary(), platformTokenFile = process.env.MODEL_BRIDGE_TOKEN_FILE, officeOptions,
@@ -116,6 +131,17 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
       const ip = platformIp(request, trustFrontendProxy);
       platform.checkNetwork(ip);
       if (pathname === "/api/logout" && method === "POST") { store.logout(token); setSession(""); json(200, { authenticated: false }); return true; }
+      const hookRoute = pathname.match(/^\/api\/connectors\/hooks\/(connector_[a-f0-9]{32})$/);
+      if (hookRoute && method === "POST") {
+        const raw = await readRaw(request);
+        const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.authorization || "")?.[1] || "";
+        const hookToken = request.headers["x-qiaozora-hook-token"] || bearer || url.searchParams.get("token") || "";
+        const source = [request.socket.remoteAddress || "", String(request.headers["user-agent"] || "").slice(0, 120)]
+          .filter(Boolean).join(" · ");
+        json(202, connectors.receive(hookRoute[1], hookToken, raw, source));
+        return true;
+      }
+
       if (platform.site().maintenance) throw new HttpError(503, "maintenance", "工作台正在维护，请稍后重试。");
       if (pathname === "/api/chat/completions" && method === "POST") {
         const controller = new AbortController();
@@ -334,6 +360,25 @@ export function createApi(store, version, modelClient, { plugins = new PluginSer
           const completed = await Promise.race([operation, new Promise(resolve => setTimeout(() => resolve(null), 20))]);
           json(200, completed || agent.state(agent.owned(user.id, id))); return true;
         }
+      }
+      if (pathname === "/api/connectors" && readOnly) {
+        json(200, { ...connectors.list(user.id), userId: user.id }); return true;
+      }
+      if (pathname === "/api/connectors/logs" && readOnly) {
+        json(200, { logs: connectors.logs(user.id, url.searchParams.get("limit")), userId: user.id }); return true;
+      }
+      if (pathname === "/api/connectors" && method === "POST") {
+        json(201, { connection: connectors.create(user.id, await pluginBody()), userId: user.id }); return true;
+      }
+      const connectorRoute = pathname.match(/^\/api\/connectors\/(connector_[a-f0-9]{32})\/(test|update|delete|reset-token)$/);
+      if (connectorRoute && method === "POST") {
+        const [, id, action] = connectorRoute;
+        const input = await pluginBody();
+        const value = action === "test" ? await connectors.test(user.id, id) :
+          action === "update" ? connectors.update(user.id, id, input) :
+          action === "reset-token" ? connectors.resetHookToken(user.id, id) :
+          connectors.remove(user.id, id);
+        json(200, { connection: value, userId: user.id }); return true;
       }
       if (pathname === "/api/images/generations" && method === "POST") {
         const input = await readJson(request, 32768);

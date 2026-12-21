@@ -250,6 +250,35 @@
       "parameters": [{"name": "agentId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^agent_[a-f0-9]{32}$"}}],
       "post": {"operationId": "postPluginRunsAgentidDecide", "summary": "Approve or decline a proposed tool call", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}, "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "properties": {"userId": {"type": "integer"}, "approvalId": {"type": "string"}, "approve": {"type": "boolean"}}, "required": ["userId"]}}}}}
     },
+    "/connectors": {
+      "get": {"operationId": "getConnectors", "summary": "List connector connections with real status statistics", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headConnectors", "summary": "List connector connections with real status statistics", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}},
+      "post": {"operationId": "postConnectors", "summary": "Create an API or webhook connector connection", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/connectors/logs": {
+      "get": {"operationId": "getConnectorLogs", "summary": "List connector test and webhook event logs", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
+      "head": {"operationId": "headConnectorLogs", "summary": "List connector test and webhook event logs", "responses": {"200": {"description": "Success"}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/connectors/{connectorId}/test": {
+      "parameters": [{"name": "connectorId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^connector_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postConnectorTest", "summary": "Run a real server-side connection test and persist the result", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/connectors/{connectorId}/update": {
+      "parameters": [{"name": "connectorId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^connector_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postConnectorUpdate", "summary": "Update a connector connection; blank credential keeps the saved one", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/connectors/{connectorId}/delete": {
+      "parameters": [{"name": "connectorId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^connector_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postConnectorDelete", "summary": "Delete a connector connection", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/connectors/{connectorId}/reset-token": {
+      "parameters": [{"name": "connectorId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^connector_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postConnectorResetToken", "summary": "Reset the webhook receive token", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/connectors/hooks/{connectorId}": {
+      "parameters": [{"name": "connectorId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^connector_[a-f0-9]{32}$"}}],
+      "post": {"operationId": "postConnectorHookReceive", "summary": "Receive an external system webhook event with the connection token", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}}
+    },
     "/workflows/{workflowId}/run": {
       "parameters": [{"name": "workflowId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^workflow-[A-Za-z0-9_-]{1,72}$"}}],
       "get": {"operationId": "getWorkflowsWorkflowidRun", "summary": "Read the latest workflow execution", "responses": {"200": {"description": "Success", "content": {"application/json": {"schema": {"type": "object"}}}}, "default": {"$ref": "#/components/responses/Error"}}},
