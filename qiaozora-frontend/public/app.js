@@ -1047,7 +1047,7 @@ function MessageComposer(session, simple) {
     <div class="composer-bottom"><div class="composer-controls">
       ${button("chat-upload", "", "plus", "icon-button new-chat-upload",
         `aria-label="上传图片或文件" title="上传图片或文件" ${loadingFiles || files.length >= MAX_CHAT_ATTACHMENTS ? "disabled" : ""}`)}
-      ${simple ? composerPluginButton() : single ? "" : `
+      ${simple && session ? composerPluginButton() : simple || single ? "" : `
         ${AgentSelector(button, targets, readyMembers.length > 0)}
         ${iconButton("chat-open-mention", "@ 指定成员", "at",
           `aria-expanded="false" aria-controls="chat-mention-menu" ${readyMembers.length ? "" : "disabled"}`)}`}
