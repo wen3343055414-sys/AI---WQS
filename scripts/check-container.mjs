@@ -22,7 +22,7 @@ try {
   assert.match(home.headers.get("content-type"), /text\/html/);
   const html = await home.text();
   assert.match(html, /<title>宙桥 QIAOZORA · 全球 AI 模型生态<\/title>/);
-  assert.match(html, /<link rel="icon" type="image\/png" sizes="192x192" href="\.\/qiaozora\.png"\s*\/?>/);
+  assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="\.\/qiaozora\.svg"\s*\/?>/);
 
   for (const [path, mime] of [
     ["/app.js", "javascript"],
@@ -54,6 +54,7 @@ try {
     ["/utility-pages.css", "text/css"],
     ["/brand.js", "javascript"],
     ["/qiaozora.png", "image/png"],
+    ["/qiaozora.svg", "image/svg+xml"],
     ["/favicon.svg", "image/svg+xml"],
   ]) {
     const asset = await get(path);
