@@ -10,7 +10,7 @@
     <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
       <stop stop-color="#1b2a6b" />
       <stop offset=".55" stop-color="#2563ff" />
-      <stop offset="1" stop-color="#7c5cff" />
+      <stop offset="1" stop-color="#b244ff" />
     </linearGradient>
     <linearGradient id="orbit" x1="0" y1="1" x2="1" y2="0">
       <stop stop-color="#00b8d9" />
