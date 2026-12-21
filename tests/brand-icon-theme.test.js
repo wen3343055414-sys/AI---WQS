@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("品牌图标跟随界面主题：工作台单色版、官网与登录保持彩色、favicon 不变", async () => {
-  const [brand, theme, adminTheme, app, office, consoleJs, light, adminLight, monoOnDark, monoOnLight] =
+test("品牌图标跟随界面主题：工作台单色版、官网与登录用融合官网配色的同形状图标", async () => {
+  const [brand, theme, adminTheme, app, office, consoleJs, light, adminLight, monoOnDark, monoOnLight, homeIcon, favicon, adminFavicon] =
     await Promise.all([
       read("qiaozora-frontend/public/brand.js"),
       read("qiaozora-frontend/public/brand-theme.css"),
@@ -17,6 +17,9 @@ test("品牌图标跟随界面主题：工作台单色版、官网与登录保�
       read("qiaozora-frontend/admin/qiaozora-light.svg"),
       read("qiaozora-frontend/public/qiaozora-mono-on-dark.svg"),
       read("qiaozora-frontend/public/qiaozora-mono-on-light.svg"),
+      read("qiaozora-frontend/public/qiaozora.svg"),
+      read("qiaozora-frontend/public/favicon.svg"),
+      read("qiaozora-frontend/admin/favicon.svg"),
     ]);
 
   // 浅色版资产：浅色底、同一套品牌渐变，用户端与管理端一致。
@@ -26,7 +29,17 @@ test("品牌图标跟随界面主题：工作台单色版、官网与登录保�
   assert.match(light, /#b244ff/);
   assert.doesNotMatch(light, /#060a26/);
 
-  // productIcon 统一带共享类名，默认仍是原深色图标。
+  // 官网 / 登录图标与工作台单色版同一圆环形状，颜色融合官网深蓝与青紫渐变；
+  // 用户端与管理端 favicon 与它一致。
+  assert.equal(favicon, homeIcon);
+  assert.equal(adminFavicon, homeIcon);
+  assert.match(homeIcon, /<circle cx="31" cy="31" r="16\.4"/);
+  assert.match(homeIcon, /#060a26/);
+  assert.match(homeIcon, /#00e6ff/);
+  assert.match(homeIcon, /#d244ff/);
+
+  // productIcon 统一带共享类名，默认是官网深色版图标。
+  assert.match(brand, /PRODUCT_ICON = "\.\/qiaozora\.svg"/);
   assert.match(brand, /PRODUCT_ICON_LIGHT = "\.\/qiaozora-light\.svg"/);
   assert.match(brand, /class="product-icon \$\{className\}" src="\$\{PRODUCT_ICON\}"/);
 

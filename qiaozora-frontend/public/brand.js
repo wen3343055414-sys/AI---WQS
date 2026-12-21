@@ -2,7 +2,7 @@ const chineseName = "宙桥";
 const englishName = "QIAOZORA";
 
 export const PRODUCT_NAME = `${chineseName} ${englishName}`;
-export const PRODUCT_ICON = "./qiaozora.png";
+export const PRODUCT_ICON = "./qiaozora.svg";
 export const PRODUCT_ICON_LIGHT = "./qiaozora-light.svg";
 export const productWordmark = `<span lang="zh-CN">${chineseName}</span> <span class="brand-caption" lang="en">${englishName}</span>`;
 
@@ -15,11 +15,10 @@ export function productIcon(className) {
   return `<img class="product-icon ${className}" src="${PRODUCT_ICON}" width="192" height="192" alt="" draggable="false" />`;
 }
 
-// 浏览器标签页图标与界面主题一致：浅色用浅色版 SVG，深色与玻璃（深底）用原图标。
+// 浏览器标签页图标与界面主题一致：浅色用浅色版，深色与玻璃（深底）用官网深色版。
 export function syncProductFavicon(theme) {
   const link = document.querySelector('link[rel~="icon"]');
   if (!link) return;
-  const light = theme === "light";
-  link.href = light ? PRODUCT_ICON_LIGHT : PRODUCT_ICON;
-  link.type = light ? "image/svg+xml" : "image/png";
+  link.href = theme === "light" ? PRODUCT_ICON_LIGHT : PRODUCT_ICON;
+  link.type = "image/svg+xml";
 }
