@@ -336,6 +336,7 @@ body[data-theme="glass"] :is(
   .home-panel, .data-center-panel, .new-chat-reasoning-panel, .new-chat-model-rail,
   .document-card, .material-card, .model-square-card, .prompt-card,
   .studio-card, .plugin-catalog-card, .prompt-project-card,
+  .connector-card, .connector-stat, .connector-log, .connector-tab,
   .office-file-card, .office-recent-card, .room-member-card,
   .home-menu, .home-account-menu, .home-notification-menu,
   .chat-mention-menu, .office-file-menu, .material-card-menu,

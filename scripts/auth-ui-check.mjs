@@ -328,7 +328,7 @@ try {
         logo.right <= bounds.right && bounds.left >= sidebar.left && bounds.right <= sidebar.right;
     }), "The logo must be the only sidebar header control");
   };
-  const navigationHrefs = ["#home", "#creation", "#models", "#automation", "#plugins", "#data-center", "#more"];
+  const navigationHrefs = ["#home", "#creation", "#models", "#automation", "#connectors", "#plugins", "#data-center", "#more"];
   const creationNav = page.locator('#sidebar nav a[href="#creation"]');
   const creationSidebar = page.locator("#creation-sidebar");
   const assertSidebarGroupTitle = async (kind, name) => {
@@ -381,6 +381,7 @@ try {
     assert.equal(await page.locator('#sidebar a[href="#tasks"]').count(), 0);
     assert.equal(await page.locator('#sidebar nav a[href="#home"]').innerText(), "首页");
     assert.equal(await page.locator('#sidebar nav a[href="#automation"]').innerText(), "自动化");
+    assert.equal(await page.locator('#sidebar nav a[href="#connectors"]').innerText(), "连接器");
     assert.equal(await page.locator('#sidebar nav a[href="#plugins"]').innerText(), "插件扩展");
     assert.equal(await page.locator("#sidebar .sidebar-new-chat").count(), 0);
   };
@@ -1697,6 +1698,45 @@ try {
   await page.getByRole("button", { name: "关闭弹窗", exact: true }).click();
   await page.screenshot({ path: path.join(output, "features-plugins-desktop.png") });
 
+  // 连接器：主侧栏在自动化与插件扩展之间，模板预填、Webhook 真实接收与日志。
+  await page.locator('#sidebar a[href="#connectors"]').click();
+  await page.locator("#main").getByRole("heading", { name: "连接器", exact: true }).waitFor();
+  await page.getByText("与外部软件、系统之间的连接通道", { exact: false }).waitFor();
+  await page.locator(".connector-stat").first().waitFor();
+  assert.equal(await page.locator(".connector-stat").count(), 4);
+  assert.equal((await (await context.request.get(base + "/api/connectors")).json()).connections.length, 0);
+  await page.getByRole("tab", { name: "添加连接", exact: true }).click();
+  assert.ok(await page.locator(".connector-template-card").count() >= 8,
+    "connector template catalog should list external systems");
+  await page.locator('[data-template="github"]').click();
+  assert.equal(await page.locator('#connector-form [name="baseUrl"]').inputValue(), "https://api.github.com");
+  assert.equal(await page.locator('#connector-form [name="credential"]').getAttribute("type"), "password");
+  await page.getByRole("button", { name: "关闭弹窗", exact: true }).click();
+  await page.locator('[data-template="webhook"]').click();
+  await page.locator('#connector-form [name="name"]').fill("验收 Webhook");
+  await page.getByRole("button", { name: "创建连接", exact: true }).click();
+  await page.locator(".connector-card").filter({ hasText: "验收 Webhook" }).waitFor();
+  const connectorList = await (await context.request.get(base + "/api/connectors")).json();
+  assert.equal(connectorList.connections.length, 1);
+  const hook = connectorList.connections[0];
+  assert.equal(hook.kind, "webhook");
+  const hookPost = await context.request.post(base + hook.hookPath, {
+    headers: { "Content-Type": "application/json", "X-Qiaozora-Hook-Token": hook.hookToken },
+    data: { event: "auth-ui-fixture" } });
+  assert.equal(hookPost.status(), 202);
+  const hookDenied = await context.request.post(base + hook.hookPath, {
+    headers: { "Content-Type": "application/json", "X-Qiaozora-Hook-Token": "wrong" },
+    data: { event: "denied" } });
+  assert.equal(hookDenied.status(), 401);
+  await page.getByRole("tab", { name: "连接日志", exact: true }).click();
+  await page.locator(".connector-log").filter({ hasText: "auth-ui-fixture" }).waitFor();
+  await page.screenshot({ path: path.join(output, "features-connectors-desktop.png") });
+  await page.getByRole("tab", { name: "我的连接", exact: true }).click();
+  await page.locator('[data-connector-action="delete"]').click();
+  await page.locator('[data-action="confirm"]').click();
+  await page.locator(".connector-empty").waitFor();
+  assert.equal((await (await context.request.get(base + "/api/connectors")).json()).connections.length, 0);
+
   await page.goto(base + "/#home");
   assert.equal(await page.getByText("我的工作空间", { exact: true }).count(), 0);
   assert.equal(await page.locator('#sidebar a.sidebar-settings').count(), 1);
@@ -2218,7 +2258,7 @@ try {
     "creation", "chat", "new-chat", "todo", "projects", "prompts",
     "office", "copywriting", "image-design", "video-generation", "creative-ideas",
     "models", "automation", "workflows", "computer", "agent-collaboration", "schedules",
-    "triggers", "run-logs", "run-audit", "plugins", "data-center", "usage",
+    "triggers", "run-logs", "run-audit", "connectors", "plugins", "data-center", "usage",
     "knowledge", "more", "tasks", "recycle-bin",
     "settings", "settings/profile", "settings/security", "settings/appearance",
     "settings/language", "settings/notifications", "settings/data",
@@ -2297,7 +2337,7 @@ try {
   await page.goto(base + "/#more");
   await assertMoreComingSoon(page);
   await page.locator("#page-title").hover();
-  const emptySidebarPages = [["models", "模型广场", "模型"], ["plugins", "插件", "插件"], ["more", "敬请期待", "更多"]];
+  const emptySidebarPages = [["models", "模型广场", "模型"], ["connectors", "连接器", "连接"], ["plugins", "插件", "插件"], ["more", "敬请期待", "更多"]];
   let currentHash = "#more";
   for (const [index, [id, title, group]] of emptySidebarPages.entries()) {
     const trigger = page.locator(`#sidebar a[href="#${id}"]`);
@@ -2694,6 +2734,7 @@ try {
     await assertUtilityHub(settingsPage, "computer", "Computer");
     await settingsPage.locator('#sidebar a[href="#more"]').click();
     await assertMoreComingSoon(settingsPage, "Coming soon");
+    assert.equal(await settingsPage.locator('#sidebar a[href="#connectors"]').getAttribute("aria-label"), "Connectors");
     assert.equal(await settingsPage.locator('#sidebar a[href="#plugins"]').getAttribute("aria-label"), "Plugin extensions");
     await settingsPage.goto(base + "/#new-chat");
     await settingsPage.getByRole("heading", { name: "What would you like to chat about?", exact: true }).waitFor();

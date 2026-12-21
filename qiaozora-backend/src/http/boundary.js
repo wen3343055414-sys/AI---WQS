@@ -59,7 +59,10 @@ export function apiBoundary({ origins = process.env.FRONTEND_ORIGINS, sameSite =
     }
     if (unsupportedVersion(path)) return { status: 404, error: "api_version_unsupported", message: "接口版本不存在。" };
     const sameOrigin = !origin || origin === "http://" + request.headers.host || origin === "https://" + request.headers.host;
-    if (!["GET", "HEAD"].includes(request.method) && !fromAllowlist &&
+    // Webhook 入站由外部系统服务器对服务器调用，没有浏览器来源；
+    // 该入口只认连接专属令牌（connectors.receive 校验），不走来源校验。
+    const hookPath = /^\/api\/connectors\/hooks\/connector_[a-f0-9]{32}$/.test(path);
+    if (!hookPath && !["GET", "HEAD"].includes(request.method) && !fromAllowlist &&
       (request.headers["sec-fetch-site"] === "cross-site" || !sameOrigin)) {
       return { status: 403, error: "origin_rejected", message: "请求来源不匹配。" };
     }
