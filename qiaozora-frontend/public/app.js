@@ -1745,19 +1745,6 @@ function utilityMetric([href, label, glyph, value, note]) {
   return href ? `<li><a class="utility-metric" href="${href}">${body}</a></li>`
     : `<li><div class="utility-metric">${body}</div></li>`;
 }
-function utilityLink([href, label, glyph, note]) {
-  const external = href.startsWith("http") ? ' target="_blank" rel="noopener noreferrer"' : "";
-  return `<a class="utility-link" href="${href}"${external}>
-    <span class="utility-link-icon">${icon(glyph)}</span>
-    <span><strong>${t(label)}</strong>${note ? `<small>${t(note)}</small>` : ""}</span>
-    ${icon("chevron")}</a>`;
-}
-function utilityPanel(title, glyph, links) {
-  return `<section class="utility-panel" aria-label="${t(title)}">
-    <h2>${icon(glyph)}${t(title)}</h2>
-    <div class="utility-links">${links.map(utilityLink).join("")}</div>
-  </section>`;
-}
 function utilityIntro(title, description, action = "") {
   return `<div class="page-intro utility-intro"><div>
     <h1 tabindex="-1" id="page-title">${t(title)}</h1><p>${t(description)}</p>
@@ -1785,7 +1772,6 @@ function computerPage() {
   const [pluginValue, pluginNote] = pluginStatusText();
   const [modelValue, modelNote] = modelStatusText();
   const connected = sync?.mode === "server" && sync.authenticated;
-  const admin = localAdminUrl("deployment");
   const history = pluginHistory.slice(0, 5);
   const readyPlugins = pluginConnections.filter(pluginReady);
   const toolReady = connected && readyPlugins.length > 0 && !pluginChatProblem();
@@ -1877,24 +1863,6 @@ function computerPage() {
               <a class="btn btn-tinted" href="#plugins">${icon("puzzle")}${t("连接插件")}</a></div>`}
           <p class="utility-note">${t("插件工具在对话中执行前会请求你的确认；连接与授权在插件扩展页管理。")}</p>
         </section>
-      </div>
-      <div class="utility-groups">
-        ${utilityPanel("自动化", "workflow", [
-          ["#workflows", "工作流", "workflow", "编排并运行自动化流程"],
-          ["#agent-collaboration", "agent协作", "users", "查看协作任务进度"],
-          ["#schedules", "定时任务", "calendar", "按北京时间运行工作流"],
-          ["#triggers", "触发器中心", "bell", "把事件关联到工作流"],
-          ["#run-logs", "执行日志", "list", "运行状态、耗时与用量"],
-          ["#run-audit", "回放与审计", "history", "按时间回放一次执行"],
-        ])}
-        ${utilityPanel("连接与工具", "puzzle", [
-          ["#plugins", "插件扩展", "puzzle", "连接 MCP 工具服务并在对话中执行"],
-          ["#models", "模型广场", "orbit", "查看已接入的模型与接入设置"],
-          ["#usage", "模型用量", "chart", "调用与 Token 统计"],
-          ["#data-center", "数据中心", "layers", "工作空间概览与备份"],
-          admin ? [admin, "检查更新", "external", "打开本机管理服务的部署页"]
-            : ["#settings/version", "版本与更新", "refresh", "检查当前版本与更新"],
-        ])}
       </div>
     </div>`;
 }

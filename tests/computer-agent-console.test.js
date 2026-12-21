@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("电脑操作是 AI 智能体控制台，真实状态与全部入口保留", async () => {
+test("电脑操作是 AI 智能体控制台，真实状态保留且无底部入口面板", async () => {
   const [app, css] = await Promise.all([
     read("qiaozora-frontend/public/app.js"),
     read("qiaozora-frontend/public/fullbleed.css"),
@@ -27,13 +27,17 @@ test("电脑操作是 AI 智能体控制台，真实状态与全部入口保留"
     "state.todos", "sync?.versionText", "pluginHistory", "pluginConnections"]) {
     assert.ok(page.includes(marker), `real data source ${marker}`);
   }
-  // 现有全部入口一个不丢
-  for (const href of ["#workflows", "#agent-collaboration", "#schedules", "#triggers",
-    "#run-logs", "#run-audit", "#plugins", "#models", "#usage", "#data-center",
-    "#settings/version", "#automation", "#todo"]) {
+  // 底部「自动化 / 连接与工具」入口面板已删除，专属函数与样式无残留
+  for (const marker of ["utility-groups", "utilityPanel", "utilityLink", "连接与工具"]) {
+    assert.ok(!app.includes(marker), `bottom panel residue ${marker} removed`);
+    assert.ok(!css.includes(marker), `bottom panel style ${marker} removed`);
+  }
+  assert.ok(!css.includes(".utility-link"), "bottom panel link styles removed");
+  // 控制台其余入口保留（指标卡、任务指挥、执行舞台）
+  for (const href of ["#workflows", "#agent-collaboration", "#run-logs",
+    "#plugins", "#models", "#settings/version", "#automation", "#todo"]) {
     assert.ok(page.includes(`"${href}"`), `entry ${href} retained`);
   }
-  assert.match(page, /检查更新/);
   assert.match(page, /最近插件调用/);
   assert.match(page, /执行前会请求你的确认/);
 

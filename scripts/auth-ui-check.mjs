@@ -918,8 +918,8 @@ try {
     await main.getByRole("heading", { name: title, exact: true }).waitFor();
     assert.ok(await main.locator(".utility-metric").count() >= 4,
       route + " should summarize real workspace status");
-    assert.ok(await main.locator(".utility-link").count() >= 6,
-      route + " should link to real feature pages");
+    assert.equal(await main.locator(".utility-groups").count(), 0,
+      route + " should not render the removed bottom entry panels");
     assert.ok((await main.innerText()).trim().length > title.length + 40,
       route + " should have real content, not a placeholder");
     if (route === "computer") {
@@ -933,11 +933,13 @@ try {
         "computer console should offer example tasks");
       assert.equal(await main.locator('[data-action="computer-start"]').count(), 1,
         "computer console should offer a real dispatch button");
-      for (const href of ["#workflows", "#agent-collaboration", "#schedules", "#triggers",
-        "#run-logs", "#run-audit", "#plugins", "#models", "#usage", "#data-center"]) {
+      for (const href of ["#workflows", "#agent-collaboration",
+        "#run-logs", "#plugins", "#models"]) {
         assert.ok(await main.locator(`a[href="${href}"]`).count() >= 1,
           "computer console should retain entry " + href);
       }
+      assert.equal(await main.getByRole("heading", { name: "连接与工具", exact: true }).count(), 0,
+        "computer console should not render the removed connections panel");
       const example = main.locator(".agent-example").first();
       const exampleText = (await example.innerText()).trim();
       await example.click();
