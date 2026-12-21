@@ -1700,6 +1700,7 @@ try {
   await page.locator('#sidebar a[href="#connectors"]').click();
   await page.locator("#main").getByRole("heading", { name: "连接器", exact: true }).waitFor();
   await page.getByText("与外部软件、系统之间的连接通道", { exact: false }).waitFor();
+  await page.locator(".connector-stat").first().waitFor();
   assert.equal(await page.locator(".connector-stat").count(), 4);
   assert.equal((await (await context.request.get(base + "/api/connectors")).json()).connections.length, 0);
   await page.getByRole("tab", { name: "添加连接", exact: true }).click();

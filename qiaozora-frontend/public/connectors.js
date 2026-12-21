@@ -355,7 +355,12 @@ export class ConnectorsView {
   async act(action, control) {
     const id = control.dataset.id;
     const connection = this.connections.find(item => item.id === id);
-    if (action === "tab") { this.tab = control.dataset.tab; this.rerender(); return; }
+    if (action === "tab") {
+      this.tab = control.dataset.tab;
+      this.rerender();
+      if (this.tab !== "add") await this.load(true);
+      return;
+    }
     if (action === "goto-add") { this.tab = "add"; this.rerender(); return; }
     if (action === "refresh") { await this.load(true); return; }
     if (action === "use-template") {
