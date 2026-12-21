@@ -1270,6 +1270,14 @@ try {
   };
   await noChatRails();
   await page.getByRole("heading", { name: "今天想聊点什么？", exact: true }).waitFor();
+  assert.equal(await page.locator('.new-chat-start [data-action="plugin-picker"]').count(), 0,
+    "Home composer must not show the plugin button");
+  assert.equal(await page.locator('.new-chat-start [data-action="chat-upload"]').count(), 1,
+    "Home composer upload button stays");
+  assert.equal(await page.locator('.new-chat-start #message-form button[type="submit"]').count(), 1,
+    "Home composer send button stays");
+  assert.equal(await page.locator('#sidebar nav a[href="#plugins"]').count(), 1,
+    "Sidebar plugin extensions entry stays");
   assert.ok(await page.locator(".new-chat-start").evaluate(element => {
     const page = element.getBoundingClientRect(), composer = element.querySelector("#message-form").getBoundingClientRect();
     const heading = element.querySelector("h1").getBoundingClientRect();
