@@ -1909,7 +1909,7 @@ function openStageFullscreen(trigger) {
   }
   document.body.append(overlay);
   overlay.querySelector('[data-action="computer-stage-fullscreen-close"]')?.focus();
-  // 真实全屏优先；API 不可用或被拒绝时，覆盖层本身覆盖主侧栏右侧整个主区。
+  // 真实全屏优先；API 不可用或被拒绝时，覆盖层本身铺满整个视口。
   try {
     Promise.resolve(overlay.requestFullscreen?.()).catch(() => {});
   } catch { /* 覆盖层兜底 */ }

@@ -425,26 +425,29 @@ a.utility-row:hover { background: var(--tint); }
   font-weight: 650;
 }
 .agent-stage-head h2 .icon { width: 17px; height: 17px; color: var(--primary); }
-/* 执行舞台全屏层：覆盖主侧栏右侧整个主区整高；真实全屏时占满屏幕 */
+/* 执行舞台全屏层：铺满整个视口，盖住主/副侧栏，贴边无外边距 */
 .agent-stage-fullscreen {
   position: fixed;
-  inset: 0 0 0 var(--sidebar-width);
+  inset: 0;
+  width: 100dvw;
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
   z-index: 90;
   display: flex;
   flex-direction: column;
-  padding: 22px clamp(18px, 3vw, 44px) 30px;
+  padding: 20px clamp(18px, 2.5vw, 40px) 24px;
   background: var(--bg);
   color: var(--text);
   overflow: auto;
 }
-.agent-stage-fullscreen:fullscreen { inset: 0; }
 .agent-stage-fullscreen-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  width: min(1180px, 100%);
-  margin: 0 auto 18px;
+  width: 100%;
+  margin: 0 0 16px;
 }
 .agent-stage-fullscreen-head h2 {
   display: flex;
@@ -458,12 +461,17 @@ a.utility-row:hover { background: var(--tint); }
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  width: min(1180px, 100%);
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
   min-height: 0;
 }
-.agent-stage-fullscreen .agent-screen-body { min-height: min(54dvh, 580px); padding: 44px 30px; }
+.agent-stage-fullscreen .agent-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.agent-stage-fullscreen .agent-screen-body { flex: 1; min-height: 0; padding: 44px 30px; }
 .agent-stage-fullscreen .agent-screen-body > .icon { width: 60px; height: 60px; }
 .agent-stage-fullscreen .agent-screen-body strong { font-size: 24px; }
 .agent-stage-fullscreen .agent-screen-body p { font-size: 14px; }
@@ -479,8 +487,8 @@ a.utility-row:hover { background: var(--tint); }
   padding: 14px;
 }
 @media (max-width: 860px) {
-  .agent-stage-fullscreen { padding: 16px 14px 22px; }
-  .agent-stage-fullscreen .agent-screen-body { min-height: 46dvh; padding: 30px 18px; }
+  .agent-stage-fullscreen { padding: 14px 14px 18px; }
+  .agent-stage-fullscreen .agent-screen-body { min-height: 38dvh; padding: 30px 18px; }
   .agent-stage-fullscreen .agent-checks { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1280px) {

@@ -961,12 +961,16 @@ try {
       const stageGeometry = await stageOverlay.evaluate(element => {
         const bounds = element.getBoundingClientRect();
         return { left: bounds.left, top: bounds.top, right: bounds.right,
-          bottom: bounds.bottom, innerWidth, innerHeight,
+          bottom: bounds.bottom, width: bounds.width, height: bounds.height,
+          innerWidth, innerHeight,
           scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
       });
-      assert.ok(stageGeometry.top <= 1 && Math.abs(stageGeometry.bottom - stageGeometry.innerHeight) <= 1 &&
-        Math.abs(stageGeometry.right - stageGeometry.innerWidth) <= 1,
-        "stage fullscreen should cover the main area full height: " + JSON.stringify(stageGeometry));
+      assert.ok(Math.abs(stageGeometry.left) <= 1 && Math.abs(stageGeometry.top) <= 1 &&
+        Math.abs(stageGeometry.width - stageGeometry.innerWidth) <= 1 &&
+        Math.abs(stageGeometry.height - stageGeometry.innerHeight) <= 1 &&
+        Math.abs(stageGeometry.right - stageGeometry.innerWidth) <= 1 &&
+        Math.abs(stageGeometry.bottom - stageGeometry.innerHeight) <= 1,
+        "stage fullscreen should fill the whole viewport edge to edge: " + JSON.stringify(stageGeometry));
       assert.ok(stageGeometry.scrollWidth <= stageGeometry.clientWidth + 1,
         "stage fullscreen must not overflow horizontally: " + JSON.stringify(stageGeometry));
       await target.keyboard.press("Escape");
