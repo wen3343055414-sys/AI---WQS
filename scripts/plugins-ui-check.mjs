@@ -595,7 +595,12 @@ try {
   await board.getByRole('button', { name: '展开节点设置', exact: true }).click();
   assert.equal(await nodeForm.getByLabel('任务指令').inputValue(), '交付演示站的实现和验证步骤。');
   const saveNode = nodeForm.getByRole('button', { name: '保存节点', exact: true });
-  assert.ok(await saveNode.evaluate(node => Math.abs(node.getBoundingClientRect().right - node.form.getBoundingClientRect().right) < 2));
+  assert.ok(await saveNode.evaluate(node => {
+    const formStyle = getComputedStyle(node.form);
+    const contentRight = node.form.getBoundingClientRect().right -
+      parseFloat(formStyle.paddingRight) - parseFloat(formStyle.borderRightWidth);
+    return Math.abs(node.getBoundingClientRect().right - contentRight) < 2;
+  }));
   await saveNode.click();
   const startFlow = board.getByRole('button', { name: '运行工作流', exact: true });
   await startFlow.click();
