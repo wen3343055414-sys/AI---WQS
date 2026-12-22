@@ -410,6 +410,79 @@ a.utility-row:hover { background: var(--tint); }
 .agent-plugin-state { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .agent-plugin-state.is-ready { color: var(--success-solid); }
 .agent-log .utility-note { margin-top: 14px; }
+.agent-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.agent-stage-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.agent-stage-head h2 .icon { width: 17px; height: 17px; color: var(--primary); }
+/* 执行舞台全屏层：覆盖主侧栏右侧整个主区整高；真实全屏时占满屏幕 */
+.agent-stage-fullscreen {
+  position: fixed;
+  inset: 0 0 0 var(--sidebar-width);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  padding: 22px clamp(18px, 3vw, 44px) 30px;
+  background: var(--bg);
+  color: var(--text);
+  overflow: auto;
+}
+.agent-stage-fullscreen:fullscreen { inset: 0; }
+.agent-stage-fullscreen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(1180px, 100%);
+  margin: 0 auto 18px;
+}
+.agent-stage-fullscreen-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.agent-stage-fullscreen-head h2 .icon { width: 21px; height: 21px; color: var(--primary); }
+.agent-stage-fullscreen-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  min-height: 0;
+}
+.agent-stage-fullscreen .agent-screen-body { min-height: min(54dvh, 580px); padding: 44px 30px; }
+.agent-stage-fullscreen .agent-screen-body > .icon { width: 60px; height: 60px; }
+.agent-stage-fullscreen .agent-screen-body strong { font-size: 24px; }
+.agent-stage-fullscreen .agent-screen-body p { font-size: 14px; }
+.agent-stage-fullscreen .agent-checks {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.agent-stage-fullscreen .agent-check {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 14px;
+}
+@media (max-width: 860px) {
+  .agent-stage-fullscreen { padding: 16px 14px 22px; }
+  .agent-stage-fullscreen .agent-screen-body { min-height: 46dvh; padding: 30px 18px; }
+  .agent-stage-fullscreen .agent-checks { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 1280px) {
   .agent-grid { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
   .agent-log { grid-column: 1 / -1; }

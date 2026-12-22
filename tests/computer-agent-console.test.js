@@ -51,6 +51,17 @@ test("电脑操作是 AI 智能体控制台，真实状态保留且无底部入�
   assert.match(action, /请先登录工作台/);
   assert.match(action, /请先配置模型/);
 
+  // 执行舞台全屏：标题行右侧按钮、全屏层只含舞台内容、Esc/关闭/退出全屏同步
+  assert.match(page, /agent-stage-head/);
+  assert.match(page, /iconButton\("computer-stage-fullscreen", t\("全屏"\), "maximize"\)/);
+  for (const marker of ["openStageFullscreen", "closeStageFullscreen", "requestFullscreen",
+    "fullscreenchange", "computer-stage-fullscreen-close", "退出全屏",
+    '".agent-screen", ".agent-checks"']) {
+    assert.ok(app.includes(marker), `stage fullscreen ${marker}`);
+  }
+  assert.match(css, /\.agent-stage-fullscreen \{[^}]*inset: 0 0 0 var\(--sidebar-width\)/s);
+  assert.match(css, /\.agent-stage-fullscreen:fullscreen \{ inset: 0; \}/);
+
   // 控制台样式只用主题变量
   const consoleCss = css.slice(css.indexOf("AI 智能体控制台"), css.indexOf("登录 / 注册弹窗"));
   assert.match(consoleCss, /\.agent-grid \{/);

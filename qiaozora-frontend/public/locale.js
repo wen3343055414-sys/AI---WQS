@@ -166,6 +166,8 @@ const english = {
   "交给智能体执行": "Run with the agent",
   "任务在新对话中执行；涉及插件工具的操作会先列出具体调用，等你确认后才执行。": "Tasks run in a new conversation; plugin tool actions list the exact calls and wait for your confirmation.",
   "执行舞台": "Execution stage",
+  "全屏": "Full screen",
+  "退出全屏": "Exit full screen",
   "未连接桌面代理": "No desktop agent connected",
   "当前没有桌面画面流，智能体不直接控制你的电脑桌面；它通过已连接的插件工具与工作流完成任务。": "There is no desktop video stream and the agent does not directly control your desktop; it completes tasks through connected plugin tools and workflows.",
   "工作台服务": "Workspace service",
