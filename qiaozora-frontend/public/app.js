@@ -77,6 +77,8 @@ const paths = {
   "square-plus": '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8m-4-4h8"/>',
   toggle: '<rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="15.8" cy="12" r="2.1"/>',
   monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 21h6m-3-4v4"/>',
+  maximize: '<path d="M8 3H3v5m18-5h-5m5 13v5h-5M3 16v5h5"/>',
+  minimize: '<path d="M3 8h5V3m13 5h-5V3m5 13h-5v5M3 16h5v5"/>',
   video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 10 6-3v10l-6-3"/>',
   chat: '<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0Z"/><path d="M7 9h9M7 13h6"/>',
   layers: '<path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/>',
@@ -1831,7 +1833,10 @@ function computerPage() {
           <p class="utility-note">${icon("shield")} ${t("任务在新对话中执行；涉及插件工具的操作会先列出具体调用，等你确认后才执行。")}</p>
         </section>
         <section class="utility-panel agent-stage" aria-labelledby="agent-stage-title">
-          <h2 id="agent-stage-title">${icon("monitor")}${t("执行舞台")}</h2>
+          <div class="agent-stage-head">
+            <h2 id="agent-stage-title">${icon("monitor")}${t("执行舞台")}</h2>
+            ${iconButton("computer-stage-fullscreen", t("全屏"), "maximize")}
+          </div>
           <div class="agent-screen">
             <div class="agent-screen-bar" aria-hidden="true"><span></span><span></span><span></span></div>
             <div class="agent-screen-body">
@@ -1874,6 +1879,47 @@ function computerPage() {
     </div>`;
 }
 
+let stageFullscreenReturn = null;
+function closeStageFullscreen() {
+  const overlay = document.querySelector(".agent-stage-fullscreen");
+  if (!overlay) return;
+  overlay.remove();
+  if (document.fullscreenElement === overlay)
+    Promise.resolve(document.exitFullscreen?.()).catch(() => {});
+  stageFullscreenReturn?.focus?.();
+  stageFullscreenReturn = null;
+}
+function openStageFullscreen(trigger) {
+  const stage = trigger.closest(".agent-stage");
+  if (!stage || document.querySelector(".agent-stage-fullscreen")) return;
+  stageFullscreenReturn = trigger;
+  const overlay = document.createElement("div");
+  overlay.className = "agent-stage-fullscreen";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", t("执行舞台"));
+  overlay.innerHTML = `<div class="agent-stage-fullscreen-head">
+      <h2>${icon("monitor")}${t("执行舞台")}</h2>
+      ${iconButton("computer-stage-fullscreen-close", t("退出全屏"), "minimize")}
+    </div><div class="agent-stage-fullscreen-body"></div>`;
+  const body = overlay.querySelector(".agent-stage-fullscreen-body");
+  for (const selector of [".agent-screen", ".agent-checks"]) {
+    const node = stage.querySelector(selector);
+    if (node) body.append(node.cloneNode(true));
+  }
+  document.body.append(overlay);
+  overlay.querySelector('[data-action="computer-stage-fullscreen-close"]')?.focus();
+  // 真实全屏优先；API 不可用或被拒绝时，覆盖层本身覆盖主侧栏右侧整个主区。
+  try {
+    Promise.resolve(overlay.requestFullscreen?.()).catch(() => {});
+  } catch { /* 覆盖层兜底 */ }
+}
+document.addEventListener("fullscreenchange", () => {
+  const overlay = document.querySelector(".agent-stage-fullscreen");
+  if (!overlay) return;
+  if (document.fullscreenElement === overlay) overlay.dataset.entered = "1";
+  else if (overlay.dataset.entered) closeStageFullscreen();
+});
 function pluginReady(connection) {
   return Boolean(connection.enabled && connection.status === "connected" && connection.selectedCount > 0);
 }
@@ -3865,6 +3911,12 @@ async function handleAction(target) {
       await refreshPlugins(true);
       render();
       break;
+    case "computer-stage-fullscreen":
+      openStageFullscreen(target);
+      break;
+    case "computer-stage-fullscreen-close":
+      closeStageFullscreen();
+      break;
     case "computer-example": {
       const input = document.querySelector("#computer-task-input");
       if (input) { input.value = target.dataset.text || ""; input.focus(); }
@@ -5008,6 +5060,11 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
+  if (event.key === "Escape" && document.querySelector(".agent-stage-fullscreen")) {
+    event.preventDefault();
+    closeStageFullscreen();
+    return;
+  }
   if (event.key === "Escape" && dialog.open) {
     event.preventDefault();
     closeDialog();
@@ -5177,6 +5234,7 @@ dialog.addEventListener("click", (event) => {
     closeDialog();
 });
 window.addEventListener("hashchange", () => {
+  closeStageFullscreen();
   if (dialog.open) closeDialog();
   planQuota.close();
   document.body.classList.remove("sidebar-open");

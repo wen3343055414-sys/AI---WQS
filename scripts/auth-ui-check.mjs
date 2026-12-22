@@ -941,6 +941,40 @@ try {
       }
       assert.equal(await main.getByRole("heading", { name: "连接与工具", exact: true }).count(), 0,
         "computer console should not render the removed connections panel");
+      // 执行舞台全屏：按钮在标题行右侧，打开后只含舞台内容，Esc 与关闭钮均可退出。
+      const stageFullscreenButton = main.locator('[data-action="computer-stage-fullscreen"]');
+      assert.equal(await stageFullscreenButton.count(), 1,
+        "computer stage should offer a fullscreen button");
+      await stageFullscreenButton.click();
+      const stageOverlay = target.locator(".agent-stage-fullscreen");
+      await stageOverlay.waitFor();
+      assert.equal(await stageOverlay.locator(".agent-screen").count(), 1,
+        "stage fullscreen should contain the desktop screen frame");
+      assert.equal(await stageOverlay.locator(".agent-check").count(), 3,
+        "stage fullscreen should keep the three connection checks");
+      for (const href of ["#plugins", "#run-logs"]) {
+        assert.ok(await stageOverlay.locator(`a[href="${href}"]`).count() >= 1,
+          "stage fullscreen should retain entry " + href);
+      }
+      assert.equal(await stageOverlay.locator(".agent-command, .agent-log").count(), 0,
+        "stage fullscreen should contain only the stage panel content");
+      const stageGeometry = await stageOverlay.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        return { left: bounds.left, top: bounds.top, right: bounds.right,
+          bottom: bounds.bottom, innerWidth, innerHeight,
+          scrollWidth: element.scrollWidth, clientWidth: element.clientWidth };
+      });
+      assert.ok(stageGeometry.top <= 1 && Math.abs(stageGeometry.bottom - stageGeometry.innerHeight) <= 1 &&
+        Math.abs(stageGeometry.right - stageGeometry.innerWidth) <= 1,
+        "stage fullscreen should cover the main area full height: " + JSON.stringify(stageGeometry));
+      assert.ok(stageGeometry.scrollWidth <= stageGeometry.clientWidth + 1,
+        "stage fullscreen must not overflow horizontally: " + JSON.stringify(stageGeometry));
+      await target.keyboard.press("Escape");
+      await stageOverlay.waitFor({ state: "detached" });
+      await stageFullscreenButton.click();
+      await stageOverlay.waitFor();
+      await stageOverlay.locator('[data-action="computer-stage-fullscreen-close"]').click();
+      await stageOverlay.waitFor({ state: "detached" });
       const example = main.locator(".agent-example").first();
       const exampleText = (await example.innerText()).trim();
       await example.click();
