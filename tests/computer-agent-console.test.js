@@ -59,8 +59,9 @@ test("电脑操作是 AI 智能体控制台，真实状态保留且无底部入�
     '".agent-screen", ".agent-checks"']) {
     assert.ok(app.includes(marker), `stage fullscreen ${marker}`);
   }
-  assert.match(css, /\.agent-stage-fullscreen \{[^}]*inset: 0 0 0 var\(--sidebar-width\)/s);
-  assert.match(css, /\.agent-stage-fullscreen:fullscreen \{ inset: 0; \}/);
+  // 全屏层铺满整个视口贴边，内部不限宽居中
+  assert.match(css, /\.agent-stage-fullscreen \{[^}]*inset: 0;[^}]*width: 100dvw;[^}]*height: 100dvh;/s);
+  assert.doesNotMatch(css, /\.agent-stage-fullscreen[^{]*\{[^}]*1180px/s);
 
   // 控制台样式只用主题变量
   const consoleCss = css.slice(css.indexOf("AI 智能体控制台"), css.indexOf("登录 / 注册弹窗"));
