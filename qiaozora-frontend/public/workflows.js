@@ -13,6 +13,10 @@ const panels = {
   inspector: { id: "flow-node-settings", label: "节点设置" },
 };
 const modelTones = ["blue", "green", "purple", "orange", "cyan"];
+const stageNotes = {
+  plan: "拆解目标与验收标准", design: "页面结构与关键交互", develop: "实现方案与关键代码",
+  review: "测试、边界与修正项", deliver: "整合产出与交付清单",
+};
 const timeText = ms => {
   const secs = Math.max(0, Math.floor(ms / 1000));
   const format = value => String(value).padStart(2, "0");
@@ -143,8 +147,12 @@ export class WorkflowsView {
     return `<h1 id="page-title" class="visually-hidden" tabindex="-1">${t("智能工作流")}</h1>
       <section class="flow-sheet" aria-labelledby="page-title">
         <div class="flow-toolbar">
-          <a class="btn flow-back" href="#automation">${this.icon("chevron")}${t("自动化总览")}</a>
-          <div class="flow-title-group">${this.icon("workflow")}
+          <nav class="flow-breadcrumb" aria-label="面包屑">
+            <a class="btn flow-back" href="#automation">${this.icon("chevron")}${t("自动化总览")}</a>
+            <span class="flow-crumb-sep" aria-hidden="true">›</span>
+            <span class="flow-crumb-current">${t("智能工作流")}</span>
+          </nav>
+          <div class="flow-title-group"><span class="flow-title-dot" data-flow-title-dot data-status="pending" aria-hidden="true"></span>${this.icon("workflow")}
           ${preview ? `<strong>${e(flow.name)}</strong>` :
             `<select class="input flow-select" data-flow-select aria-label="${t("切换工作流")}">${items.map(item =>
               `<option value="${e(item.id)}" ${flow.id === item.id ? "selected" : ""}>${e(item.name)}</option>`).join("")}</select>
@@ -163,10 +171,13 @@ export class WorkflowsView {
               <div class="flow-palette-heading"><h2 id="flow-palette-title">${t("节点")}</h2>
                 ${this.iconButton("add-custom", t("添加自定义节点"), "plus", "data-flow-edit")}
               </div>
+              <p class="flow-palette-group">流程节点</p>
               <div class="flow-stage-list">${Object.entries(WORKFLOW_STAGES).map(([key, stage]) =>
                 `<button type="button" class="flow-stage flow-tone-${stage.tone}" data-flow-action="add" data-flow-stage="${key}"
                   aria-label="添加${stage.title}" draggable="false"><span class="flow-glyph">${this.icon(stage.icon)}</span>
-                  <span class="flow-stage-name">${stage.title}</span><span class="flow-stage-add" aria-hidden="true">+</span></button>`).join("")}</div>
+                  <span class="flow-stage-text"><span class="flow-stage-name">${stage.title}</span>
+                  <span class="flow-stage-note">${stageNotes[key] || ""}</span></span><span class="flow-stage-add" aria-hidden="true">+</span></button>`).join("")}</div>
+              <p class="flow-palette-tip">点击或拖拽到画布添加节点，拖动右侧端口连线。</p>
             </aside>
             ${this.panelButton("palette")}
           </div>
@@ -175,7 +186,9 @@ export class WorkflowsView {
               <div class="flow-spacer">
                 <div class="flow-world">
                   <svg class="flow-paths" viewBox="0 0 ${plane.width} ${plane.height}" aria-hidden="true">
-                    <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <defs><linearGradient id="flow-edge-grad" x1="0" y1="0" x2="1" y2="0">
+                      <stop class="flow-grad-from" offset="0"/><stop class="flow-grad-to" offset="1"/></linearGradient>
+                    <marker id="flow-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                       <path d="M 0 0 L 10 5 L 0 10 Z" fill="context-stroke"/></marker></defs>
                     <g data-flow-edges></g>
                   </svg>
@@ -185,6 +198,7 @@ export class WorkflowsView {
               ${flow.nodes.length ? "" : '<div class="flow-canvas-empty">从左侧添加节点</div>'}
             </div>
             <div class="flow-controls">
+              <span class="flow-count" data-flow-count></span>
               <span class="flow-link-hint" data-flow-link-hint aria-live="polite"></span>
               <div class="flow-zoom" role="group" aria-label="画布缩放">
                 ${this.btn("zoom-out", "−", "", "icon-button", 'aria-label="缩小" title="缩小"')}
@@ -310,6 +324,10 @@ export class WorkflowsView {
     }
     for (const action of this.root.querySelectorAll('[data-flow-action="edit-flow"],[data-flow-action="delete-flow"],[data-flow-edit]'))
       action.disabled = !canEdit;
+    const dot = this.root.querySelector("[data-flow-title-dot]");
+    if (dot) dot.dataset.status = this.run?.status || "pending";
+    const count = this.root.querySelector("[data-flow-count]");
+    if (count) count.textContent = flow.nodes.length + " 节点 · " + flow.edges.length + " 连线";
     this.drawEdges();
     this.updateMetrics();
     this.updateRunAction();
@@ -382,9 +400,9 @@ export class WorkflowsView {
         ${e(model.name || model.id)}${model.provider ? " · " + e(model.provider) : ""}</option>`).join("");
   }
   nodeFields({ title = "", modelKey = "", prompt = "" } = {}, disabled = "") {
-    return `<label>名称<input name="title" class="input" required maxlength="60" value="${e(title)}" data-flow-edit ${disabled}></label>
-      <label>${t("模型")}<select name="modelKey" aria-label="${t("模型")}" class="input" data-flow-edit ${disabled}>${this.modelOptions(modelKey)}</select></label>
-      <label>任务指令<textarea name="prompt" class="input" required maxlength="4000" rows="4" data-flow-edit ${disabled}>${e(prompt)}</textarea></label>`;
+    return `<label><span class="flow-field-label">名称</span><input name="title" class="input" required maxlength="60" value="${e(title)}" data-flow-edit ${disabled}></label>
+      <label><span class="flow-field-label">${t("模型")}</span><select name="modelKey" aria-label="${t("模型")}" class="input" data-flow-edit ${disabled}>${this.modelOptions(modelKey)}</select></label>
+      <label><span class="flow-field-label">任务指令</span><textarea name="prompt" class="input" required maxlength="4000" rows="4" data-flow-edit ${disabled}>${e(prompt)}</textarea></label>`;
   }
   renderInspector() {
     const target = this.root?.querySelector("[data-flow-inspector]");
@@ -397,8 +415,10 @@ export class WorkflowsView {
     const draft = this.drafts.get(node.id) || node;
     const upstream = flow.edges.filter(edge => edge.to === node.id);
     const disabled = this.editable() ? "" : "disabled";
+    const stage = node.custom === true ? { title: "自定义节点", tone: "cyan" } : WORKFLOW_STAGES[node.stage];
     target.innerHTML = `<div class="flow-inspector-top"><h2>${t("节点设置")}</h2>
       ${flow === this.preview ? "" : this.iconButton("remove-node", "删除节点", "trash", "data-flow-edit " + disabled)}</div>
+      <p class="flow-inspector-node flow-tone-${stage.tone}"><span class="flow-inspector-dot" aria-hidden="true"></span>${e(node.title)}<span>${e(stage.title)}</span></p>
       <form data-flow-form="node" data-flow-id="${e(node.id)}" class="flow-node-form">
         ${this.nodeFields(draft, disabled)}
         ${flow === this.preview ? "" : '<span class="flow-unsaved" data-flow-unsaved ' + (this.drafts.has(node.id) ? "" : "hidden") + '>未保存</span><button class="btn btn-primary flow-save-node" type="submit" data-flow-edit ' + disabled + '>保存节点</button>'}

@@ -1102,6 +1102,12 @@ try {
     "workflow nodes should show status badges");
   assert.equal(await workflowBoard.locator(".flow-zoom").evaluate(el => getComputedStyle(el).borderRadius), "999px",
     "workflow zoom should be a floating capsule");
+  assert.equal(await workflowBoard.locator(".flow-breadcrumb").count(), 1,
+    "workflow toolbar should show breadcrumb hierarchy");
+  assert.ok(await workflowBoard.locator(".flow-stage-note").count() >= 5,
+    "workflow palette cards should carry one-line notes");
+  assert.match(await workflowBoard.locator("[data-flow-count]").innerText(), /节点 · .* 连线/,
+    "workflow toolbar capsule should show real node/edge counts");
   await page.screenshot({ path: path.join(output, "workflow-canvas-redesign.png") });
   await hoverSidebarFrom(automationNav, automationSidebar, workflowHash);
   await automationSidebar.getByRole("link", { name: "定时任务", exact: true }).click();
