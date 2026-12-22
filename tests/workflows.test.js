@@ -217,7 +217,11 @@ test("工作流画布重新设计：进度环、状态徽标、流动连线与�
     'data-status="running"] .flow-node-state', ".flow-zoom {",
     "border-radius: 999px", ".flow-unsaved", "prefers-reduced-motion", ".flow-canvas-empty:not(.flow-empty-state)"])
     assert.ok(css.includes(token), `workflows.css 缺少 ${token}`);
-  for (const token of ["flow-progress-ring", "is-live", "data-flow-unsaved", "flow-stage-add"])
+  for (const token of [".flow-breadcrumb", ".flow-title-dot", ".flow-stage-note",
+    ".flow-inspector-node", ".flow-count", "url(#flow-edge-grad)", "backdrop-filter"])
+    assert.ok(css.includes(token), `workflows.css 缺少 v3 ${token}`);
+  for (const token of ["flow-progress-ring", "is-live", "data-flow-unsaved", "flow-stage-add",
+    "flow-breadcrumb", "data-flow-title-dot", "flow-stage-note", "data-flow-count", "flow-edge-grad"])
     assert.ok(js.includes(token), `workflows.js 缺少 ${token}`);
   // 呈现层不写死颜色：新设计块只引用主题变量。
   const block = css.slice(css.indexOf("工作流画布重新设计"));

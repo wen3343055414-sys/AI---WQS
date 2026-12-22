@@ -556,3 +556,144 @@
 .flow-stage .flow-glyph { flex-basis: 32px; width: 32px; height: 32px; }
 @container (max-width: 950px) { .flow-workspace { --flow-palette-width: 152px; } }
 @container (max-width: 770px) { .flow-workspace { --flow-palette-width: 146px; } }
+
+/* ===== 工作流画布重新设计 v3（2026-12-22）：面包屑顶栏与状态带融合、
+   节点库说明卡、玻璃节点卡、渐变连线、卡片化设置表单。
+   只改呈现层，颜色全走主题变量，深/浅/玻璃自动跟随。 ===== */
+.flow-toolbar {
+  padding: 12px 20px 4px; border-bottom: 0;
+  background: linear-gradient(180deg, var(--soft), var(--surface));
+}
+.flow-breadcrumb { display: flex; align-items: center; gap: 8px; flex: none; }
+.flow-back { border: 0; background: transparent; padding-inline: 4px; color: var(--muted); font-weight: 650; }
+.flow-back:hover { color: var(--primary); background: transparent; }
+.flow-crumb-sep { color: var(--muted); }
+.flow-crumb-current { font-size: 13px; font-weight: 700; color: var(--text); white-space: nowrap; }
+.flow-title-group { max-width: 460px; }
+.flow-title-dot {
+  flex: none; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--muted); box-shadow: 0 0 0 4px color-mix(in srgb, var(--muted) 16%, transparent);
+}
+.flow-title-dot[data-status="running"], .flow-title-dot[data-status="stopping"] {
+  background: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 20%, transparent);
+  animation: flow-pulse 1.2s ease-in-out infinite;
+}
+.flow-title-dot[data-status="success"] { background: var(--green); box-shadow: 0 0 0 4px var(--green-bg); }
+.flow-title-dot[data-status="failed"], .flow-title-dot[data-status="interrupted"] {
+  background: var(--danger); box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.flow-title-group .flow-select {
+  border-color: transparent; background: transparent; font-size: 17px; padding-inline: 6px;
+}
+.flow-title-group .flow-select:hover, .flow-title-group .flow-select:focus {
+  border-color: var(--line); background: var(--surface);
+}
+.flow-run-action .btn-primary { padding: 10px 24px; border-radius: 999px; }
+.flow-toolbar-actions > .btn { border-radius: 999px; }
+/* 状态带与顶栏融合 */
+.flow-metrics {
+  min-height: 44px; padding: 4px 20px 12px;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.flow-progress progress::-webkit-progress-bar { background: var(--tint); border-radius: 999px; }
+.flow-progress progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--primary), var(--purple)); border-radius: 999px;
+}
+.flow-progress progress::-moz-progress-bar { background: linear-gradient(90deg, var(--primary), var(--purple)); }
+.flow-metric-chip, .flow-run-status { background: transparent; border-color: transparent; padding-inline: 4px; }
+.flow-metric-chip[data-active="true"] {
+  border-color: var(--primary); background: var(--tint); padding-inline: 12px;
+}
+/* 节点库说明卡 */
+.flow-workspace { --flow-palette-width: 216px; }
+.flow-palette-group {
+  margin: 16px 2px 0; font-size: 11px; font-weight: 750;
+  letter-spacing: .14em; color: var(--muted);
+}
+.flow-stage-list { margin-top: 10px; gap: 8px; }
+.flow-stage { align-items: flex-start; padding: 11px 12px; border-radius: 14px; }
+.flow-stage-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.flow-stage-note { font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.45; }
+.flow-stage-add {
+  flex: none; display: grid; place-items: center;
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 1px solid var(--line); font-size: 13px;
+}
+.flow-stage:not(:disabled):hover .flow-stage-add { border-color: var(--flow-accent); background: var(--flow-wash); }
+.flow-palette-tip { margin: 14px 2px 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
+/* 画布：点阵 + 细网格 + 柔光晕 */
+.flow-viewport {
+  background-image:
+    radial-gradient(ellipse 60% 50% at 50% 42%, color-mix(in srgb, var(--primary) 8%, transparent), transparent 72%),
+    linear-gradient(color-mix(in srgb, var(--line) 34%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--line) 34%, transparent) 1px, transparent 1px),
+    radial-gradient(color-mix(in srgb, var(--muted) 42%, transparent) 1px, transparent 1.4px);
+  background-size: auto, 110px 110px, 110px 110px, 22px 22px;
+}
+/* 玻璃节点卡：左侧色条 */
+.flow-node {
+  border-radius: 18px; padding: 11px 14px 11px 17px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--bg) 55%, transparent), var(--panel-shadow);
+}
+.flow-node::before {
+  inset: 12px auto 12px 0; width: 4px; height: auto;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(180deg, var(--flow-accent), color-mix(in srgb, var(--flow-accent) 35%, transparent));
+  opacity: 1;
+}
+.flow-node-model::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 6px;
+  border-radius: 50%; background: var(--flow-accent); vertical-align: 1px;
+}
+/* 渐变连线 + 运行流动光点 */
+.flow-grad-from { stop-color: var(--primary); }
+.flow-grad-to { stop-color: var(--purple); }
+.flow-edge { stroke: url(#flow-edge-grad); opacity: .55; }
+.flow-edge.is-selected { stroke: url(#flow-edge-grad); opacity: 1; }
+.flow-edge.is-live {
+  stroke: url(#flow-edge-grad); opacity: 1;
+  stroke-dasharray: 1 9; stroke-linecap: round; stroke-width: 3.4;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--primary) 65%, transparent));
+  animation: flow-dash 0.7s linear infinite;
+}
+.flow-edge.is-preview { stroke: var(--primary); opacity: .9; }
+/* 底部工具栏：计数胶囊 + 缩放胶囊 */
+.flow-count {
+  pointer-events: auto; padding: 7px 13px; margin-inline-end: 10px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); box-shadow: var(--panel-shadow);
+  font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap;
+}
+.flow-count:empty { display: none; }
+.flow-zoom { padding: 5px 7px; gap: 4px; backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--surface) 88%, transparent); }
+/* 右设置：卡片化表单 */
+.flow-inspector-node {
+  display: flex; align-items: center; gap: 8px;
+  margin: 14px 0 0; padding: 11px 13px; border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--flow-accent) 40%, var(--line));
+  background: linear-gradient(135deg, var(--flow-wash), var(--soft) 75%);
+  font-size: 14px; font-weight: 750; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.flow-inspector-node > span:last-child { margin-inline-start: auto; font-size: 11px; font-weight: 650; color: var(--flow-accent); }
+.flow-inspector-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--flow-accent); }
+.flow-node-form {
+  margin-top: 12px; padding: 14px; border-radius: 15px;
+  border: 1px solid var(--line); background: var(--soft);
+}
+.flow-field-label { font-size: 11px; font-weight: 750; letter-spacing: .08em; color: var(--muted); }
+.flow-node-form .input { background: var(--surface); }
+.flow-inspector-top .icon-button { color: var(--muted); opacity: .75; }
+.flow-inspector-top .icon-button:hover { opacity: 1; color: var(--danger); }
+@container (max-width: 1100px) { .flow-workspace { --flow-palette-width: 192px; } }
+@container (max-width: 950px) { .flow-workspace { --flow-palette-width: 176px; } .flow-stage-note { display: none; } }
+@container (max-width: 770px) { .flow-workspace { --flow-palette-width: 160px; } }
+@container (max-width: 555px) {
+  .flow-crumb-current, .flow-crumb-sep, .flow-count { display: none; }
+  .flow-stage-note, .flow-palette-tip { display: none; }
+  .flow-stage { align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) { .flow-title-dot { animation: none; } }
