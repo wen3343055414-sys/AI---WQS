@@ -1,0 +1,64 @@
+/* 菜单当前项滑动玻璃胶囊：半透明玻璃底 + 边缘一圈细高光。
+   指示器由 menu-capsule.js 注入到主侧栏 / 各副侧栏，绝对定位滑向
+   当前项；本文件在 brand-theme.css 之后加载，只覆盖菜单选中态底色，
+   文字 / 图标层级、焦点轮廓与 aria-current 语义不变。 */
+.sidebar, .page-sidebar {
+  --menu-capsule-bg: color-mix(in srgb, var(--surface) 52%, transparent);
+  --menu-capsule-tint: color-mix(in srgb, var(--primary) 13%, transparent);
+  --menu-capsule-edge: color-mix(in srgb, var(--primary) 26%, transparent);
+  --menu-capsule-highlight: color-mix(in srgb, var(--brand-text) 88%, transparent);
+  --menu-capsule-sheen: color-mix(in srgb, var(--brand-text) 34%, transparent);
+  --menu-capsule-shadow: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+body[data-theme="dark"] :is(.sidebar, .page-sidebar) {
+  --menu-capsule-bg: color-mix(in srgb, var(--text) 9%, transparent);
+  --menu-capsule-tint: color-mix(in srgb, var(--text) 7%, transparent);
+  --menu-capsule-edge: color-mix(in srgb, var(--text) 22%, transparent);
+  --menu-capsule-highlight: color-mix(in srgb, var(--text) 38%, transparent);
+  --menu-capsule-sheen: color-mix(in srgb, var(--text) 14%, transparent);
+  --menu-capsule-shadow: color-mix(in srgb, #000 32%, transparent);
+}
+body[data-theme="glass"] :is(.sidebar, .page-sidebar) {
+  --menu-capsule-bg: color-mix(in srgb, var(--brand-cyan) 13%, transparent);
+  --menu-capsule-tint: color-mix(in srgb, var(--brand-violet) 16%, transparent);
+  --menu-capsule-edge: color-mix(in srgb, var(--brand-text) 34%, transparent);
+  --menu-capsule-highlight: color-mix(in srgb, var(--brand-text) 52%, transparent);
+  --menu-capsule-sheen: color-mix(in srgb, var(--brand-text) 22%, transparent);
+  --menu-capsule-shadow: color-mix(in srgb, var(--brand-violet) 30%, transparent);
+}
+.menu-capsule {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, var(--menu-capsule-sheen), transparent 58%),
+    linear-gradient(115deg, var(--menu-capsule-tint), transparent 72%),
+    var(--menu-capsule-bg);
+  -webkit-backdrop-filter: blur(10px) saturate(1.45);
+  backdrop-filter: blur(10px) saturate(1.45);
+  box-shadow:
+    inset 0 0 0 1px var(--menu-capsule-edge),
+    inset 0 1px 0 var(--menu-capsule-highlight),
+    inset 0 -1px 0 color-mix(in srgb, var(--menu-capsule-highlight) 45%, transparent),
+    0 7px 20px var(--menu-capsule-shadow);
+  will-change: top, height;
+}
+body[data-theme="glass"] .menu-capsule {
+  -webkit-backdrop-filter: blur(14px) saturate(1.7);
+  backdrop-filter: blur(14px) saturate(1.7);
+}
+/* 胶囊承担选中底色：当前项本身透明，去掉旧指示条与圆点；
+   链接浮在胶囊之上，悬停底色半透明不遮胶囊。 */
+:is(.sidebar, .page-sidebar) .nav-link { position: relative; z-index: 1; border-radius: 999px; }
+:is(.sidebar, .page-sidebar) .nav-link.active,
+.sidebar .nav-link[data-page-sidebar-trigger="home"]:is(.active, [aria-expanded="true"]),
+.settings-navigation .nav-link.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+:is(.sidebar, .page-sidebar) .nav-link.active::after { content: none; }
+:is(.sidebar, .page-sidebar) .nav-link:not(.active):hover {
+  background: color-mix(in srgb, var(--tint) 62%, transparent);
+}

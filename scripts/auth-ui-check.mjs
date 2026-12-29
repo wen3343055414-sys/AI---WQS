@@ -631,26 +631,45 @@ try {
   const creativeSidebarItems = ["new-chat", "#chat", "#todo", "#projects", "#office", "#copywriting", "#image-design", "#video-generation", "#creative-ideas"];
   assert.deepEqual(await homeSidebar.locator("nav .nav-link").evaluateAll(navigationItems), homeSidebarItems);
   await page.mouse.move(850, 110);
+  await page.waitForTimeout(600); // 等玻璃胶囊滑到位再量几何
   const homeNavStyle = await homeNav.evaluate(link => {
     const style = getComputedStyle(link);
-    const inactive = getComputedStyle(document.querySelector('#sidebar nav a[href="#models"]'));
+    const capsuleEl = document.querySelector("#sidebar .menu-capsule");
+    const capsule = capsuleEl ? getComputedStyle(capsuleEl) : null;
+    const capRect = capsuleEl?.getBoundingClientRect();
+    const actRect = link.getBoundingClientRect();
     return {
-      image: style.backgroundImage,
       color: style.backgroundColor,
       shadow: style.boxShadow,
-      inactiveColor: inactive.backgroundColor,
+      capsuleHref: capsuleEl?.dataset.activeHref,
+      radius: capsule?.borderRadius,
+      backdrop: capsule?.backdropFilter,
+      capsuleShadow: capsule?.boxShadow,
+      capsuleImage: capsule?.backgroundImage,
+      dTop: capRect ? Math.abs(capRect.top - actRect.top) : null,
+      dLeft: capRect ? Math.abs(capRect.left - actRect.left) : null,
+      dWidth: capRect ? Math.abs(capRect.width - actRect.width) : null,
+      dHeight: capRect ? Math.abs(capRect.height - actRect.height) : null,
     };
   });
-  assert.equal(homeNavStyle.image, "none",
-    "Active navigation uses a soft solid tint, not a gradient pill");
-  assert.notEqual(homeNavStyle.color, "rgba(0, 0, 0, 0)",
-    "Active navigation keeps a visible tinted background");
-  assert.notEqual(homeNavStyle.color, homeNavStyle.inactiveColor,
-    "Active navigation background differs from inactive items");
-  assert.match(homeNavStyle.shadow, /inset/,
-    "Active navigation keeps its inset indicator bar");
-  assert.match(homeNavStyle.shadow, /rgb\(0, 230, 255\)/,
-    "Active navigation indicator bar stays brand cyan");
+  // 当前项底为半透明玻璃胶囊：链接本身透明无指示条，胶囊贴合当前项，
+  // 毛玻璃模糊 + 边缘 inset 细高光。
+  assert.equal(homeNavStyle.color, "rgba(0, 0, 0, 0)",
+    "Active navigation is transparent over the glass capsule");
+  assert.equal(homeNavStyle.shadow, "none",
+    "Active navigation drops the old inset indicator bar");
+  assert.equal(homeNavStyle.capsuleHref, "#home",
+    "Glass capsule tracks the active menu item");
+  assert.equal(homeNavStyle.radius, "999px", "Menu capsule is pill shaped");
+  assert.match(homeNavStyle.backdrop, /blur\(10px\) saturate/,
+    "Menu capsule is frosted glass");
+  assert.match(homeNavStyle.capsuleShadow, /inset/,
+    "Menu capsule edge carries a fine highlight");
+  assert.notEqual(homeNavStyle.capsuleImage, "none",
+    "Menu capsule carries a glass sheen gradient");
+  assert.ok(homeNavStyle.dTop < 1 && homeNavStyle.dLeft < 1 &&
+    homeNavStyle.dWidth < 1 && homeNavStyle.dHeight < 1,
+    "Glass capsule aligns exactly with the active item");
   await homeNav.hover();
   await homeSidebar.waitFor();
   await homeSidebar.hover();
@@ -2280,17 +2299,32 @@ try {
   };
   await selectTheme("深色");
   assert.equal(await themeChoices.locator('[aria-pressed="true"] .icon').evaluate(icon => getComputedStyle(icon).backgroundImage), siteAccent);
-  // 深色主题为黑灰系：body 近黑炭灰底、导航选中柔和灰底 + 白色指示条，无蓝色调。
+  // 深色主题为黑灰系：body 近黑炭灰底；菜单当前项底为滑动玻璃胶囊
+  // （半透明毛玻璃 + 边缘细高光），当前项本身透明，无蓝色调。
+  await page.waitForTimeout(600); // 等玻璃胶囊滑到位再量几何
   const darkThemeStyle = await page.evaluate(() => {
     const body = getComputedStyle(document.body);
-    const active = getComputedStyle(document.querySelector("#sidebar a.nav-link.active"));
-    return { bg: body.backgroundColor, text: body.color, navBg: active.backgroundColor, navShadow: active.boxShadow };
+    const activeEl = document.querySelector("#sidebar a.nav-link.active");
+    const active = getComputedStyle(activeEl);
+    const capsuleEl = document.querySelector("#sidebar .menu-capsule");
+    const capsule = capsuleEl ? getComputedStyle(capsuleEl) : null;
+    const capRect = capsuleEl?.getBoundingClientRect();
+    const actRect = activeEl.getBoundingClientRect();
+    return { bg: body.backgroundColor, text: body.color, navBg: active.backgroundColor,
+      capsuleHref: capsuleEl?.dataset.activeHref, activeHref: activeEl.getAttribute("href"),
+      radius: capsule?.borderRadius, backdrop: capsule?.backdropFilter,
+      shadow: capsule?.boxShadow,
+      dTop: capRect ? Math.abs(capRect.top - actRect.top) : null,
+      dHeight: capRect ? Math.abs(capRect.height - actRect.height) : null };
   });
   assert.equal(darkThemeStyle.bg, "rgb(20, 20, 20)", "Dark theme background is near-black gray");
   assert.equal(darkThemeStyle.text, "rgb(242, 242, 242)", "Dark theme text is near-white");
-  assert.equal(darkThemeStyle.navBg, "rgb(44, 44, 44)", "Dark theme active nav uses soft gray tint");
-  assert.match(darkThemeStyle.navShadow, /rgb\(242, 242, 242\)/,
-    "Dark theme active nav indicator bar is white, not cyan");
+  assert.equal(darkThemeStyle.navBg, "rgba(0, 0, 0, 0)", "Active nav itself is transparent over the glass capsule");
+  assert.equal(darkThemeStyle.capsuleHref, darkThemeStyle.activeHref, "Glass capsule tracks the active menu item");
+  assert.equal(darkThemeStyle.radius, "999px", "Menu capsule is pill shaped");
+  assert.match(darkThemeStyle.backdrop, /blur\(10px\)/, "Menu capsule is frosted glass");
+  assert.match(darkThemeStyle.shadow, /inset/, "Menu capsule edge carries a fine highlight");
+  assert.ok(darkThemeStyle.dTop < 1 && darkThemeStyle.dHeight < 1, "Glass capsule aligns with the active item");
   await dataCenterNav.click();
   await dataCenterTitle.hover();
   await dataCenterSidebar.waitFor({ state: "hidden" });
