@@ -3239,7 +3239,8 @@ button.chat-member-row:hover { background: var(--surface); }
 .new-chat-heading {
   display: grid;
   justify-items: center;
-  gap: 16px;
+  /* 间距与聊天空状态一致：hero 自带 margin-bottom 6px、问候胶囊 8px。 */
+  gap: 0;
   margin-bottom: 26px;
   text-align: center;
 }
@@ -3248,11 +3249,6 @@ button.chat-member-row:hover { background: var(--surface); }
   font-weight: 680;
   line-height: 1.28;
   letter-spacing: -.025em;
-}
-.new-chat-mark {
-  display: block;
-  width: 54px;
-  height: 54px;
 }
 .new-chat-input {
   width: 100%;
@@ -3324,7 +3320,7 @@ button.chat-member-row:hover { background: var(--surface); }
   .main-new-chat { --new-chat-height: calc(100dvh - 62px); }
 }
 @container new-chat (max-width: 480px) {
-  .new-chat-heading { gap: 13px; margin-bottom: 19px; }
+  .new-chat-heading { margin-bottom: 19px; }
   .new-chat-input { padding: 12px 10px 9px; border-radius: 19px; }
   .new-chat-input .composer-controls, .new-chat-input .composer-bottom { gap: 4px; }
   .new-chat-input .composer-plugin { padding-inline: 6px; }

@@ -2388,12 +2388,18 @@ function chatProgress(session) {
 function chatMemberRows(session) {
   return AgentMemberCards({ members: chatMembers(session), mode: chatSetup(session).mode, run: roomRun(session), ...chatMemberTools() });
 }
-function chatWelcome(mode) {
-  const title = { single: "今天想聊点什么？", group: "想和大家聊点什么？", collaborate: "想一起完成什么？" }[mode];
-  return `<div class="chat-welcome"><div class="chat-hero" data-mode="${mode}" aria-hidden="true">
+// 聊天空状态与新对话页共用的中心图标：双轨道环 + 星点 + 浮动动画，
+// 样式与动态在 styles.css 的 .chat-hero 一套规则里，两处保持一模一样。
+function chatHeroMark(mode = "single") {
+  return `<div class="chat-hero" data-mode="${mode}" aria-hidden="true">
+    <div class="chat-hero-orbit chat-hero-orbit-inner"></div>
     <div class="chat-hero-orbit"></div>
     <div class="chat-hero-node chat-hero-center">${mode === "single" ? productIcon("chat-hero-logo") : icon(chatModeIcon[mode])}</div>
-    </div><h2>${title}</h2></div>`;
+    </div>`;
+}
+function chatWelcome(mode) {
+  const title = { single: "今天想聊点什么？", group: "想和大家聊点什么？", collaborate: "想一起完成什么？" }[mode];
+  return `<div class="chat-welcome">${chatHeroMark(mode)}<h2>${title}</h2></div>`;
 }
 function chatTranscript(session) {
   if (!session?.messages.length) return chatWelcome(chatSetup(session).mode);
@@ -2466,7 +2472,7 @@ function newChatConversation(session) {
     ${chatMessagePanel(session, false)}<div class="new-chat-followup">${MessageComposer(session, true)}</div>
   </section>`;
   return `<section class="new-chat new-chat-start" aria-labelledby="page-title">
-    <div class="new-chat-stage"><div class="new-chat-content"><div class="new-chat-heading">${productIcon("new-chat-mark")}
+    <div class="new-chat-stage"><div class="new-chat-content"><div class="new-chat-heading">${chatHeroMark()}
       <h1 id="page-title" tabindex="-1">${t("今天想聊点什么？")}</h1></div>
       ${MessageComposer(null, true)}
     </div></div>

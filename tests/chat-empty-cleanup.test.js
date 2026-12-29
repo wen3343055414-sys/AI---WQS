@@ -12,7 +12,7 @@ test("聊天空状态删除漂浮图标块与快捷提问卡，其他保留", as
     read("qiaozora-frontend/public/locale.js"),
   ]);
 
-  const welcomeStart = app.indexOf("function chatWelcome(mode)");
+  const welcomeStart = app.indexOf("function chatHeroMark(mode");
   const welcome = app.slice(welcomeStart, app.indexOf("function chatTranscript", welcomeStart));
   assert.ok(welcomeStart > 0, "chatWelcome exists");
   assert.doesNotMatch(welcome, /chat-hero-left|chat-hero-right/);
@@ -24,6 +24,15 @@ test("聊天空状态删除漂浮图标块与快捷提问卡，其他保留", as
   assert.match(empty, /chat-welcome-greeting/);
   assert.match(empty, /chat-welcome-subtitle/);
   assert.match(empty, /chat-hero-orbit-inner/);
+
+  // 新对话页红框区与聊天空状态一模一样：共用 chatHeroMark 双轨道标记，
+  // 同一 chat-empty 增强加问候胶囊，不再有单独的小图标。
+  assert.match(app, /function chatHeroMark\(mode = "single"\)/);
+  assert.match(app, /chatHeroMark\(mode\)/);
+  assert.match(app, /new-chat-heading">\$\{chatHeroMark\(\)\}/);
+  assert.doesNotMatch(app, /new-chat-mark/);
+  assert.match(empty, /\.new-chat-heading:not\(\[data-enhanced\]\)/);
+  assert.doesNotMatch(styles, /\.new-chat-mark/);
 
   assert.doesNotMatch(styles, /\.chat-hero-left|\.chat-hero-right|\.chat-quick-prompts|\.chat-starter/);
   assert.match(styles, /\.chat-hero-orbit \{/);
