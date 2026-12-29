@@ -1,6 +1,6 @@
 /* 聊天空状态增强：时段问候、当前模型副标题。
-   只增强 .chat-welcome 区域，不新增数据存储；
-   空状态重渲染后由 MutationObserver 重新挂载。 */
+   增强 .chat-welcome 与新对话页 .new-chat-heading（同一问候胶囊），
+   不新增数据存储；空状态重渲染后由 MutationObserver 重新挂载。 */
 
 const app = document.querySelector("#app");
 const en = () => document.documentElement.lang?.toLowerCase().startsWith("en");
@@ -29,6 +29,13 @@ function subtitle(welcome) {
   return en() ? "Pick a model to get started" : "选择模型后随时开始";
 }
 
+function greetingCapsule() {
+  const greet = document.createElement("p");
+  greet.className = "chat-welcome-greeting";
+  greet.textContent = greeting();
+  return greet;
+}
+
 function enhance() {
   for (const welcome of app.querySelectorAll(".chat-welcome:not([data-enhanced])")) {
     welcome.dataset.enhanced = "true";
@@ -40,14 +47,17 @@ function enhance() {
     }
     const heading = welcome.querySelector("h2");
     if (!heading) continue;
-    const greet = document.createElement("p");
-    greet.className = "chat-welcome-greeting";
-    greet.textContent = greeting();
-    heading.before(greet);
+    heading.before(greetingCapsule());
     const sub = document.createElement("p");
     sub.className = "chat-welcome-subtitle";
     sub.textContent = subtitle(welcome);
     heading.after(sub);
+  }
+  // 新对话页标题上方与聊天空状态一模一样：同一 hero 标记（app.js
+  // chatHeroMark）加同一时段问候胶囊。
+  for (const heading of app.querySelectorAll(".new-chat-heading:not([data-enhanced])")) {
+    heading.dataset.enhanced = "true";
+    heading.querySelector("h1")?.before(greetingCapsule());
   }
 }
 

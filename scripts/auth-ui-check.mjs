@@ -1314,6 +1314,19 @@ try {
   };
   await noChatRails();
   await page.getByRole("heading", { name: "今天想聊点什么？", exact: true }).waitFor();
+  // 新对话页标题上方与聊天空状态一模一样：双轨道环动态 + 时段问候胶囊。
+  const newChatHeading = page.locator(".new-chat-heading");
+  await newChatHeading.locator(".chat-welcome-greeting").waitFor();
+  assert.equal(await newChatHeading.locator(".chat-hero-center").count(), 1,
+    "New conversation hero keeps the center mark");
+  assert.equal(await newChatHeading.locator(".chat-hero-orbit").count(), 2,
+    "New conversation hero keeps both orbit rings");
+  assert.match(await newChatHeading.locator(".chat-welcome-greeting").innerText(),
+    /^(夜深了|早上好|上午好|中午好|下午好|晚上好)$/,
+    "New conversation greeting capsule follows the time of day");
+  assert.ok(await newChatHeading.locator(".chat-hero-orbit").first().evaluate(element =>
+    getComputedStyle(element).animationName.includes("chat-hero-spin")),
+    "New conversation orbit rings keep the spin animation");
   assert.equal(await page.locator('.new-chat-start [data-action="plugin-picker"]').count(), 0,
     "Home composer must not show the plugin button");
   assert.equal(await page.locator('.new-chat-start [data-action="chat-upload"]').count(), 1,
