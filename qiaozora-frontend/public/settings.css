@@ -27,13 +27,6 @@
 
 .main-settings { container-type: inline-size; }
 .settings-detail { max-width: 952px; }
-.settings-overview-link {
-  display: inline-block;
-  margin-bottom: 5px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.settings-overview-link:hover { color: var(--primary); text-decoration: underline; }
 .settings-detail .page-intro { margin-bottom: 20px; }
 .settings-detail-panels { display: grid; gap: 14px; }
 .settings-detail .settings-card { grid-area: auto; margin: 0; }
@@ -168,7 +161,7 @@
     radial-gradient(ellipse 48% 38% at -4% 108%, color-mix(in srgb, var(--purple) 9%, transparent), transparent 70%);
 }
 
-/* 页眉：大标题 + 品牌渐变短线，详情页的「设置总览」改为胶囊面包屑。 */
+/* 页眉：大标题 + 品牌渐变短线。 */
 .main-settings .page-intro {
   position: relative;
   align-items: flex-end;
@@ -189,24 +182,6 @@
   font-weight: 750;
   line-height: 1.18;
   letter-spacing: -0.02em;
-}
-.main-settings .settings-overview-link {
-  display: inline-flex;
-  align-items: center;
-  margin-bottom: 14px;
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 13px;
-  font-weight: 600;
-  transition: border-color .18s ease, color .18s ease, transform .18s ease;
-}
-.main-settings .settings-overview-link:hover {
-  border-color: var(--primary);
-  color: var(--primary);
-  text-decoration: none;
-  transform: translateY(-1px);
 }
 .main-settings .settings-detail .page-intro { margin-bottom: 24px; }
 
@@ -757,10 +732,8 @@
   .main-settings .settings-link-row { padding: 14px; gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .main-settings :is(.btn, .account-setting, .settings-link-row, .theme-choice,
-    .settings-overview-link) { transition: none; }
-  .main-settings :is(.btn, .account-setting, .settings-link-row, .theme-choice,
-    .settings-overview-link):hover { transform: none; }
+  .main-settings :is(.btn, .account-setting, .settings-link-row, .theme-choice) { transition: none; }
+  .main-settings :is(.btn, .account-setting, .settings-link-row, .theme-choice):hover { transform: none; }
 }
 .main-settings .settings-inbox .home-notice-list li + li { border-top: 0; }
 .main-settings .settings-grid .settings-version .setting-row { flex: 1; align-items: center; }
