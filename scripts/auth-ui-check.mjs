@@ -2387,17 +2387,18 @@ try {
   await page.screenshot({ path: path.join(output, "image-generation-dark.png") });
   await page.screenshot({ path: path.join(output, "fullbleed-settings-version-dark.png") });
   // 首页（#98 优化后）：满屏层不作用于首页路由，不带满屏类名；
-  // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问 / 今日概览」，
-  // 横幅 / 常用功能区块保留；最近对话 / 待办任务面板已删除。
+  // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问」，红框四张概览卡与
+  // 最近对话 / 待办任务面板均已删除，横幅 / 常用功能区块保留。
   await page.goto(base + "/#home");
   await page.locator(".home-hero").waitFor();
   assert.equal(await page.locator("#main.main-fullbleed").count(), 0);
   assert.equal(await page.locator(".workspace-fullbleed").count(), 0);
   for (const selector of [".home-hero", ".home-shortcuts",
-    ".home-greeting", ".home-quick", ".home-overview"]) {
+    ".home-greeting", ".home-quick"]) {
     assert.equal(await page.locator(selector).count(), 1, "Home should keep " + selector);
   }
-  for (const selector of ["#home-recent-title", "#home-pending-title", ".home-columns", ".home-panel"]) {
+  for (const selector of ["#home-recent-title", "#home-pending-title", ".home-columns", ".home-panel",
+    ".home-overview", ".home-stat"]) {
     assert.equal(await page.locator(selector).count(), 0, "Home should not keep " + selector);
   }
   assert.equal(await page.locator("#main").evaluate(element => getComputedStyle(element).maxWidth), "none",

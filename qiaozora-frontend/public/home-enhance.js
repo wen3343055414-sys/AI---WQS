@@ -1,4 +1,4 @@
-/* 工作台首页增强：问候、快捷提问、今日概览、更多常用功能。
+/* 工作台首页增强：问候、快捷提问、更多常用功能。
    只增强首页 DOM，复用现有真实入口（新对话、任务编辑、各功能页路由），
    不新增数据存储；首页重渲染后由 MutationObserver 重新挂载。 */
 
@@ -36,7 +36,7 @@ function greeting() {
   return "晚上好";
 }
 
-const iconPaths = {"orbit": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4.8 15.4C2 17.7 8 17 13.7 13.7 19.3 10.4 23 5.5 19 7.1\"/><circle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/>", "pen": "<path d=\"m16 3 5 5-12 12-6 1 1-6L16 3Zm-3 3 5 5M3 21l3-3\"/>", "layers": "<path d=\"m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5\"/>", "puzzle": "<path d=\"M8 3H3v5a3 3 0 1 1 0 6v7h7a3 3 0 1 1 6 0h5v-7a3 3 0 1 0 0-6V3h-7a3 3 0 1 1-6 0Z\"/>", "arrow": "<path d=\"M4 12h16m-6-6 6 6-6 6\"/>", "chat": "<path d=\"M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2V11.5a9.5 9.5 0 0 1 19 0Z\"/><path d=\"M7 9h9M7 13h6\"/>", "list": "<path d=\"M9 5h12M9 12h12M9 19h12M3 5h.01M3 12h.01M3 19h.01\"/>", "chart": "<path d=\"M4 3v17h17M8 15v-4M13 15V7M18 15V4\"/>"};
+const iconPaths = {"orbit": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><path d=\"M4.8 15.4C2 17.7 8 17 13.7 13.7 19.3 10.4 23 5.5 19 7.1\"/><circle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\" stroke=\"none\"/>", "pen": "<path d=\"m16 3 5 5-12 12-6 1 1-6L16 3Zm-3 3 5 5M3 21l3-3\"/>", "layers": "<path d=\"m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5\"/>", "puzzle": "<path d=\"M8 3H3v5a3 3 0 1 1 0 6v7h7a3 3 0 1 1 6 0h5v-7a3 3 0 1 0 0-6V3h-7a3 3 0 1 1-6 0Z\"/>", "arrow": "<path d=\"M4 12h16m-6-6 6 6-6 6\"/>"};
 function iconGlyph(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name] || ""}</svg>`;
 }
@@ -121,33 +121,6 @@ function enhanceHero(hero) {
   content.append(chipRow);
 }
 
-function enhanceOverview(main) {
-  if (main.querySelector(".home-overview")) return;
-  const columns = main.querySelector(".home-shortcuts");
-  const total = name => {
-    const value = Number(columns?.dataset[name]);
-    return Number.isSafeInteger(value) && value >= 0 ? value : 0;
-  };
-  const conversationTotal = total("homeConversationTotal");
-  const pendingTotal = total("homePendingTotal");
-  const overdue = total("homeOverdueTotal");
-  const stats = [
-    ["chat", "blue", conversationTotal, "未归档真实对话", "#tasks"],
-    ["list", "green", pendingTotal, overdue ? `待办任务 · ${overdue} 已逾期` : "待办任务", "#todo"],
-    ["orbit", "purple", "广场", "模型广场", "#models"],
-    ["chart", "cyan", "用量", "模型用量与额度", "#usage"],
-  ];
-  const strip = document.createElement("section");
-  strip.className = "home-overview";
-  strip.setAttribute("aria-label", "今日概览");
-  strip.innerHTML = stats.map(([glyph, tone, value, label, href]) => `
-    <a class="home-stat home-tone-${tone}" href="${href}">
-      <span class="home-stat-icon">${iconGlyph(glyph) || "•"}</span>
-      <span class="home-stat-copy"><strong>${value}</strong><small>${label}</small></span>
-    </a>`).join("");
-  main.querySelector(".home-hero")?.after(strip);
-}
-
 function enhanceShortcuts(main) {
   const grid = main.querySelector(".home-shortcut-grid");
   if (!grid || grid.dataset.enhanced) return;
@@ -185,7 +158,6 @@ function enhance() {
   const hero = main?.querySelector(".home-hero");
   if (!main || !hero) return;
   enhanceHero(hero);
-  enhanceOverview(main);
   enhanceShortcuts(main);
 }
 

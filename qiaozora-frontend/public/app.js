@@ -1555,10 +1555,6 @@ function homeNotices() {
 function homePage() {
   const [today] = todoDateRange();
   const displayedDay = new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: "Asia/Shanghai" });
-  const unarchived = sortedConversations().filter(session => !session.archived);
-  const realConversationTotal = unarchived.filter(session => !isDemoOnlySession(session)).length;
-  const pendingAll = (state.todos || []).filter(task => !task.done);
-  const overdue = pendingAll.filter(task => task.dueDate && task.dueDate < today).length;
   return `<section class="home-hero" aria-labelledby="page-title">
       <img class="home-hero-art" src="./home-orbit.webp" alt="" width="1200" height="800" fetchpriority="high">
       <div class="home-hero-content">
@@ -1570,7 +1566,7 @@ function homePage() {
         </div>
       </div>
     </section>
-    <section class="home-shortcuts" aria-labelledby="home-shortcuts-title" data-home-conversation-total="${realConversationTotal}" data-home-pending-total="${pendingAll.length}" data-home-overdue-total="${overdue}">
+    <section class="home-shortcuts" aria-labelledby="home-shortcuts-title">
       <h2 id="home-shortcuts-title">${t("常用功能")}</h2>
       <div class="home-shortcut-grid">${homeShortcuts.map(([id, tone]) => {
         const [, label, glyph] = nav.find(([key]) => key === id);
@@ -1579,8 +1575,7 @@ function homePage() {
           <strong>${t(label)}</strong>${icon("arrow")}
         </a>`;
       }).join("")}</div>
-    </section>
-`;
+    </section>`;
 }
 function dataCenterMaterialCount(items) {
   return materialError || (sync?.authenticated && !materialChecked) ? "—" : items.length.toLocaleString(language);

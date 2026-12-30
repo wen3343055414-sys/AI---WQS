@@ -195,7 +195,6 @@ const english = {
   "用已配置的图像模型生成图片": "Generate images with a configured image model",
   "撰写分镜与生成提示词": "Write storyboards and generation prompts",
   "文案、图像生成与视频脚本": "Copy, image generation, and video scripts",
-  "未归档真实对话": "Unarchived real conversations",
   "未配置默认模型": "No default model configured",
   "创作灵感": "Creative ideas",
   "数据中心": "Data center",

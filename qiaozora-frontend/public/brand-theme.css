@@ -237,10 +237,9 @@ body[data-theme="dark"] ::selection {
   color: var(--gray-text);
 }
 body[data-theme="dark"] :is(
-  .home-hero time, .home-quick:focus-within, .home-chip:hover,
-  .home-stat:hover
+  .home-hero time, .home-quick:focus-within, .home-chip:hover
 ) { color: var(--gray-accent); }
-body[data-theme="dark"] :is(.home-quick:focus-within, .home-chip:hover, .home-stat:hover) {
+body[data-theme="dark"] :is(.home-quick:focus-within, .home-chip:hover) {
   border-color: var(--gray-line-strong);
 }
 body[data-theme="dark"] .home-hero :focus-visible { outline-color: var(--gray-accent); }
