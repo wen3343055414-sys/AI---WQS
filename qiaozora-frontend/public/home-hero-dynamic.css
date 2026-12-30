@@ -1,0 +1,90 @@
+/* 首页 hero 右侧星球图动态层（只动红框星球区域）。
+   星球缓慢漂浮 + 呼吸光晕 + 光环流光 + 星点微闪 + 鼠标视差；
+   全部 transform/opacity 合成层动画，不引发布局抖动。
+   图片既有主题融合 filter（brand-theme.css）保持不变，本层只加 transform。 */
+.home-hero {
+  --hero-float-y: 0px;
+  --hero-px: 0px;
+  --hero-py: 0px;
+  --hero-tilt: 0deg;
+  --hero-glow: color-mix(in srgb, var(--brand-cyan) 22%, transparent);
+  --hero-sheen: color-mix(in srgb, var(--brand-cyan) 16%, transparent);
+}
+body[data-theme="dark"] .home-hero {
+  --hero-glow: color-mix(in srgb, var(--gray-text) 15%, transparent);
+  --hero-sheen: color-mix(in srgb, var(--gray-text) 12%, transparent);
+}
+body[data-theme="glass"] .home-hero {
+  --hero-glow: color-mix(in srgb, var(--brand-violet) 30%, transparent);
+  --hero-sheen: color-mix(in srgb, var(--brand-cyan) 22%, transparent);
+}
+.home-hero-art {
+  transform: translate3d(var(--hero-px), calc(var(--hero-float-y) + var(--hero-py)), 0)
+    rotate(var(--hero-tilt)) scale(1.05);
+  will-change: transform;
+}
+.home-hero-dynamic {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(68%, 655px);
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, #000 42%);
+}
+.home-hero-dynamic > span { position: absolute; display: block; }
+.home-hero-glow {
+  right: 6%;
+  top: 50%;
+  width: 64%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--hero-glow), transparent 65%);
+  animation: hero-glow-breathe 6s ease-in-out infinite alternate;
+}
+@keyframes hero-glow-breathe {
+  from { opacity: .5; transform: translateY(-50%) scale(.94); }
+  to { opacity: .95; transform: translateY(-50%) scale(1.06); }
+}
+.home-hero-sheen {
+  inset: -25% -70%;
+  background: linear-gradient(105deg, transparent 43%, var(--hero-sheen) 50%, transparent 57%);
+  mix-blend-mode: screen;
+  animation: hero-sheen-sweep 9s ease-in-out infinite;
+}
+@keyframes hero-sheen-sweep {
+  0%, 52% { transform: translateX(-52%); opacity: 0; }
+  62% { opacity: 1; }
+  88%, 100% { transform: translateX(52%); opacity: 0; }
+}
+.home-hero-stars {
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 18% 22%, var(--brand-text) 1px, transparent 1.7px),
+    radial-gradient(circle at 34% 68%, var(--brand-text) 1px, transparent 1.7px),
+    radial-gradient(circle at 52% 14%, var(--brand-text) 1.2px, transparent 2px),
+    radial-gradient(circle at 68% 80%, var(--brand-text) 1px, transparent 1.7px),
+    radial-gradient(circle at 82% 30%, var(--brand-text) 1.2px, transparent 2px),
+    radial-gradient(circle at 92% 58%, var(--brand-text) 1px, transparent 1.7px),
+    radial-gradient(circle at 44% 42%, var(--brand-text) .8px, transparent 1.4px),
+    radial-gradient(circle at 76% 10%, var(--brand-text) .8px, transparent 1.4px);
+  animation: hero-stars-twinkle 3.4s ease-in-out infinite alternate;
+}
+.home-hero-stars-b {
+  background-image:
+    radial-gradient(circle at 26% 48%, var(--brand-text) .9px, transparent 1.6px),
+    radial-gradient(circle at 58% 86%, var(--brand-text) 1px, transparent 1.7px),
+    radial-gradient(circle at 88% 16%, var(--brand-text) .9px, transparent 1.6px),
+    radial-gradient(circle at 96% 84%, var(--brand-text) 1.1px, transparent 1.9px),
+    radial-gradient(circle at 64% 36%, var(--brand-text) .8px, transparent 1.4px),
+    radial-gradient(circle at 12% 82%, var(--brand-text) .9px, transparent 1.6px);
+  animation-duration: 4.7s;
+  animation-delay: -2.1s;
+}
+@keyframes hero-stars-twinkle {
+  from { opacity: .22; }
+  to { opacity: .78; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-art { transform: none; will-change: auto; }
+  .home-hero-dynamic > span { animation: none; }
+}
