@@ -1164,8 +1164,9 @@ try {
   await page.locator("#page-title").hover();
   await automationSidebar.waitFor({ state: "hidden" });
   await page.goto(base + "/#home");
-  await recent.getByRole("link", { name: "整理产品方案", exact: true }).click();
+  // 首页最近对话面板已删除（#174），直接按会话路由进入历史对话。
   const historyHash = "#chat/" + olderSessionId;
+  await page.goto(base + "/" + historyHash);
   await page.waitForURL("**/" + historyHash);
   await page.reload({ waitUntil: "networkidle" });
   const chatInput = page.locator("#message-input");
@@ -2833,7 +2834,8 @@ try {
     await settingsPage.locator('#sidebar nav a[href="#home"]').click();
     await settingsPage.getByRole("heading", { name: "Home", exact: true }).waitFor();
     await settingsPage.locator("#home-sidebar").getByText("宙桥 QIAOZORA", { exact: true }).waitFor();
-    await settingsPage.getByRole("region", { name: "Pending tasks", exact: true }).waitFor();
+    assert.equal(await settingsPage.getByRole("region", { name: "Pending tasks", exact: true }).count(), 0);
+    assert.equal(await settingsPage.getByRole("region", { name: "Recent conversations", exact: true }).count(), 0);
     await settingsPage.locator('#sidebar a[href="#creation"]').click();
     await settingsPage.getByRole("heading", { name: "AI Studio", exact: true }).waitFor();
     await settingsPage.getByRole("complementary", { name: "AI Studio sidebar", exact: true })
