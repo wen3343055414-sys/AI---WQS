@@ -2446,7 +2446,7 @@ try {
   await page.waitForFunction(() => document.querySelector(".home-hero-art")?.naturalWidth > 0);
   const heroArtFilter = await page.locator(".home-hero-art").evaluate(img => getComputedStyle(img).filter);
   assert.match(heroArtFilter, /grayscale\(0\.88\)/, `Dark home hero art should be desaturated, got ${heroArtFilter}`);
-  assert.match(heroArtFilter, /brightness\(0\.68\)/, `Dark home hero art should be dimmed, got ${heroArtFilter}`);
+  assert.match(heroArtFilter, /brightness\(0\.72\)/, `Dark home hero art should be dimmed, got ${heroArtFilter}`);
   await page.screenshot({ path: path.join(output, "home-hero-dark.png") });
   await page.goto(base + "/#more");
   await assertMoreComingSoon(page);
