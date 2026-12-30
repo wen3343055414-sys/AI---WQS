@@ -1163,8 +1163,9 @@ try {
   assert.equal(Number(await automationResize.getAttribute("aria-valuenow")), automationWidth);
   await page.locator("#page-title").hover();
   await automationSidebar.waitFor({ state: "hidden" });
-  await page.goto(base + "/#home");
-  await recent.getByRole("link", { name: "整理产品方案", exact: true }).click();
+  // 首页最近对话面板已删除（#174），改从历史对话页打开该会话。
+  await page.goto(base + "/#tasks");
+  await page.getByRole("link", { name: "继续对话：整理产品方案", exact: true }).click();
   const historyHash = "#chat/" + olderSessionId;
   await page.waitForURL("**/" + historyHash);
   await page.reload({ waitUntil: "networkidle" });
