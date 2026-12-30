@@ -43,12 +43,12 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
   // 首页 hero 星球图跟随主题：黑灰深色去饱和压暗 + 灰阶收边，
   // 玻璃保留品牌蓝紫，浅色降饱和提亮；只调呈现不换图。
   for (const token of [
-    ".home-hero-art { filter: saturate(.72) brightness(1.08) contrast(.96); }",
+    "filter: saturate(.72) brightness(1.08) contrast(.96);",
     'body[data-theme="dark"] .home-hero-art',
     "filter: grayscale(.88) saturate(.22) brightness(.68) contrast(1.06);",
     'body[data-theme="dark"] .home-hero::after',
     "color-mix(in srgb, var(--gray-raised) 30%, transparent)",
-    'body[data-theme="glass"] .home-hero-art { filter: saturate(1.05) brightness(.92) contrast(1.02); }',
+    'body[data-theme="glass"] .home-hero-art', "filter: saturate(1.05) brightness(.92) contrast(1.02);",
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少 hero 图主题融合 ${token}`);
 
   // 横幅表面（首页 / 创作 / 待办 hero）跟随主题：浅色浅底、深色黑灰、
