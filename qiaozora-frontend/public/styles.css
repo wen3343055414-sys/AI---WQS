@@ -2354,11 +2354,11 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   overflow: hidden;
   margin-bottom: 17px;
   padding: 30px clamp(22px, 4vw, 49px);
-  border: 1px solid var(--dark-line);
+  border: 1px solid var(--banner-line);
   border-radius: 19px;
-  background: radial-gradient(ellipse at 76% 55%, var(--dark-line), var(--dark-tint) 49%, var(--dark-raised) 79%);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--dark-raised) 13%, transparent);
-  color: var(--dark-text);
+  background: radial-gradient(ellipse at 76% 55%, var(--banner-line), var(--banner-tint) 49%, var(--banner-bg) 79%);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--banner-bg) 13%, transparent);
+  color: var(--banner-text);
 }
 .todo-hero-copy {
   position: relative;
@@ -2376,16 +2376,16 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
 .todo-hero .todo-create {
   min-height: 42px;
   padding: 0 15px;
-  border: 1px solid var(--dark-accent-soft);
+  border: 1px solid var(--banner-accent-soft);
   border-radius: 9px;
-  background: var(--dark-text);
-  color: var(--dark-tint);
-  box-shadow: 0 5px 15px color-mix(in srgb, var(--brand-blue) 30%, transparent), inset 0 1px var(--dark-text);
+  background: var(--banner-text);
+  color: var(--banner-ink);
+  box-shadow: 0 5px 15px color-mix(in srgb, var(--brand-blue) 30%, transparent), inset 0 1px var(--banner-text);
   font-size: 13px;
   font-weight: 700;
 }
-.todo-hero .todo-create:hover { background: var(--dark-text); color: var(--dark-tint); }
-.todo-hero .todo-create:focus-visible { outline-color: var(--dark-accent-soft); }
+.todo-hero .todo-create:hover { background: var(--banner-text); color: var(--banner-ink); }
+.todo-hero .todo-create:focus-visible { outline-color: var(--banner-accent-soft); }
 .todo-hero-art {
   position: absolute;
   inset: 0 0 0 auto;
@@ -2396,7 +2396,7 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   position: absolute;
   inset: 0;
   content: "";
-  background-image: linear-gradient(color-mix(in srgb, var(--dark-accent-soft) 11%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--dark-accent-soft) 11%, transparent) 1px, transparent 1px);
+  background-image: linear-gradient(color-mix(in srgb, var(--banner-accent-soft) 11%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--banner-accent-soft) 11%, transparent) 1px, transparent 1px);
   background-size: 24px 24px;
   mask-image: radial-gradient(ellipse at 68% 50%, #000, transparent 77%);
 }
@@ -2407,7 +2407,7 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   width: 84%;
   height: 62%;
   transform: rotate(-12deg);
-  border: 1px solid color-mix(in srgb, var(--dark-accent-soft) 33%, transparent);
+  border: 1px solid color-mix(in srgb, var(--banner-accent-soft) 33%, transparent);
   border-radius: 50%;
 }
 .todo-hero-orbit::before, .todo-hero-orbit::after {
@@ -2415,14 +2415,14 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   content: "";
   border-radius: 50%;
 }
-.todo-hero-orbit::before { inset: 15% 13%; border: 1px dashed color-mix(in srgb, var(--dark-accent-soft) 32%, transparent); }
+.todo-hero-orbit::before { inset: 15% 13%; border: 1px dashed color-mix(in srgb, var(--banner-accent-soft) 32%, transparent); }
 .todo-hero-orbit::after {
   top: 8%;
   left: 19%;
   width: 5px;
   aspect-ratio: 1;
-  background: var(--dark-accent-soft);
-  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--dark-accent-soft) 67%, transparent), 14.5em 6.1em 0 -1px var(--dark-accent-soft);
+  background: var(--banner-accent-soft);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--banner-accent-soft) 67%, transparent), 14.5em 6.1em 0 -1px var(--banner-accent-soft);
 }
 .todo-hero-stack {
   position: absolute;
@@ -2439,27 +2439,27 @@ body.sidebar-collapsed { --sidebar-width: 68px; }
   display: grid;
   place-items: center;
   transform: translateY(var(--layer-offset, 0px)) rotateX(57deg) rotateZ(-43deg);
-  border: 1px solid color-mix(in srgb, var(--dark-accent-soft) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--banner-accent-soft) 60%, transparent);
   border-radius: 18px;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--brand-blue) 48%, transparent), var(--dark-tint) 75%);
-  box-shadow: 0 7px 0 color-mix(in srgb, var(--dark-raised) 70%, transparent), 0 0 22px color-mix(in srgb, var(--dark-accent-soft) 26%, transparent);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--brand-blue) 48%, transparent), var(--banner-tint) 75%);
+  box-shadow: 0 7px 0 color-mix(in srgb, var(--banner-bg) 70%, transparent), 0 0 22px color-mix(in srgb, var(--banner-accent-soft) 26%, transparent);
 }
 .todo-hero-stack i:nth-child(1) { --layer-offset: 30px; opacity: .56; }
 .todo-hero-stack i:nth-child(2) { --layer-offset: 15px; opacity: .83; }
 .todo-hero-stack i:nth-child(3) {
   --layer-offset: -1px;
-  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--dark-text) 5%, transparent) 0 1px, transparent 1px 12px),
-    linear-gradient(145deg, var(--dark-line-strong), var(--dark-tint));
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--banner-text) 5%, transparent) 0 1px, transparent 1px 12px),
+    linear-gradient(145deg, var(--banner-line-strong), var(--banner-tint));
 }
 .todo-hero-stack span {
   inset: 30px;
-  color: var(--dark-text);
-  background: linear-gradient(155deg, var(--dark-accent-soft), var(--dark-line));
-  border-color: var(--dark-accent-soft);
+  color: var(--banner-text);
+  background: linear-gradient(155deg, var(--banner-accent-soft), var(--banner-line));
+  border-color: var(--banner-accent-soft);
   border-radius: 11px;
-  box-shadow: inset 0 0 12px color-mix(in srgb, var(--dark-accent-soft) 24%, transparent), 0 0 21px color-mix(in srgb, var(--dark-accent-soft) 50%, transparent);
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--banner-accent-soft) 24%, transparent), 0 0 21px color-mix(in srgb, var(--banner-accent-soft) 50%, transparent);
 }
-.todo-hero-stack .icon { width: 39px; height: 39px; stroke-width: 2.1; filter: drop-shadow(0 0 5px var(--dark-accent-soft)); }
+.todo-hero-stack .icon { width: 39px; height: 39px; stroke-width: 2.1; filter: drop-shadow(0 0 5px var(--banner-accent-soft)); }
 
 .todo-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 17px; }
 .todo-metric {
