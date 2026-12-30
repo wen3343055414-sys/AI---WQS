@@ -1586,10 +1586,8 @@ function homePage() {
   const formatDate = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "Asia/Shanghai" }).format;
   const unarchived = sortedConversations().filter(session => !session.archived);
   const recent = unarchived.slice(0, 4);
-  const realConversationTotal = unarchived.filter(session => !isDemoOnlySession(session)).length;
   const pendingAll = (state.todos || []).filter(task => !task.done).sort(compareTodos);
   const pending = pendingAll.slice(0, 4);
-  const overdue = pendingAll.filter(task => task.dueDate && task.dueDate < today).length;
   return `<section class="home-hero" aria-labelledby="page-title">
       <img class="home-hero-art" src="./home-orbit.webp" alt="" width="1200" height="800" fetchpriority="high">
       <div class="home-hero-content">
@@ -1611,7 +1609,7 @@ function homePage() {
         </a>`;
       }).join("")}</div>
     </section>
-    <div class="home-columns" data-home-conversation-total="${realConversationTotal}" data-home-pending-total="${pendingAll.length}" data-home-overdue-total="${overdue}">
+    <div class="home-columns">
       <section class="home-panel" aria-labelledby="home-recent-title">
         <header><h2 id="home-recent-title">${t("最近对话")}</h2>
           <a href="#tasks">${t("历史对话")}${icon("arrow")}</a></header>

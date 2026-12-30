@@ -59,16 +59,13 @@ test("initial prompt templates are not preset as user favorites", () => {
 
 const read = file => readFileSync(path.join(root, file), "utf8");
 
-test("home overview uses real totals and quick questions are preserved on failure", () => {
+test("home overview cards are removed and quick questions are preserved on failure", () => {
   const app = read("qiaozora-frontend/public/app.js");
   const home = read("qiaozora-frontend/public/home-enhance.js");
-  for (const [attr, dataset] of [["data-home-conversation-total", "homeConversationTotal"],
-    ["data-home-pending-total", "homePendingTotal"], ["data-home-overdue-total", "homeOverdueTotal"]]) {
-    assert.match(app, new RegExp(attr));
-    assert.match(home, new RegExp(`total\\("${dataset}"\\)`));
-  }
-  const overview = home.slice(home.indexOf("function enhanceOverview"), home.indexOf("function enhanceShortcuts"));
-  assert.doesNotMatch(overview, /home-row/);
+  const css = read("qiaozora-frontend/public/home-enhance.css");
+  assert.doesNotMatch(home, /enhanceOverview|home-overview|home-stat|未归档真实对话/);
+  assert.doesNotMatch(css, /home-overview|home-stat/);
+  assert.doesNotMatch(app, /data-home-(conversation|pending|overdue)-total/);
   assert.match(home, /pendingHomeQuestion/);
   assert.match(home, /问题已保留在输入框中/);
   assert.match(app, /isDemoOnlySession/);
