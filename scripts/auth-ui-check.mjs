@@ -2404,6 +2404,18 @@ try {
   await page.goto(base + "/#settings/appearance");
   await page.getByRole("button", { name: "浅色", exact: true }).click();
   await page.waitForFunction(() => document.body.dataset.theme === "light");
+  // 浅色主题下首页横幅必须跟随主题为浅底深字，不得仍是深蓝底白字。
+  await page.goto(base + "/#home");
+  await page.locator(".home-hero").waitFor();
+  const lightHero = await page.locator(".home-hero").evaluate(element => {
+    const style = getComputedStyle(element);
+    return { color: style.color, backgroundImage: style.backgroundImage };
+  });
+  assert.equal(lightHero.color, "rgb(16, 23, 54)",
+    `Light home hero text should be dark on a light banner, got ${lightHero.color}`);
+  assert.doesNotMatch(lightHero.backgroundImage, /rgb\(18, 26, 66\)|rgb\(26, 36, 86\)/,
+    `Light home hero background should not be deep blue, got ${lightHero.backgroundImage}`);
+  await page.screenshot({ path: path.join(output, "home-hero-light.png") });
   for (const route of ["models", "more", "computer", "automation", "settings/plan"]) await sweepFullbleed(route);
   await page.screenshot({ path: path.join(output, "fullbleed-more-light.png") });
   await page.goto(base + "/#creation");

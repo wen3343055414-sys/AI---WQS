@@ -51,6 +51,29 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
     'body[data-theme="glass"] .home-hero-art { filter: saturate(1.05) brightness(.92) contrast(1.02); }',
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少 hero 图主题融合 ${token}`);
 
+  // 横幅表面（首页 / 创作 / 待办 hero）跟随主题：浅色浅底、深色黑灰、
+  // 玻璃半透明，不再在浅色下写死深蓝底；hero 文件只引用 --banner-*。
+  for (const token of [
+    "--banner-bg: var(--light-surface)", "--banner-text: var(--light-text)",
+    "--banner-bg: var(--gray-raised)", "--banner-text: var(--gray-text)",
+    "--banner-bg: color-mix(in srgb, #1a2666 44%, transparent)",
+    "--banner-text: var(--dark-text)",
+    ".home-hero, .creation-hero, .todo-hero",
+    "mask-image: radial-gradient(ellipse 74% 92% at 68% 50%",
+  ]) assert.ok(theme.includes(token), `brand-theme.css 缺少横幅主题 ${token}`);
+  for (const [file, token] of [
+    ["qiaozora-frontend/public/home.css", "var(--banner-bg)"],
+    ["qiaozora-frontend/public/home-enhance.css", "var(--banner-surface)"],
+    ["qiaozora-frontend/public/creation.css", "var(--banner-bg)"],
+    ["qiaozora-frontend/public/styles.css", "var(--banner-bg)"],
+  ]) {
+    const css = await read(file);
+    assert.ok(css.includes(token), `${file} 横幅应引用 ${token}`);
+    assert.doesNotMatch(css, /\.home-hero[^}]*var\(--dark-/, `${file} 首页横幅不得再用深蓝变量`);
+    assert.doesNotMatch(css, /\.creation-hero[^}]*var\(--dark-/, `${file} 创作横幅不得再用深蓝变量`);
+    assert.doesNotMatch(css, /\.todo-hero[^}]*var\(--dark-/, `${file} 待办横幅不得再用深蓝变量`);
+  }
+
   // 滚动条跟随主题：滑块 / 轨道变量三套主题齐全，视口滚动条经 :has
   // 同步 html，不再用 html 上的 --primary（取到 :root 浅色蓝）。
   for (const token of [

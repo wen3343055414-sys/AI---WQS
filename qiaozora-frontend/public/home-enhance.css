@@ -6,7 +6,7 @@
 .home-hero { min-height: 300px; }
 .home-greeting {
   margin: 10px 0 0;
-  color: var(--dark-text);
+  color: var(--banner-text);
   font-size: 15px;
   font-weight: 550;
 }
@@ -20,23 +20,23 @@
   max-width: 640px;
   margin-top: 18px;
   padding: 6px 6px 6px 16px;
-  border: 1px solid color-mix(in srgb, var(--dark-muted) 51%, transparent);
+  border: 1px solid color-mix(in srgb, var(--banner-muted) 51%, transparent);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--dark-surface) 72%, transparent);
+  background: color-mix(in srgb, var(--banner-surface) 72%, transparent);
   backdrop-filter: blur(6px);
 }
-.home-quick:focus-within { border-color: var(--brand-cyan); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dark-accent) 20%, transparent); }
+.home-quick:focus-within { border-color: var(--cyan-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--banner-accent) 20%, transparent); }
 .home-quick input {
   flex: 1;
   min-width: 0;
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--brand-text);
+  color: var(--banner-text);
   font: inherit;
   font-size: 15px;
 }
-.home-quick input::placeholder { color: var(--dark-muted); }
+.home-quick input::placeholder { color: var(--banner-muted); }
 .home-quick-send {
   flex: none;
   min-height: 38px;
@@ -49,22 +49,22 @@
   font-weight: 650;
   cursor: pointer;
 }
-.home-quick-send:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--dark-violet) 25%, transparent); }
-.home-quick-feedback { flex-basis: 100%; margin: 2px 0 4px; color: var(--dark-text); font-size: 13px; }
+.home-quick-send:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--banner-violet) 25%, transparent); }
+.home-quick-feedback { flex-basis: 100%; margin: 2px 0 4px; color: var(--banner-text); font-size: 13px; }
 
 .home-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .home-chip {
   min-height: 32px;
   padding: 0 14px;
-  border: 1px solid color-mix(in srgb, var(--dark-muted) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--banner-muted) 40%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--dark-line) 40%, transparent);
-  color: var(--dark-text);
+  background: color-mix(in srgb, var(--banner-line) 40%, transparent);
+  color: var(--banner-text);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
-.home-chip:hover { border-color: var(--brand-cyan); color: var(--dark-text); }
+.home-chip:hover { border-color: var(--cyan-accent); color: var(--banner-text); }
 
 .home-overview {
   display: grid;

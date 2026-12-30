@@ -125,6 +125,19 @@
   --preview-sidebar: var(--light-sidebar);
   --preview-line: var(--light-line);
   /* 滚动条跟随主题：浅色为浅灰滑块、透明轨道。 */
+  /* 横幅表面（首页 / 创作 / 待办 hero）：跟随主题，不再写死深蓝。
+     浅色为浅色渐变底，深色黑灰，玻璃半透明毛玻璃（见各主题块）。 */
+  --banner-bg: var(--light-surface);
+  --banner-surface: var(--light-surface);
+  --banner-tint: var(--light-tint);
+  --banner-line: var(--light-line);
+  --banner-line-strong: var(--light-line-strong);
+  --banner-text: var(--light-text);
+  --banner-muted: var(--light-muted);
+  --banner-accent: var(--light-accent);
+  --banner-accent-soft: var(--light-accent);
+  --banner-violet: var(--light-violet);
+  --banner-ink: var(--light-raised);
   --scrollbar-thumb: color-mix(in srgb, var(--light-muted) 42%, var(--light-line));
   --scrollbar-thumb-hover: color-mix(in srgb, var(--light-muted) 68%, var(--light-line));
   --scrollbar-track: transparent;
@@ -178,6 +191,17 @@ body[data-theme="dark"] {
   --orange-bg: color-mix(in srgb, var(--dark-warning) 14%, var(--surface));
   --danger: var(--dark-danger);
   /* 黑灰深色滚动条：中性灰滑块、近黑轨道，不带蓝色。 */
+  --banner-bg: var(--gray-raised);
+  --banner-surface: var(--gray-surface);
+  --banner-tint: var(--gray-tint);
+  --banner-line: var(--gray-line);
+  --banner-line-strong: var(--gray-line-strong);
+  --banner-text: var(--gray-text);
+  --banner-muted: var(--gray-muted);
+  --banner-accent: var(--gray-accent);
+  --banner-accent-soft: var(--gray-accent-soft);
+  --banner-violet: var(--gray-cat-3);
+  --banner-ink: var(--gray-raised);
   --scrollbar-thumb: var(--gray-line-strong);
   --scrollbar-thumb-hover: var(--gray-muted);
   --scrollbar-track: var(--gray-sidebar);
@@ -226,15 +250,40 @@ body[data-theme="dark"] .home-hero :focus-visible { outline-color: var(--gray-ac
    深色黑灰：大幅去饱和并压暗，只留极淡冷意，右缘以灰阶底色收边融合；
    玻璃：保留品牌蓝紫光泽，略压亮度并与深蓝底融合；
    浅色（默认）：降饱和提亮，柔和不刺眼。 */
-.home-hero-art { filter: saturate(.72) brightness(1.08) contrast(.96); }
+.home-hero-art {
+  filter: saturate(.72) brightness(1.08) contrast(.96);
+  /* 浅色横幅上星球图四边柔和融入浅底，不再是深色图块。 */
+  opacity: .55;
+  mask-image: radial-gradient(ellipse 74% 92% at 68% 50%, #000 52%, transparent 98%);
+}
+.creation-hero img {
+  filter: saturate(.72) brightness(1.08) contrast(.96);
+  opacity: .55;
+  mask-image: radial-gradient(ellipse 74% 92% at 68% 50%, #000 52%, transparent 98%);
+}
 body[data-theme="dark"] .home-hero-art {
   filter: grayscale(.88) saturate(.22) brightness(.68) contrast(1.06);
   opacity: .88;
+  mask-image: linear-gradient(90deg, transparent, #000 28%);
+}
+body[data-theme="dark"] .creation-hero img {
+  filter: grayscale(.88) saturate(.22) brightness(.68) contrast(1.06);
+  opacity: .88;
+  mask-image: linear-gradient(90deg, transparent, #000 26%);
 }
 body[data-theme="dark"] .home-hero::after {
   background: linear-gradient(90deg, var(--gray-raised) 12%, color-mix(in srgb, var(--gray-raised) 90%, transparent) 32%, color-mix(in srgb, var(--gray-raised) 42%, transparent) 72%, color-mix(in srgb, var(--gray-raised) 30%, transparent));
 }
-body[data-theme="glass"] .home-hero-art { filter: saturate(1.05) brightness(.92) contrast(1.02); }
+body[data-theme="glass"] .home-hero-art {
+  filter: saturate(1.05) brightness(.92) contrast(1.02);
+  opacity: 1;
+  mask-image: linear-gradient(90deg, transparent, #000 28%);
+}
+body[data-theme="glass"] .creation-hero img {
+  filter: saturate(1.05) brightness(.92) contrast(1.02);
+  opacity: 1;
+  mask-image: linear-gradient(90deg, transparent, #000 26%);
+}
 body[data-theme="glass"] .home-hero::after {
   background: linear-gradient(90deg, var(--dark-raised) 12%, color-mix(in srgb, var(--dark-raised) 88%, transparent) 30%, color-mix(in srgb, var(--dark-raised) 28%, transparent) 68%, color-mix(in srgb, var(--dark-raised) 16%, transparent));
 }
@@ -316,6 +365,17 @@ body[data-theme="glass"] {
   --orange-bg: color-mix(in srgb, var(--dark-warning) 16%, transparent);
   --danger: var(--dark-danger);
   /* 玻璃滚动条：半透明星光白滑块、透明轨道。 */
+  --banner-bg: color-mix(in srgb, #1a2666 44%, transparent);
+  --banner-surface: color-mix(in srgb, #1a2666 44%, transparent);
+  --banner-tint: color-mix(in srgb, #2e3d94 46%, transparent);
+  --banner-line: color-mix(in srgb, #b9ccff 27%, transparent);
+  --banner-line-strong: color-mix(in srgb, var(--brand-cyan) 45%, transparent);
+  --banner-text: var(--dark-text);
+  --banner-muted: #c3cff5;
+  --banner-accent: var(--dark-accent);
+  --banner-accent-soft: var(--dark-accent-soft);
+  --banner-violet: var(--dark-violet);
+  --banner-ink: var(--dark-raised);
   --scrollbar-thumb: color-mix(in srgb, var(--brand-text) 34%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--brand-text) 54%, transparent);
   --scrollbar-track: transparent;
@@ -333,7 +393,7 @@ body[data-theme="glass"] {
    统一毛玻璃模糊与饱和，高光描边由 --line 与内阴影承担。 */
 body[data-theme="glass"] :is(
   .sidebar, .page-sidebar, .topbar, .chat-layout, .settings-card,
-  .home-panel, .data-center-panel, .new-chat-reasoning-panel, .new-chat-model-rail,
+  .home-panel, .home-hero, .creation-hero, .todo-hero, .data-center-panel, .new-chat-reasoning-panel, .new-chat-model-rail,
   .document-card, .material-card, .model-square-card, .prompt-card,
   .studio-card, .plugin-catalog-card, .prompt-project-card,
   .connector-card, .connector-stat, .connector-log, .connector-tab,
