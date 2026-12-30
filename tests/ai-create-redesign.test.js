@@ -12,7 +12,7 @@ test("AI 创作界面重设计：横幅收紧、胶囊标签、字数/清空、�
   ]);
   // 横幅收紧 + 副文案，背景走 --banner-* 三主题变量，不用深蓝硬编码。
   assert.match(css, /\.creation-hero \{[^}]*min-height: clamp\(122px, 15cqi, 168px\)/);
-  assert.match(css, /\.creation-hero \{[^}]*var\(--banner-bg\)/);
+  assert.match(css, /\.creation-hero \{[^}]*var\(--banner-field\)/);
   assert.doesNotMatch(css, /\.creation-hero[^}]*var\(--dark-/);
   assert.match(app, /creation-hero-copy[\s\S]*?一处起草，带入新对话继续/);
   // 标签胶囊轨道，选中态仍 aria-pressed。

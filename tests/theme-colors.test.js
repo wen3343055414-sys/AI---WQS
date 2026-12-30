@@ -43,11 +43,11 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
   // 首页 hero 星球图跟随主题：黑灰深色去饱和压暗 + 灰阶收边，
   // 玻璃保留品牌蓝紫，浅色降饱和提亮；只调呈现不换图。
   for (const token of [
-    "filter: saturate(.72) brightness(1.08) contrast(.96);",
+    "filter: saturate(.85) brightness(1.16) contrast(.92);",
     'body[data-theme="dark"] .home-hero-art',
-    "filter: grayscale(.88) saturate(.22) brightness(.68) contrast(1.06);",
-    'body[data-theme="dark"] .home-hero::after',
-    "color-mix(in srgb, var(--gray-raised) 30%, transparent)",
+    "filter: grayscale(.88) saturate(.22) brightness(.72) contrast(1.06);",
+    "--banner-field:",
+    "mix-blend-mode: multiply;",
     'body[data-theme="glass"] .home-hero-art', "filter: saturate(1.05) brightness(.92) contrast(1.02);",
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少 hero 图主题融合 ${token}`);
 
@@ -59,13 +59,13 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
     "--banner-bg: color-mix(in srgb, #1a2666 44%, transparent)",
     "--banner-text: var(--dark-text)",
     ".home-hero, .creation-hero, .todo-hero",
-    "mask-image: radial-gradient(ellipse 74% 92% at 68% 50%",
+    "mask-image: radial-gradient(ellipse 46% 70% at 60% 50%, #000 18%, transparent 76%)",
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少横幅主题 ${token}`);
   for (const [file, token] of [
-    ["qiaozora-frontend/public/home.css", "var(--banner-bg)"],
+    ["qiaozora-frontend/public/home.css", "var(--banner-field)"],
     ["qiaozora-frontend/public/home-enhance.css", "var(--banner-surface)"],
-    ["qiaozora-frontend/public/creation.css", "var(--banner-bg)"],
-    ["qiaozora-frontend/public/styles.css", "var(--banner-bg)"],
+    ["qiaozora-frontend/public/creation.css", "var(--banner-field)"],
+    ["qiaozora-frontend/public/styles.css", "var(--banner-field)"],
   ]) {
     const css = await read(file);
     assert.ok(css.includes(token), `${file} 横幅应引用 ${token}`);
