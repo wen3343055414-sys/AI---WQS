@@ -2388,16 +2388,18 @@ try {
   await page.screenshot({ path: path.join(output, "image-generation-dark.png") });
   await page.screenshot({ path: path.join(output, "fullbleed-settings-version-dark.png") });
   // 首页（#98 优化后）：满屏层不作用于首页路由，不带满屏类名；
-  // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问 / 今日概览」，
+  // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问」，红框四张概览卡已删除，
   // 横幅 / 常用功能 / 最近对话 / 待办任务区块保留。
   await page.goto(base + "/#home");
   await page.locator(".home-hero").waitFor();
   assert.equal(await page.locator("#main.main-fullbleed").count(), 0);
   assert.equal(await page.locator(".workspace-fullbleed").count(), 0);
   for (const selector of [".home-hero", ".home-shortcuts", "#home-recent-title", "#home-pending-title",
-    ".home-greeting", ".home-quick", ".home-overview"]) {
+    ".home-greeting", ".home-quick"]) {
     assert.equal(await page.locator(selector).count(), 1, "Home should keep " + selector);
   }
+  assert.equal(await page.locator(".home-overview").count(), 0, "Home overview cards should be removed");
+  assert.equal(await page.locator(".home-stat").count(), 0, "Home overview card buttons should be removed");
   assert.equal(await page.locator("#main").evaluate(element => getComputedStyle(element).maxWidth), "none",
     "Home main column should stay full-bleed after the home enhancement");
   // 浅色主题抽查 + 窄屏抽查，之后恢复深色桌面供后续检查。
