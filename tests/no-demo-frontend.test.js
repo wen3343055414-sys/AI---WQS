@@ -68,6 +68,9 @@ test("home overview cards are removed and quick questions are preserved on failu
   assert.doesNotMatch(app, /data-home-(conversation|pending|overdue)-total/);
   assert.match(home, /pendingHomeQuestion/);
   assert.match(home, /问题已保留在输入框中/);
+  // 首页最近对话 / 待办任务面板已删除。
+  assert.doesNotMatch(app, /home-recent-title|home-pending-title|home-columns|home-panel/);
+  assert.doesNotMatch(home, /enhancePanels|home-panel/);
   assert.match(app, /isDemoOnlySession/);
   assert.match(app, /countedSessions\(\)\.length/);
 });

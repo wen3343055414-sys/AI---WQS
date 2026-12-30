@@ -1533,34 +1533,6 @@ function todoPage() {
       <div id="todo-results" aria-live="polite">${todoResults()}</div>
     </section>`;
 }
-function homeConversations(sessions, formatDate) {
-  if (!sessions.length) return `<p class="home-empty">${t("暂无对话")}</p>`;
-  return `<ul class="home-list">${sessions.map(session => {
-    const kind = session.simple ? "新对话" : "AI 对话";
-    const preview = session.messages.findLast(message => !message.demo)?.content.trim().replace(/\s+/g, " ") || "";
-    return `<li><a class="home-row" href="${conversationHref(session)}" aria-label="${e(session.title)}">
-      <span class="home-row-icon home-tone-blue">${icon(session.simple ? "chat" : "users")}</span>
-      <span class="home-row-text"><strong>${e(session.title)}</strong>
-        <small>${t(kind)}${preview ? " · " + e(truncateText(preview, 100)) : ""}</small></span>
-      <time class="home-row-date" datetime="${e(session.updatedAt)}">${formatDate(new Date(session.updatedAt))}</time>
-      ${icon("chevron")}
-    </a></li>`;
-  }).join("")}</ul>`;
-}
-function homeTasks(tasks, today, formatDate) {
-  if (!tasks.length) return `<div class="home-empty"><p>${t("暂无待办任务")}</p>
-    ${button("new-todo", t("新建任务"), "plus", "btn btn-tinted")}</div>`;
-  return `<ul class="home-list">${tasks.map(task => {
-    const due = task.dueDate;
-    const overdue = due && due < today;
-    const day = due && (due.slice(0, 4) === today.slice(0, 4) ? formatDate(new Date(due)) : due);
-    const label = overdue ? `${t("已逾期")} · ${day}` : due === today ? t("今天到期") : day;
-    return `<li>${button("edit-todo", `<span class="home-row-icon home-tone-green">${icon("list")}</span>
-      <span class="home-row-text"><strong>${e(task.title)}</strong>
-        ${due ? `<time class="home-task-date${overdue ? " is-overdue" : ""}" datetime="${e(due)}">${label}</time>` : ""}</span>
-      ${icon("chevron")}`, "", "home-row", `data-id="${e(task.id)}"`)}</li>`;
-  }).join("")}</ul>`;
-}
 function homeNotices() {
   const [today] = todoDateRange();
   const due = (state.todos || []).filter(task => !task.done && task.dueDate && task.dueDate <= today)
@@ -1583,11 +1555,6 @@ function homeNotices() {
 function homePage() {
   const [today] = todoDateRange();
   const displayedDay = new Intl.DateTimeFormat(language, { dateStyle: "full", timeZone: "Asia/Shanghai" });
-  const formatDate = new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "Asia/Shanghai" }).format;
-  const unarchived = sortedConversations().filter(session => !session.archived);
-  const recent = unarchived.slice(0, 4);
-  const pendingAll = (state.todos || []).filter(task => !task.done).sort(compareTodos);
-  const pending = pendingAll.slice(0, 4);
   return `<section class="home-hero" aria-labelledby="page-title">
       <img class="home-hero-art" src="./home-orbit.webp" alt="" width="1200" height="800" fetchpriority="high">
       <div class="home-hero-content">
@@ -1608,19 +1575,7 @@ function homePage() {
           <strong>${t(label)}</strong>${icon("arrow")}
         </a>`;
       }).join("")}</div>
-    </section>
-    <div class="home-columns">
-      <section class="home-panel" aria-labelledby="home-recent-title">
-        <header><h2 id="home-recent-title">${t("最近对话")}</h2>
-          <a href="#tasks">${t("历史对话")}${icon("arrow")}</a></header>
-        ${homeConversations(recent, formatDate)}
-      </section>
-      <section class="home-panel" aria-labelledby="home-pending-title">
-        <header><h2 id="home-pending-title" tabindex="-1">${t("待办任务")}</h2>
-          <a href="#todo">${t("全部任务")}${icon("arrow")}</a></header>
-        ${homeTasks(pending, today, formatDate)}
-      </section>
-    </div>`;
+    </section>`;
 }
 function dataCenterMaterialCount(items) {
   return materialError || (sync?.authenticated && !materialChecked) ? "—" : items.length.toLocaleString(language);
@@ -4781,7 +4736,7 @@ document.addEventListener("submit", async (event) => {
       if (onTaskPage || page === "home") {
         render();
         (app.querySelector(`[data-action="edit-todo"][data-id="${CSS.escape(id)}"]`) ||
-          app.querySelector("#home-pending-title"))?.focus({ preventScroll: page === "home" });
+          app.querySelector("#page-title"))?.focus({ preventScroll: page === "home" });
       }
       toast("任务已提交，正在同步");
     } else if (form.id === "project-form") {
