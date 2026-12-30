@@ -204,21 +204,21 @@ const creationModes = {
     label: "文案", glyph: "pen", tone: "blue",
     placeholder: "写下产品、目标受众、发布平台和你想要的语气…",
     instruction: "根据下面的需求写一份可直接发布的文案。包括标题、正文和行动引导。",
-    template: "产品发布文案",
+    template: "产品发布文案", note: "标题、正文与行动引导",
     brief: "为一款专注计时应用写一篇小红书发布文案，面向学生和自由职业者。突出一键开始和减少打扰，语气自然。",
   },
   image: {
     label: "图像生成", glyph: "image", tone: "purple",
     placeholder: "描述画面的主体、构图、光线和风格…",
     instruction: "根据下面的需求写一条可直接用于图像生成的提示词，明确主体、构图、光线、风格和画幅。",
-    template: "电影感海报",
+    template: "电影感海报", note: "主体、构图、光线与画幅",
     brief: "为一部城市夜景短片设计竖版海报。主角站在雨夜天桥上，背后是蓝紫色霓虹，画面留出标题空间。",
   },
   video: {
     label: "视频脚本", glyph: "video", tone: "cyan",
     placeholder: "写下视频主题、时长、发布平台和需要的镜头…",
     instruction: "根据下面的需求写一份视频脚本，按时间段列出镜头、画面、旁白或字幕。",
-    template: "30 秒短片",
+    template: "30 秒短片", note: "按时间段拆镜头与旁白",
     brief: "策划一支 30 秒的手冲咖啡短片。用特写展示磨豆、注水和咖啡滴落，配自然环境声，结尾定格在杯子上。",
   },
 };
@@ -1722,7 +1722,10 @@ function creationPage() {
   const brief = creationDrafts.get(creationMode) || "";
   return `<header class="creation-hero">
       <img src="./creation-art.webp" alt="" width="1200" height="800" fetchpriority="high">
-      <h1 id="page-title" tabindex="-1">${t("AI 创作")}</h1>
+      <div class="creation-hero-copy">
+        <h1 id="page-title" tabindex="-1">${t("AI 创作")}</h1>
+        <p>${t("文案、图像与视频脚本，一处起草，带入新对话继续。")}</p>
+      </div>
     </header>
     <div class="creation-layout">
       <form class="creation-form" id="creation-form">
@@ -1730,19 +1733,27 @@ function creationPage() {
           ${Object.entries(creationModes).map(([id, item]) => button("creation-mode", t(item.label), item.glyph,
             `creation-mode home-tone-${item.tone}`, `data-id="${id}" aria-pressed="${id === creationMode}"`)).join("")}
         </div>
-        <label for="creation-brief">${t("创作需求")}</label>
+        <div class="creation-brief-head">
+          <label for="creation-brief">${t("创作需求")}</label>
+          <span class="creation-count" id="creation-count">${brief.length.toLocaleString(language)} / ${CREATION_BRIEF_LIMIT.toLocaleString(language)}</span>
+        </div>
         <textarea class="input" id="creation-brief" name="brief" required maxlength="${CREATION_BRIEF_LIMIT}"
           placeholder="${t(mode.placeholder)}">${e(brief)}</textarea>
         <div class="creation-submit">
           <span id="form-error" role="alert"></span>
-          <button class="btn btn-primary" type="submit" ${brief.trim() ? "" : "disabled"}>${t("带入新对话")}${icon("arrow")}</button>
+          <div class="creation-actions">
+            ${button("creation-clear", t("清空"), "", "btn creation-clear", brief ? "" : "disabled")}
+            <button class="btn btn-primary" type="submit" ${brief.trim() ? "" : "disabled"}>${t("带入新对话")}${icon("arrow")}</button>
+          </div>
         </div>
       </form>
       <section class="creation-templates" aria-labelledby="creation-templates-title">
         <h2 id="creation-templates-title">${t("创作模板")}</h2>
+        <div class="creation-template-list">
         ${Object.entries(creationModes).map(([id, item]) => button("creation-template",
-          `<span class="creation-template-icon">${icon(item.glyph)}</span><strong>${t(item.template)}</strong>${icon("chevron")}`,
-          "", `creation-template home-tone-${item.tone}`, `data-id="${id}"`)).join("")}
+          `<span class="creation-template-icon">${icon(item.glyph)}</span><span class="creation-template-copy"><strong>${t(item.template)}</strong><small>${t(item.note)}</small></span>${icon("chevron")}`,
+          "", `creation-template home-tone-${item.tone}${id === creationMode ? " is-current" : ""}`, `data-id="${id}" aria-label="${t(item.template)}"`)).join("")}
+        </div>
       </section>
     </div>`;
 }
@@ -3576,6 +3587,12 @@ async function handleAction(target) {
     case "open-search":
       showSearch(target.hasAttribute("data-sidebar-search"));
       break;
+    case "creation-clear": {
+      creationDrafts.delete(creationMode);
+      render();
+      app.querySelector("#creation-brief").focus();
+      break;
+    }
     case "creation-mode":
     case "creation-template": {
       if (!Object.hasOwn(creationModes, id)) return;
@@ -4869,6 +4886,9 @@ document.addEventListener("input", (event) => {
     creationDrafts.set(creationMode, value);
     const form = event.target.form;
     form.querySelector('button[type="submit"]').disabled = !value.trim();
+    form.querySelector(".creation-clear").disabled = !value;
+    form.querySelector("#creation-count").textContent =
+      `${value.length.toLocaleString(language)} / ${CREATION_BRIEF_LIMIT.toLocaleString(language)}`;
     form.querySelector("#form-error").textContent = "";
   }
   if (id === "model-square-search") {
