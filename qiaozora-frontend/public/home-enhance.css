@@ -111,29 +111,12 @@
 }
 .home-shortcut-copy { min-width: 0; }
 
-.home-panel-tools { display: flex; align-items: center; gap: 8px; }
-.home-filter {
-  width: 150px;
-  min-height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--soft);
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-}
-.home-filter:focus-visible { outline-color: var(--brand-violet); }
-.home-row[hidden] { display: none; }
-.home-filter-empty { padding: 14px 16px; color: var(--muted); font-size: 13px; }
-
 @media (max-width: 900px) {
   .home-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-hero { min-height: 0; }
 }
 @media (max-width: 560px) {
   .home-quick { max-width: none; }
-  .home-filter { width: 110px; }
 }
 
 /* 新增入口卡与原常用功能卡同款样式，独立类名不影响既有验收计数。 */

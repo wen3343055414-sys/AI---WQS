@@ -71,6 +71,11 @@ test("home overview uses real totals and quick questions are preserved on failur
   assert.doesNotMatch(overview, /home-row/);
   assert.match(home, /pendingHomeQuestion/);
   assert.match(home, /问题已保留在输入框中/);
+  // 首页最近对话 / 待办任务面板已删除，概览计数改挂常用功能区。
+  assert.doesNotMatch(app, /home-recent-title|home-pending-title|home-columns|home-panel/);
+  assert.match(app, /class="home-shortcuts"[^>]*data-home-conversation-total/);
+  assert.match(home, /querySelector\("\.home-shortcuts"\)/);
+  assert.doesNotMatch(home, /enhancePanels|home-panel/);
   assert.match(app, /isDemoOnlySession/);
   assert.match(app, /countedSessions\(\)\.length/);
 });

@@ -238,7 +238,7 @@ body[data-theme="dark"] ::selection {
 }
 body[data-theme="dark"] :is(
   .home-hero time, .home-quick:focus-within, .home-chip:hover,
-  .home-stat:hover, .home-filter:focus-visible
+  .home-stat:hover
 ) { color: var(--gray-accent); }
 body[data-theme="dark"] :is(.home-quick:focus-within, .home-chip:hover, .home-stat:hover) {
   border-color: var(--gray-line-strong);
@@ -393,7 +393,7 @@ body[data-theme="glass"] {
    统一毛玻璃模糊与饱和，高光描边由 --line 与内阴影承担。 */
 body[data-theme="glass"] :is(
   .sidebar, .page-sidebar, .topbar, .chat-layout, .settings-card,
-  .home-panel, .home-hero, .creation-hero, .todo-hero, .data-center-panel, .new-chat-reasoning-panel, .new-chat-model-rail,
+  .home-hero, .creation-hero, .todo-hero, .data-center-panel, .new-chat-reasoning-panel, .new-chat-model-rail,
   .document-card, .material-card, .model-square-card, .prompt-card,
   .studio-card, .plugin-catalog-card, .prompt-project-card,
   .connector-card, .connector-stat, .connector-log, .connector-tab,

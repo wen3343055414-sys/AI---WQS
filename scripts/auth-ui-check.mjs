@@ -746,10 +746,10 @@ try {
   await homeSidebar.waitFor({ state: "hidden" });
   await page.goto(base + "/#home");
   await page.waitForFunction(() => document.querySelector(".home-hero-art")?.naturalWidth > 0);
-  const recent = home.getByRole("region", { name: "最近对话", exact: true });
-  await recent.getByRole("link", { name: "整理产品方案", exact: true }).waitFor();
-  assert.deepEqual(await recent.locator("li a").evaluateAll(links => links.map(link => link.getAttribute("href"))),
-    ["#chat/" + newerSessionId, "#chat/" + olderSessionId]);
+  // 首页最近对话 / 待办任务面板已删除，历史对话与任务在各自界面保留。
+  assert.equal(await home.getByRole("region", { name: "最近对话", exact: true }).count(), 0);
+  assert.equal(await home.getByRole("region", { name: "待办任务", exact: true }).count(), 0);
+  assert.equal(await home.locator(".home-columns, .home-panel").count(), 0);
   assert.deepEqual(await home.locator(".home-shortcut").evaluateAll(links => links.map(link => link.getAttribute("href"))),
     ["#chat", "#projects", "#automation", "#knowledge"]);
   await home.getByRole("link", { name: "自动化", exact: true }).waitFor();
@@ -761,7 +761,6 @@ try {
   const homeToolbar = page.locator("[data-home-toolbar]");
   assert.match(await homeToolbar.locator(".home-space-label").innerText(), /个人空间/);
   assert.equal(await homeToolbar.getByRole("button", { name: /团队空间|切换空间/ }).count(), 0);
-  await recent.waitFor();
   const toolbarSearch = homeToolbar.getByRole("button", { name: "搜索模型、对话、智能体、模板…", exact: true });
   await toolbarSearch.click();
   await quickInput.fill("椰风计划");
@@ -2389,14 +2388,17 @@ try {
   await page.screenshot({ path: path.join(output, "fullbleed-settings-version-dark.png") });
   // 首页（#98 优化后）：满屏层不作用于首页路由，不带满屏类名；
   // 新首页现实为「主区铺满（max-width: none）+ 问候 / 快捷提问 / 今日概览」，
-  // 横幅 / 常用功能 / 最近对话 / 待办任务区块保留。
+  // 横幅 / 常用功能区块保留；最近对话 / 待办任务面板已删除。
   await page.goto(base + "/#home");
   await page.locator(".home-hero").waitFor();
   assert.equal(await page.locator("#main.main-fullbleed").count(), 0);
   assert.equal(await page.locator(".workspace-fullbleed").count(), 0);
-  for (const selector of [".home-hero", ".home-shortcuts", "#home-recent-title", "#home-pending-title",
+  for (const selector of [".home-hero", ".home-shortcuts",
     ".home-greeting", ".home-quick", ".home-overview"]) {
     assert.equal(await page.locator(selector).count(), 1, "Home should keep " + selector);
+  }
+  for (const selector of ["#home-recent-title", "#home-pending-title", ".home-columns", ".home-panel"]) {
+    assert.equal(await page.locator(selector).count(), 0, "Home should not keep " + selector);
   }
   assert.equal(await page.locator("#main").evaluate(element => getComputedStyle(element).maxWidth), "none",
     "Home main column should stay full-bleed after the home enhancement");
@@ -2882,19 +2884,18 @@ try {
       !document.body.classList.contains("server-locked"));
     assert.equal(await languagePicker.inputValue(), "zh-CN");
     await settingsPage.goto(base + "/#home");
-    const pending = settingsPage.getByRole("region", { name: "待办任务", exact: true });
-    await pending.getByText("暂无待办任务", { exact: true }).waitFor();
-    await settingsPage.getByRole("region", { name: "最近对话", exact: true }).getByText("暂无对话").waitFor();
-    await pending.getByRole("button", { name: "新建任务", exact: true }).click();
+    assert.equal(await settingsPage.getByRole("region", { name: "待办任务", exact: true }).count(), 0);
+    assert.equal(await settingsPage.getByRole("region", { name: "最近对话", exact: true }).count(), 0);
+    await settingsPage.goto(base + "/#todo");
+    await settingsPage.getByRole("button", { name: "新建任务", exact: true }).click();
     const task = settingsPage.locator("#todo-form");
     await task.getByLabel("任务名称", { exact: true }).fill("首页联调待办");
     await task.getByLabel("截止日期", { exact: true }).fill("2024-06-20");
     await task.getByRole("button", { name: "保存任务", exact: true }).click();
-    await pending.getByRole("button", { name: /首页联调待办.*已逾期/ }).click();
+    await settingsPage.getByRole("button", { name: "编辑任务：首页联调待办", exact: true }).click();
     await task.getByLabel("任务名称", { exact: true }).fill("首页联调待办已编辑");
     await task.getByRole("button", { name: "保存任务", exact: true }).click();
-    await pending.getByRole("button", { name: /首页联调待办已编辑/ }).waitFor();
-    await settingsPage.waitForURL("**/#home");
+    await settingsPage.locator(".todo-item h2", { hasText: "首页联调待办已编辑" }).waitFor();
     await settingsPage.waitForFunction(async () => {
       const result = await (await fetch("/api/workspace", { cache: "no-store" })).json();
       return result.state?.todos?.some(item => item.title === "首页联调待办已编辑");
@@ -2902,7 +2903,7 @@ try {
   } finally { await settingsContext.close(); }
   assert.deepEqual(fullbleedFailures, [], "Full-bleed sweep failures:\n" + fullbleedFailures.join("\n"));
   assert.deepEqual(errors, []);
-  console.log("Home passed: first sidebar entry, shortcuts, search, new chat, recent sessions, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
+  console.log("Home passed: first sidebar entry, shortcuts, search, new chat, removed recent/task panels, isolated tasks, language, desktop and narrow layouts, and the model usage route.");
   console.log("Page sidebars passed: global Home, AI Studio, Automation and Data center hover, retained focus and drafts, pinned panel restoration, separate widths, and keyboard and mobile drawer access.");
   console.log("Data center passed: navigation above More, real conversation counts, both chart ranges, a JSON backup, and narrow layouts.");
   console.log("Projects passed: sidebar order, icon rail and mobile navigation, legacy links, create, search, reusable prompts, draft to chat, rename, safe deletion, reload, and account isolation.");
