@@ -70,7 +70,7 @@ export class SettingsView {
       help: () => this.help(),
       version: () => this.version("版本信息"),
     };
-    return `<div class="settings-detail"><a class="settings-overview-link" href="#settings">${t("设置总览")}</a>
+    return `<div class="settings-detail">
       ${this.heading(this.label(id), menu)}<div class="settings-detail-panels">${views[id]()}</div></div>`;
   }
 

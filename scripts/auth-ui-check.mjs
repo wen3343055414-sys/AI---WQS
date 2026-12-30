@@ -2513,6 +2513,8 @@ try {
     await page.getByRole("heading", { name: label, exact: true, level: 1 }).waitFor();
     await page.locator("#main").locator(element).first().waitFor();
     assert.equal(await settingsSidebar.locator('[aria-current="page"]').getAttribute("href"), `#settings/${id}`);
+    assert.equal(await page.locator("#main .settings-overview-link").count(), 0,
+      `Settings ${id} should not show the overview bar above its heading`);
     if (id === "plan") {
       const report = await (await context.request.get(base + "/api/platform/plan-usage")).json();
       assert.equal(await page.locator(".settings-plan-summary strong").innerText(), report.plan.name);
