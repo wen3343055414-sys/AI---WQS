@@ -19,7 +19,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: clamp(20px, 3vw, 40px);
-  background: radial-gradient(ellipse 90% 180% at 100% 0%, color-mix(in srgb, var(--studio-accent) 22%, transparent), transparent 70%), var(--surface);
+  background: radial-gradient(ellipse 70% 160% at 96% 0%, color-mix(in srgb, var(--studio-accent) 15%, transparent), transparent 72%), radial-gradient(ellipse 55% 140% at 2% 112%, color-mix(in srgb, var(--studio-accent) 9%, transparent), transparent 72%), var(--surface);
 }
 .studio-hero-purple { --studio-accent: var(--purple); }
 .studio-hero-mint { --studio-accent: var(--cyan-accent); }

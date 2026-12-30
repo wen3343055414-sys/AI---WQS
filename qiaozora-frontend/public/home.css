@@ -14,7 +14,7 @@
   border: 1px solid var(--banner-line);
   border-radius: 20px;
   color: var(--banner-text);
-  background: radial-gradient(ellipse at 70% 15%, var(--banner-tint), transparent 64%), var(--banner-bg);
+  background: var(--banner-field);
   box-shadow: var(--panel-shadow);
 }
 .home-hero-art {
@@ -25,13 +25,14 @@
   height: 100%;
   object-fit: cover;
   object-position: 65% 47%;
-  mask-image: linear-gradient(90deg, transparent, #000 28%);
+  mask-image: radial-gradient(ellipse 46% 70% at 60% 50%, #000 18%, transparent 76%);
 }
 .home-hero::after {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, var(--banner-bg) 12%, color-mix(in srgb, var(--banner-bg) 89%, transparent) 29%, color-mix(in srgb, var(--banner-bg) 13%, transparent) 64%, transparent);
+  /* 不再叠左侧实色遮罩（那正是左右拼色接缝的来源）；色场本身一体。 */
+  background: none;
   content: "";
   pointer-events: none;
 }
@@ -116,7 +117,6 @@
 @container (max-width: 580px) {
   .home-hero { min-height: 204px; border-radius: 15px; padding: 24px 19px; }
   .home-hero-art { width: 77%; opacity: .78; object-position: 63% center; }
-  .home-hero::after { background: linear-gradient(90deg, var(--banner-bg), color-mix(in srgb, var(--banner-bg) 84%, transparent) 30%, color-mix(in srgb, var(--banner-bg) 1%, transparent) 90%); }
   .home-shortcuts { margin-block: 20px 17px; }
   .home-shortcut-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .home-shortcut { min-height: 56px; padding-inline: 9px; gap: 8px; }
