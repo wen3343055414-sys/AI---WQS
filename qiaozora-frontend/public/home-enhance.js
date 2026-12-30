@@ -1,4 +1,4 @@
-/* 工作台首页增强：问候、快捷提问、更多常用功能、面板筛选。
+/* 工作台首页增强：问候、快捷提问、更多常用功能。
    只增强首页 DOM，复用现有真实入口（新对话、任务编辑、各功能页路由），
    不新增数据存储；首页重渲染后由 MutationObserver 重新挂载。 */
 
@@ -153,60 +153,12 @@ function enhanceShortcuts(main) {
   }
 }
 
-function enhancePanels(main) {
-  for (const panel of main.querySelectorAll(".home-panel")) {
-    const header = panel.querySelector("header");
-    if (!header || header.querySelector(".home-panel-tools")) continue;
-    const tools = document.createElement("div");
-    tools.className = "home-panel-tools";
-    const isPending = panel.querySelector("#home-pending-title");
-    if (isPending && !panel.querySelector('[data-action="new-todo"]')) {
-      const add = document.createElement("button");
-      add.type = "button";
-      add.className = "btn btn-tinted";
-      add.dataset.action = "new-todo";
-      add.textContent = "新建任务";
-      tools.append(add);
-    }
-    const rows = panel.querySelectorAll(".home-row");
-    if (rows.length > 1) {
-      const filter = document.createElement("input");
-      filter.type = "search";
-      filter.className = "home-filter";
-      filter.placeholder = "筛选…";
-      filter.setAttribute("aria-label", "筛选本面板内容");
-      filter.addEventListener("input", () => {
-        const query = filter.value.trim().toLowerCase();
-        let visible = 0;
-        for (const row of panel.querySelectorAll(".home-row")) {
-          const hit = !query || row.textContent.toLowerCase().includes(query);
-          row.hidden = !hit;
-          if (hit) visible++;
-        }
-        let empty = panel.querySelector(".home-filter-empty");
-        if (!visible && query) {
-          if (!empty) {
-            empty = document.createElement("p");
-            empty.className = "home-filter-empty";
-            empty.textContent = "没有匹配的内容";
-            panel.append(empty);
-          }
-          empty.hidden = false;
-        } else if (empty) empty.hidden = true;
-      });
-      tools.append(filter);
-    }
-    if (tools.children.length) header.append(tools);
-  }
-}
-
 function enhance() {
   const main = app?.querySelector(".main-home");
   const hero = main?.querySelector(".home-hero");
   if (!main || !hero) return;
   enhanceHero(hero);
   enhanceShortcuts(main);
-  enhancePanels(main);
 }
 
 if (app) {
