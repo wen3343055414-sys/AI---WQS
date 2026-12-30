@@ -89,10 +89,10 @@ test("前端主题颜色统一：色板是唯一色值来源，选中态柔和�
   ]) assert.ok(theme.includes(token), `brand-theme.css 缺少滚动条主题 ${token}`);
   assert.doesNotMatch(theme, /html \{ scrollbar-color: color-mix\(in srgb, var\(--primary\)/);
 
-  // 色板倒数第二加载覆盖所有界面样式；菜单玻璃胶囊层在其后，
-  // 只覆盖菜单选中底色（变量仍取自色板）。
+  // 色板覆盖所有界面样式；其后仅菜单玻璃胶囊层与首页 hero 动态层，
+  // 只覆盖各自区域（变量仍取自色板）。
   const sheets = [...index.matchAll(/href="\.\/([a-z-]+\.css)"/g)].map((m) => m[1]);
-  assert.deepEqual(sheets.slice(-2), ["brand-theme.css", "menu-capsule.css"]);
+  assert.deepEqual(sheets.slice(-3), ["brand-theme.css", "menu-capsule.css", "home-hero-dynamic.css"]);
 
   // 用户端其他 CSS 不再写死颜色（遮罩 mask 的 #000 除外），只引用变量。
   const dir = new URL("../qiaozora-frontend/public/", import.meta.url);
